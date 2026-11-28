@@ -9,6 +9,8 @@ import type { Senders, SenderResult } from "./send-core";
 const db = supabaseAdmin as any;
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+import { automaticTarget } from "@/modules/channels/whatsapp/recipient";
+
 async function sendWhatsapp(m: Parameters<Senders["whatsapp"]>[0]): Promise<SenderResult> {
   const { opSendText, sentExternalId } = await import("@/modules/channels/whatsapp/channel-ops.server");
   const { resolveAccountProvider } = await import("@/modules/channels/whatsapp/registry.server");
@@ -16,7 +18,10 @@ async function sendWhatsapp(m: Parameters<Senders["whatsapp"]>[0]): Promise<Send
 
   const { data: acc } = await db.from("msg_channel_accounts").select("id,external_ref").eq("id", m.accountId).eq("organization_id", m.organizationId).maybeSingle();
   if (!acc?.external_ref) return { ok: false, error: "حساب واتساب غير متاح" };
-  const remoteJid = `${m.to}@s.whatsapp.net`;
+  // A customer who reached us from a hidden WhatsApp id (…@lid) is saved under its digits; answer them at that id, as a typed reply does.
+  const { data: hidden } = await db.from("msg_sessions").select("id").eq("organization_id", m.organizationId).eq("channel_account_id", m.accountId).eq("peer_identifier", `${m.to}@lid`).maybeSingle();
+  const target = automaticTarget(m.to, Boolean(hidden));
+  const remoteJid = target.jid;
   const { data: known } = await db.from("msg_sessions").select("id").eq("organization_id", m.organizationId).eq("channel_account_id", m.accountId).eq("peer_identifier", remoteJid).maybeSingle();
 
   // The number's health rules (observation window, quotas, circuit breaker) apply to automatic messages too.
@@ -27,7 +32,7 @@ async function sendWhatsapp(m: Parameters<Senders["whatsapp"]>[0]): Promise<Send
   try {
     const ref = await resolveAccountProvider(m.accountId);
     if (!ref.provider.isConfigured()) return { ok: false, error: "مزود واتساب غير مهيأ للإرسال" };
-    externalId = sentExternalId(await opSendText(m.accountId, m.to, m.text));
+    externalId = sentExternalId(await opSendText(m.accountId, target.number, m.text));
     await risk.recordOutbound({ orgId: m.organizationId, accountId: m.accountId, isNewConversation: !known });
   } catch (e) {
     await risk.recordHealthEvent({ orgId: m.organizationId, accountId: m.accountId, eventType: "send_failed", detail: { error: (e as Error).message } });
