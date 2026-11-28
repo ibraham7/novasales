@@ -11,6 +11,7 @@
 import { calendarError, ruleMessage } from "./errors.ts";
 import { validateMeetingTime, type Busy, type CalendarContext } from "./rules.ts";
 import { suggestSlots } from "./slots.ts";
+import { bookedMeetingEvent } from "./booked-event.ts";
 import { BUSY_STATUSES, CHANNELS, canMove, canSetOutcome, isFinal, OUTCOMES, type MeetingStatus } from "./status.ts";
 
 export type Actor = { userId: string; organizationId: string; canViewAll: boolean; canBook: boolean; canManage: boolean };
@@ -239,6 +240,22 @@ async function checkTime(db: any, organizationId: string, ownerId: string, start
   if (problem) fail(problem);
 }
 
+/** Tells the automation engine a meeting was booked (best effort: a failure here never undoes the booking). */
+async function announceBooked(db: any, organizationId: string, meeting: any) {
+  try {
+    const [{ data: cal }, { data: type }, { data: prefs }] = await Promise.all([
+      db.from("cal_settings").select("timezone").eq("organization_id", organizationId).maybeSingle(),
+      meeting.meeting_type_id ? db.from("cal_meeting_types").select("name").eq("id", meeting.meeting_type_id).eq("organization_id", organizationId).maybeSingle() : Promise.resolve({ data: null }),
+      db.from("cal_agent_prefs").select("timezone").eq("organization_id", organizationId).eq("user_id", meeting.owner_user_id).maybeSingle(),
+    ]);
+    const event = bookedMeetingEvent(meeting, prefs?.timezone || cal?.timezone || DEFAULTS.timezone, type?.name ?? null);
+    if (!event) return;
+    await db.from("domain_events").insert({ organization_id: organizationId, event_type: event.type, aggregate_type: event.aggregateType, aggregate_id: event.aggregateId, actor_user_id: meeting.created_by ?? null, payload: event.payload });
+  } catch (e) {
+    console.error("[calendar] booked event failed", e instanceof Error ? e.message : e);
+  }
+}
+
 export async function createMeeting(db: any, actor: Actor, input: MeetingInput) {
   if (!actor.canBook) fail("ليس لديك صلاحية حجز المواعيد");
   const ownerId = input.ownerId ?? actor.userId;
@@ -266,6 +283,7 @@ export async function createMeeting(db: any, actor: Actor, input: MeetingInput) 
       throw e;
     }
   }
+  await announceBooked(db, actor.organizationId, data);
   return (await decorate(db, actor.organizationId, [data]))[0];
 }
 
