@@ -10,6 +10,7 @@ export const EVENT_OPTIONS: { value: string; label: string; group: "عملاء �
   { value: "crm.opportunity.created", label: "تذكرة (فرصة) جديدة", group: "عملاء وتذاكر" },
   { value: "crm.opportunity.stage_changed", label: "تغيّر مرحلة التذكرة", group: "عملاء وتذاكر" },
   { value: "crm.opportunity.assigned", label: "إسناد التذكرة لمندوب", group: "عملاء وتذاكر" },
+  { value: "calendar.meeting.booked", label: "تم حجز موعد في التقويم", group: "عملاء وتذاكر" },
   { value: "messaging.message.received", label: "وصلت رسالة من عميل", group: "رسائل" },
   { value: "messaging.reply.yes", label: "ردّ العميل بـ «نعم»", group: "رسائل" },
   { value: "messaging.reply.no", label: "ردّ العميل بـ «لا»", group: "رسائل" },

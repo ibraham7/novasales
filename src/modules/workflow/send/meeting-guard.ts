@@ -4,11 +4,13 @@
  * for one read; the database is a parameter.
  */
 export const MEETING_REMINDER_EVENT = "time.meeting_reminder";
+/** The booking confirmation is a meeting message too: it is dropped if the meeting was cancelled or moved before it left. */
+export const MEETING_BOOKED_EVENT = "calendar.meeting.booked";
 export const MEETING_CHANGED_REASON = "تغيّر الموعد أو أُلغي أو انتهى، فلم يُرسل التذكير";
 
 /** The trigger of a reminder run, or null when this run is not a meeting reminder. */
 export function reminderMeeting(trigger: Record<string, unknown> | null | undefined): { id: string; startsAt: string } | null {
-  if (!trigger || trigger.time_event !== MEETING_REMINDER_EVENT) return null;
+  if (!trigger || (trigger.time_event !== MEETING_REMINDER_EVENT && trigger.meeting_event !== MEETING_BOOKED_EVENT)) return null;
   const id = typeof trigger.meeting_id === "string" ? trigger.meeting_id : null;
   const startsAt = typeof trigger.meeting_starts_at === "string" ? trigger.meeting_starts_at : null;
   return id && startsAt ? { id, startsAt } : null;
