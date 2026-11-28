@@ -86,10 +86,12 @@ test("a shift that runs past midnight: the evening belongs to its day, the early
   assert.equal(check(night, "2026-11-28", "10:00", "11:00"), "CAL_OUTSIDE_HOURS", "Saturday itself is not a shift day, and 10:00 is past the tail");
 });
 
-test("an overnight shift: the morning after a day off has no tail, and a meeting still cannot cross midnight", () => {
+test("an overnight shift: the morning after a day off has no tail, and a meeting may cross midnight only inside an overnight shift", () => {
   const night = { ...base, workingDays: [1, 2, 3, 4, 5], workStart: "08:00", workEnd: "03:00" };
   assert.equal(check(night, "2026-11-30", "01:00", "02:00"), "CAL_OUTSIDE_HOURS", "Monday 01:00 follows Sunday, which has no shift, so there is no tail");
-  assert.equal(validateMeetingTime(night, at("2026-11-23", "23:30"), at("2026-11-24", "00:30")), "CAL_OUTSIDE_HOURS", "a meeting cannot cross midnight");
+  assert.equal(validateMeetingTime(night, at("2026-11-23", "23:30"), at("2026-11-24", "00:30")), null, "inside an overnight shift a meeting may cross midnight");
+  assert.equal(validateMeetingTime(night, at("2026-11-23", "23:30"), at("2026-11-24", "03:30")), "CAL_OUTSIDE_HOURS", "but not past the end of the shift");
+  assert.equal(validateMeetingTime(night, at("2026-11-23", "07:30"), at("2026-11-23", "09:00")), "CAL_OUTSIDE_HOURS", "before opening is still outside");
 });
 
 test("an agent's own overnight shift works the same way", () => {
