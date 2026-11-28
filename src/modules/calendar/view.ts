@@ -50,8 +50,10 @@ export function groupByDay<T extends { starts_at: string }>(meetings: T[], timez
 /** The visible hours of a day column: the organization's hours widened to whole hours, and widened further to include any meeting outside them. */
 export function dayWindow(workStart: string, workEnd: string, meetings: { startMin: number; endMin: number }[] = []): { first: number; last: number } {
   const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  let first = Math.floor(toMin(workStart) / 60) * 60;
-  let last = toMin(workEnd) === 0 ? 1440 : Math.ceil(toMin(workEnd) / 60) * 60;
+  // A shift that runs past midnight fills the whole day column: its evening and the early hours of the next morning.
+  const overnight = toMin(workEnd) !== 0 && toMin(workEnd) < toMin(workStart);
+  let first = overnight ? 0 : Math.floor(toMin(workStart) / 60) * 60;
+  let last = overnight || toMin(workEnd) === 0 ? 1440 : Math.ceil(toMin(workEnd) / 60) * 60;
   for (const m of meetings) { first = Math.min(first, Math.floor(m.startMin / 60) * 60); last = Math.max(last, Math.ceil(m.endMin / 60) * 60); }
   return { first: Math.max(0, first), last: Math.min(1440, Math.max(last, first + 60)) };
 }

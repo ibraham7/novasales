@@ -73,3 +73,29 @@ test("midnight: a day to 24:00 may end exactly at midnight, a meeting may not cr
   assert.equal(validateMeetingTime(tokyo, Date.parse("2026-12-03T00:00Z"), Date.parse("2026-12-03T01:00Z")), null, "09:00 Tokyo");
   assert.equal(validateMeetingTime(tokyo, Date.parse("2026-12-03T20:00Z"), Date.parse("2026-12-03T21:00Z")), "CAL_OUTSIDE_HOURS", "05:00 Tokyo");
 });
+
+test("a shift that runs past midnight: the evening belongs to its day, the early hours to the next day's morning", () => {
+  const night = { ...base, workingDays: [1, 2, 3, 4, 5], workStart: "08:00", workEnd: "03:00" };
+  assert.equal(check(night, "2026-11-23", "20:00", "21:00"), null, "Monday evening");
+  assert.equal(check(night, "2026-11-23", "23:00", "24:00"), null, "until midnight");
+  assert.equal(check(night, "2026-11-24", "01:00", "02:00"), null, "Tuesday 01:00 is the tail of Monday's shift");
+  assert.equal(check(night, "2026-11-24", "02:30", "03:30"), "CAL_OUTSIDE_HOURS", "past the end of the tail");
+  assert.equal(check(night, "2026-11-24", "04:00", "05:00"), "CAL_OUTSIDE_HOURS", "between the tail and the opening");
+  assert.equal(check(night, "2026-11-23", "07:00", "08:00"), "CAL_OUTSIDE_HOURS", "before opening");
+  assert.equal(check(night, "2026-11-28", "01:00", "02:00"), null, "Saturday 01:00 is the tail of Friday's shift");
+  assert.equal(check(night, "2026-11-28", "10:00", "11:00"), "CAL_OUTSIDE_HOURS", "Saturday itself is not a shift day, and 10:00 is past the tail");
+});
+
+test("an overnight shift: the morning after a day off has no tail, and a meeting still cannot cross midnight", () => {
+  const night = { ...base, workingDays: [1, 2, 3, 4, 5], workStart: "08:00", workEnd: "03:00" };
+  assert.equal(check(night, "2026-11-30", "01:00", "02:00"), "CAL_OUTSIDE_HOURS", "Monday 01:00 follows Sunday, which has no shift, so there is no tail");
+  assert.equal(validateMeetingTime(night, at("2026-11-23", "23:30"), at("2026-11-24", "00:30")), "CAL_OUTSIDE_HOURS", "a meeting cannot cross midnight");
+});
+
+test("an agent's own overnight shift works the same way", () => {
+  const agent = { ...base, availability: [{ weekday: 1, start: "22:00", end: "06:00" }] };
+  assert.equal(check(agent, "2026-11-23", "23:00", "24:00"), null);
+  assert.equal(check(agent, "2026-11-24", "01:00", "05:00"), null);
+  assert.equal(check(agent, "2026-11-24", "05:00", "07:00"), "CAL_OUTSIDE_HOURS");
+  assert.equal(check(agent, "2026-11-25", "01:00", "02:00"), "CAL_OFF_DAY");
+});
