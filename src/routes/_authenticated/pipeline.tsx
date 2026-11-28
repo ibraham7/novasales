@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
 import { toast } from "@/lib/toast";
-import { KanbanSquare, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
+import { KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,8 @@ function PipelinePage() {
   const [agentFilter, setAgentFilter] = useState<string>("all");
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  // On a phone the board gets the screen: the extra buttons and the filters wait behind one «خيارات» button.
+  const [showOptions, setShowOptions] = useState(false);
   const [search, setSearch] = useState("");
   const [pipelineId, setPipelineId] = useState<string | null>(null);
 
@@ -636,37 +638,52 @@ function PipelinePage() {
     <div className="relative">
       {isDetailRoute && <Outlet />}
     <div
-      className={cn("h-[calc(100vh-4rem)] flex flex-col p-6 gap-4 overflow-hidden", isDetailRoute && "invisible absolute inset-x-0 top-0 pointer-events-none")}
+      className={cn("h-[calc(100dvh-4rem)] sm:h-[calc(100vh-4rem)] flex flex-col p-2 sm:p-6 gap-2 sm:gap-4 overflow-hidden", isDetailRoute && "invisible absolute inset-x-0 top-0 pointer-events-none")}
       aria-hidden={isDetailRoute}
       dir="rtl"
     >
-      <div className="flex items-center justify-between gap-3 flex-wrap shrink-0">
-        <div>
+      <div className="flex items-center justify-between gap-2 sm:gap-3 sm:flex-wrap shrink-0">
+        <div className="hidden sm:block">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <KanbanSquare className="h-6 w-6" /> قمع المبيعات
           </h1>
           <p className="text-sm text-muted-foreground mt-1">اسحب الفرصة بين المراحل أو استخدم زر الإسناد السريع.</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           <Select value={pipelineId ?? ""} onValueChange={setPipelineId}>
-            <SelectTrigger className="w-48"><SelectValue placeholder="اختر قمعاً" /></SelectTrigger>
+            <SelectTrigger className="flex-1 sm:flex-none sm:w-48"><SelectValue placeholder="اختر قمعاً" /></SelectTrigger>
             <SelectContent>
               {(pipesQ.data ?? []).map((p: any) => (
                 <SelectItem key={p.id} value={p.id}>{p.name} {p.is_default && "★"}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          {canManageStages && pipelineId && (
-            <Button size="sm" onClick={() => setNewStageOpen(true)}>
-              <Plus className="h-4 w-4 ml-1" /> مرحلة جديدة
+          <Button
+            type="button"
+            variant={showOptions ? "default" : "outline"}
+            size="sm"
+            className="relative sm:hidden"
+            aria-expanded={showOptions}
+            onClick={() => setShowOptions((v) => !v)}
+          >
+            <SlidersHorizontal className="h-4 w-4 ml-1" /> خيارات
+            {(agentFilter !== "all" || deptFilter !== "all" || channelFilter !== "all" || unreadOnly || search) && (
+              <span aria-label="فلتر مفعّل" className="absolute -top-1 -left-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" />
+            )}
+          </Button>
+          <div className={cn("items-center gap-2 flex-wrap w-full sm:w-auto", showOptions ? "flex" : "hidden", "sm:contents")}>
+            {canManageStages && pipelineId && (
+              <Button size="sm" onClick={() => setNewStageOpen(true)}>
+                <Plus className="h-4 w-4 ml-1" /> مرحلة جديدة
+              </Button>
+            )}
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/pipeline/trash">🗑️ المهملات</Link>
             </Button>
-          )}
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/pipeline/trash">🗑️ المهملات</Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
-          </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -761,7 +778,7 @@ function PipelinePage() {
       </Dialog>
 
       {/* Filters bar */}
-      <div className="flex items-center gap-2 flex-wrap bg-muted/30 p-2 rounded-lg shrink-0">
+      <div className={cn("items-center gap-2 flex-wrap bg-muted/30 p-2 rounded-lg shrink-0", showOptions ? "flex" : "hidden sm:flex")}>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -861,7 +878,7 @@ function PipelinePage() {
           </div>
         )
       ) : (
-        <div data-kanban-board onScrollCapture={rememberScroll} className="grid grid-flow-col auto-cols-[300px] gap-4 overflow-x-auto pb-2 flex-1 min-h-0">
+        <div data-kanban-board onScrollCapture={rememberScroll} className="grid grid-flow-col auto-cols-[86vw] sm:auto-cols-[300px] gap-2 sm:gap-4 overflow-x-auto pb-2 flex-1 min-h-0">
           {stages.map((s: any) => (
             <KanbanColumn
               key={s.id}
