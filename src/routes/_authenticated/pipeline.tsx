@@ -1077,11 +1077,12 @@ const KanbanCard = memo(function KanbanCard({
   }, [opp.id, qc, warmWs, warmChat]);
 
   const canDrag = useFinePointer();
-  const touchDragRef = useTouchCardDrag(opp.id, opp.stage_id, onMove);
+  const touchDragRef = useTouchCardDrag(opp.id, opp.stage_id, onMove, onCardDrop);
 
   return (
     <div
       ref={touchDragRef}
+      data-opp-id={opp.id}
       // A mouse drags with the browser's drag and drop. On a touch screen that would take every
       // finger on a card as a drag and stop the board from scrolling, so touch uses a long press.
       draggable={canDrag}
@@ -1258,17 +1259,19 @@ const DROP_TARGET_CLASSES = ["ring-2", "ring-primary", "bg-primary/10"];
 /**
  * Touch drag for a kanban card: a long press anywhere on the card lifts it, the finger carries it
  * across columns (the board scrolls when the finger nears an edge), and lifting the finger over
- * another column moves the card there. A finger that moves before the long press is a normal swipe
+ * another column moves the card there; lifting it over another card puts it just above or below that card (inside the
+ * column this reorders, from another column it moves and places). A finger that moves before the long press is a normal swipe
  * and scrolls the board. Presses on the card's buttons are left alone.
  */
 function useTouchCardDrag(
   oppId: string,
   currentStageId: string | null,
   onMove: (oppId: string, stageId: string) => void,
+  onCardDrop?: (draggedId: string, targetId: string, after: boolean) => void,
 ) {
   const ref = useRef<HTMLDivElement>(null);
-  const latest = useRef({ oppId, currentStageId, onMove });
-  latest.current = { oppId, currentStageId, onMove };
+  const latest = useRef({ oppId, currentStageId, onMove, onCardDrop });
+  latest.current = { oppId, currentStageId, onMove, onCardDrop };
 
   useEffect(() => {
     const card = ref.current;
@@ -1279,6 +1282,9 @@ function useTouchCardDrag(
     let suppressClick = false;
     let ghost: HTMLElement | null = null;
     let over: HTMLElement | null = null;
+    // The card under the finger and whether the dragged card would land after it.
+    let overCard: HTMLElement | null = null;
+    let overAfter = false;
     let startX = 0, startY = 0, x = 0, y = 0, offsetX = 0, offsetY = 0;
 
     const setOver = (column: HTMLElement | null) => {
@@ -1286,6 +1292,16 @@ function useTouchCardDrag(
       over?.classList.remove(...DROP_TARGET_CLASSES);
       over = column;
       over?.classList.add(...DROP_TARGET_CLASSES);
+    };
+    const setOverCard = (target: HTMLElement | null, after: boolean) => {
+      if (overCard && (overCard !== target || overAfter !== after)) delete overCard.dataset.drop;
+      overCard = target;
+      overAfter = after;
+      if (target) target.dataset.drop = after ? "after" : "before";
+    };
+    const cardAt = (px: number, py: number) => {
+      const el = document.elementFromPoint(px, py)?.closest<HTMLElement>("[data-opp-id]") ?? null;
+      return el && el.dataset.oppId !== latest.current.oppId ? el : null;
     };
     const columnAt = (px: number, py: number) =>
       (document.elementFromPoint(px, py) as HTMLElement | null)?.closest<HTMLElement>("[data-stage-id]") ?? null;
@@ -1306,6 +1322,11 @@ function useTouchCardDrag(
         else if (y > r.bottom - 40) list.scrollTop += 10;
       }
       setOver(columnAt(x, y));
+      const target = cardAt(x, y);
+      if (target) {
+        const box = target.getBoundingClientRect();
+        setOverCard(target, y > box.top + box.height / 2);
+      } else setOverCard(null, false);
       raf = requestAnimationFrame(followFinger);
     };
 
@@ -1317,6 +1338,7 @@ function useTouchCardDrag(
       ghost = null;
       card.style.opacity = "";
       setOver(null);
+      setOverCard(null, false);
       dragging = false;
       document.removeEventListener("touchmove", onTouchMove);
       document.removeEventListener("touchend", onTouchEnd);
@@ -1365,9 +1387,12 @@ function useTouchCardDrag(
 
     function onTouchEnd() {
       const target = dragging ? over?.dataset.stageId : undefined;
-      const { oppId: id, currentStageId: from, onMove: move } = latest.current;
+      const cardTarget = dragging ? overCard?.dataset.oppId : undefined;
+      const after = overAfter;
+      const { oppId: id, currentStageId: from, onMove: move, onCardDrop: dropOnCard } = latest.current;
       cleanup();
-      if (target && target !== from) move(id, target);
+      if (cardTarget && dropOnCard) dropOnCard(id, cardTarget, after);
+      else if (target && target !== from) move(id, target);
     }
 
     const onTouchStart = (e: TouchEvent) => {
