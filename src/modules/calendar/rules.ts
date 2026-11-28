@@ -3,7 +3,7 @@
  * (cal_meetings_before_write), so the form can answer instantly and the database stays the last word:
  *   busy elsewhere → crosses midnight → time off → no working day → outside hours → on a break.
  * The agent's own schedule replaces the organization's hours when it has any rows. A shift may run past midnight
- * (the early hours of a day then belong to the previous day's shift). Pure.
+ * (the early hours of a day then belong to the previous day's shift), and a meeting may run across midnight inside it. Pure.
  */
 import { BUSY_STATUSES } from "./status.ts";
 import { addDays, localParts, toMinutes } from "./time.ts";
@@ -49,27 +49,36 @@ export function validateMeetingTime(ctx: CalendarContext, startsAt: number, ends
   const e = localParts(endsAt, tz);
   const nextDay = e.date > s.date;
   const endsAtMidnight = e.date === addDays(s.date, 1) && e.minutes === 0;
-  if (nextDay && !endsAtMidnight) return "CAL_OUTSIDE_HOURS";
+  // A meeting that runs past midnight is allowed inside an overnight shift (checked below); otherwise it may only end exactly at midnight.
+  const crossing = nextDay && !endsAtMidnight;
   const endMinutes = nextDay ? 1440 : e.minutes;
   if (ctx.timeOff.some((t) => s.date >= t.from && s.date <= t.to)) return "CAL_TIME_OFF";
   const previous = (s.weekday + 6) % 7;
   // The window of this day (null when it is not a working day) and the tail of the previous day's overnight shift (null when none).
   let head: { from: number; to: number } | null = null;
   let tail: number | null = null;
+  // The end (next morning) of this day's own overnight shift: how far a meeting that starts today may run past midnight.
+  let ownTail: number | null = null;
   if (ctx.availability.length) {
     const day = ctx.availability.find((a) => a.weekday === s.weekday);
     if (day) head = { from: toMinutes(day.start), to: isOvernight(day.start, day.end) ? 1440 : endOfDay(day.end) };
+    if (day && isOvernight(day.start, day.end)) ownTail = toMinutes(day.end);
     const before = ctx.availability.find((a) => a.weekday === previous);
     if (before && isOvernight(before.start, before.end)) tail = toMinutes(before.end);
     if (!head && tail === null) return "CAL_OFF_DAY";
   } else {
     if (ctx.workingDays.includes(s.weekday)) head = { from: toMinutes(ctx.workStart), to: isOvernight(ctx.workStart, ctx.workEnd) ? 1440 : endOfDay(ctx.workEnd) };
+    if (ctx.workingDays.includes(s.weekday) && isOvernight(ctx.workStart, ctx.workEnd)) ownTail = toMinutes(ctx.workEnd);
     if (ctx.workingDays.includes(previous) && isOvernight(ctx.workStart, ctx.workEnd)) tail = toMinutes(ctx.workEnd);
     if (!head && tail === null) return "CAL_CLOSED_DAY";
   }
-  const inHead = head !== null && s.minutes >= head.from && endMinutes <= head.to;
-  const inTail = tail !== null && endMinutes <= tail;
-  if (!inHead && !inTail) return "CAL_OUTSIDE_HOURS";
+  if (crossing) {
+    if (!(head !== null && ownTail !== null && s.minutes >= head.from && e.minutes <= ownTail)) return "CAL_OUTSIDE_HOURS";
+  } else {
+    const inHead = head !== null && s.minutes >= head.from && endMinutes <= head.to;
+    const inTail = tail !== null && endMinutes <= tail;
+    if (!inHead && !inTail) return "CAL_OUTSIDE_HOURS";
+  }
   if (ctx.breaks.some((b) => b.weekday === s.weekday && toMinutes(b.start) < endMinutes && toMinutes(b.end) > s.minutes)) return "CAL_ON_BREAK";
   return null;
 }

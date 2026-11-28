@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { createMeeting, getCalendarState, listCalendarOwners, listMeetingTypes, suggestMeetingTimes, updateMeeting } from "@/modules/calendar";
 import { listContacts } from "@/modules/crm";
 import { CHANNELS, CHANNEL_LABELS } from "@/modules/calendar/status";
-import { fromMinutes, zonedToUtc } from "@/modules/calendar/time";
+import { addDays, fromMinutes, zonedToUtc } from "@/modules/calendar/time";
 import { customerChoiceProblem, minutesOfDay } from "@/modules/calendar/view";
 import { localParts } from "@/modules/calendar/time";
 import type { MeetingRow } from "./calendar-grid";
@@ -72,15 +72,17 @@ export function MeetingDialog(props: { open: boolean; onOpenChange: (open: boole
   const pickType = (id: string) => {
     setTypeId(id);
     const t = (typesQ.data ?? []).find((x: any) => x.id === id);
-    if (t) { const [h, m] = start.split(":").map(Number) as [number, number]; setEnd(fromMinutes(Math.min(1439, h * 60 + m + t.duration_minutes))); }
+    if (t) { const [h, m] = start.split(":").map(Number) as [number, number]; setEnd(fromMinutes((h * 60 + m + t.duration_minutes) % 1440)); }
   };
-  const iso = (time: string) => { const ms = zonedToUtc(date, time, tz); return ms === null ? null : new Date(ms).toISOString(); };
+  const iso = (time: string, onDate = date) => { const ms = zonedToUtc(onDate, time, tz); return ms === null ? null : new Date(ms).toISOString(); };
+  // An end that is not after the start (23:30 → 00:30) is the next day: a meeting inside a night shift may run past midnight.
+  const endsNextDay = (s: string, e: string) => e !== s && (e < s || e === "00:00");
 
   const save = useMutation({
     mutationFn: async () => {
       const typedProblem = customerChoiceProblem(contactId, search);
       if (typedProblem) throw new Error(typedProblem);
-      const startsAt = iso(start), endsAt = iso(end);
+      const startsAt = iso(start), endsAt = iso(end, endsNextDay(start, end) ? addDays(date, 1) : date);
       if (!startsAt || !endsAt) throw new Error("هذا الوقت غير موجود في هذا اليوم (تغيير الساعة الصيفية)");
       const body = { startsAt, endsAt, title: title.trim() || null, ...(props.canViewAll ? { attendeeIds } : {}), meetingTypeId: typeId || null, channel: channel as any, location: location || null, internalNotes: notes || null, contactId, opportunityId: meeting ? undefined : (draft?.opportunityId ?? null), leadId: meeting ? undefined : (draft?.leadId ?? null) };
       if (meeting) return update({ data: { id: meeting.id, patch: { ...body, ...(props.canViewAll && ownerId ? { ownerId } : {}) } } });
