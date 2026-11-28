@@ -24,7 +24,9 @@ test("organization settings: only a manager, valid zone/days/hours, scoped to th
   await rejects(cfg.saveOrgSettings(db, manager, { ...good, timezone: "Mars/Base" }), "المنطقة الزمنية غير معروفة");
   await rejects(cfg.saveOrgSettings(db, manager, { ...good, workingDays: [] }), "اختر يوم عمل واحداً على الأقل");
   await rejects(cfg.saveOrgSettings(db, manager, { ...good, workingDays: [7] }), "اختر يوم عمل واحداً على الأقل");
-  await rejects(cfg.saveOrgSettings(db, manager, { ...good, workStart: "17:00", workEnd: "09:00" }), /وقت النهاية يجب أن يكون بعد البداية/);
+  await cfg.saveOrgSettings(db, manager, { ...good, workStart: "17:00", workEnd: "09:00" }); // a shift may run past midnight
+  await rejects(cfg.saveOrgSettings(db, manager, { ...good, workStart: "08:00", workEnd: "08:00" }), /وقت النهاية يجب أن يختلف عن البداية/);
+  await cfg.saveOrgSettings(db, manager, { ...good, workStart: "00:00", workEnd: "00:00" }); // the whole day
   await cfg.saveOrgSettings(db, manager, good);
   await cfg.saveOrgSettings(db, manager, { ...good, workEnd: "00:00" });
   assert.deepEqual(db.tables.cal_settings.find((s: any) => s.organization_id === A).timezone, "Asia/Riyadh");

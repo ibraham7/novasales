@@ -12,9 +12,15 @@ const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const own = (actor: Actor, userId: string) => actor.canManage || userId === actor.userId;
 const hhmm = (t: unknown) => String(t ?? "").slice(0, 5);
 
-function timeRange(label: string, start: string, end: string, allowMidnightEnd: boolean) {
+/** A shift (working hours) may end earlier than it starts: it then runs past midnight. A break stays inside one day. */
+function timeRange(label: string, start: string, end: string, isShift: boolean) {
   if (!HHMM.test(start) || !(HHMM.test(end))) fail(`${label}: اكتب الوقت بصيغة ساعة:دقيقة`);
-  if (end === "00:00" ? !allowMidnightEnd : toMinutes(end) <= toMinutes(start)) fail(`${label}: وقت النهاية يجب أن يكون بعد البداية`);
+  if (isShift) {
+    // 00:00 → 00:00 is the whole day; any other equal pair is a mistake.
+    if (end === start && end !== "00:00") fail(`${label}: وقت النهاية يجب أن يختلف عن البداية`);
+    return;
+  }
+  if (end === "00:00" || toMinutes(end) <= toMinutes(start)) fail(`${label}: وقت النهاية يجب أن يكون بعد البداية`);
 }
 
 export async function getCalendarConfig(db: any, actor: Actor, input: { userId?: string | null }) {
