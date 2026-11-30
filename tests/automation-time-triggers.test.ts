@@ -38,9 +38,9 @@ test("no reply: the chat's newest message must be ours and old enough; a custome
 });
 
 test("stale: no stage move, update or message for the wait; a recent message keeps the ticket alive", () => {
-  const rows = [opp("a", { stage_entered_at: ago(20000), updated_at: ago(20000) }), opp("b", { stage_entered_at: ago(20000), updated_at: ago(20000) }), opp("c", { stage_entered_at: ago(100), updated_at: ago(100) })];
+  const rows = [opp("a", { stage_entered_at: ago(10200), updated_at: ago(10200) }), opp("b", { stage_entered_at: ago(10200), updated_at: ago(10200) }), opp("c", { stage_entered_at: ago(100), updated_at: ago(100) })];
   const found = staleCandidates(rows, new Map([["b", ago(60)]]), NOW, 7 * 1440);
-  assert.deepEqual(found.map((c) => [c.payload.opportunity_id, c.payload.days_without_activity]), [["a", 13]]);
+  assert.deepEqual(found.map((c) => [c.payload.opportunity_id, c.payload.days_without_activity]), [["a", 7]]);
 });
 
 test("overdue tasks: open and past their time (plus grace); done ones and not-yet-due ones are left alone", () => {
@@ -95,4 +95,23 @@ test("a scan starts each active time workflow once per finding, never twice, and
   // one organization only
   const other = await scanTimeTriggers({ db, startRun, now: NOW }, "org-b");
   assert.equal(other.workflows, 0);
+});
+
+test("backlog is ignored: only what became due in the last 12 hours is found, never tickets that were already long overdue", () => {
+  const rows = [opp("backlog", { stage_entered_at: ago(60 + 3 * 1440) }), opp("fresh", { stage_entered_at: ago(60 + 30) }), opp("edge-out", { stage_entered_at: ago(60 + 721) })];
+  assert.deepEqual(stageTimeoutCandidates(rows, NOW, 60).map((c) => c.payload.opportunity_id), ["fresh"]);
+  const tasks = [{ id: "old", status: "open", due_at: ago(3 * 1440) }, { id: "new", status: "open", due_at: ago(90) }];
+  assert.deepEqual(overdueTaskCandidates(tasks, NOW, 60).map((c) => c.payload.task_id), ["new"]);
+});
+
+test("a scan starts at most the cap per rule per scan, and the rest follow on the next scan", async () => {
+  const rows = Array.from({ length: 60 }, (_, i) => opp(`o${i}`, { stage_entered_at: ago(90 + i) }));
+  const db: any = fakeDb({ wf_workflows: [{ id: "wf1", organization_id: "org-a", is_active: true, trigger_type: "event", trigger_config: { event: "time.stage_timeout", after_minutes: 60 } }], opp_opportunities: rows, wf_runs: [] });
+  let n = 0;
+  const startRun = async (i: any) => { n++; db.tables.wf_runs.push({ id: `r${n}`, workflow_id: i.workflowId, organization_id: i.organizationId, trigger_event_id: i.triggerEventId }); return `r${n}`; };
+  const first = await scanTimeTriggers({ db, startRun, now: NOW });
+  assert.deepEqual([first.found, first.started], [60, 25]);
+  const second = await scanTimeTriggers({ db, startRun, now: NOW });
+  assert.equal(second.started, 25);
+  assert.equal((await scanTimeTriggers({ db, startRun, now: NOW })).started, 10);
 });
