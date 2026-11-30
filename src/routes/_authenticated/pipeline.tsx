@@ -57,7 +57,7 @@ function formatRelativeShort(iso: string) {
 export const Route = createFileRoute("/_authenticated/pipeline")({
   head: () => ({
     meta: [
-      { title: "قمع المبيعات - NovaSales" },
+      { title: "المراحل - NovaSales" },
       { name: "description", content: "لوحة كانبان تفاعلية لفرص المبيعات." },
     ],
   }),
@@ -645,7 +645,7 @@ function PipelinePage() {
       <div className="flex items-center justify-between gap-2 sm:gap-3 sm:flex-wrap shrink-0">
         <div className="hidden sm:block">
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <KanbanSquare className="h-6 w-6" /> قمع المبيعات
+            <KanbanSquare className="h-6 w-6" /> المراحل
             <Badge variant="secondary" className="tabular-nums" title="عدد كل التذاكر في هذا القمع">{grandTotal} تذكرة</Badge>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">اسحب الفرصة بين المراحل أو استخدم زر الإسناد السريع.</p>
@@ -859,7 +859,7 @@ function PipelinePage() {
 
       {metaQ.isError || boardQ.isError ? (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center space-y-3">
-          <p>تعذر تحميل قمع المبيعات. حاول مجددًا، وإذا استمر الخطأ تواصل مع الإدارة.</p>
+          <p>تعذر تحميل المراحل. حاول مجددًا، وإذا استمر الخطأ تواصل مع الإدارة.</p>
           <Button variant="outline" onClick={() => { void metaQ.refetch(); void boardQ.refetch(); }}>إعادة المحاولة</Button>
         </div>
       ) : stages.length === 0 ? (

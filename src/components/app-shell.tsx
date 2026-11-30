@@ -93,12 +93,24 @@ const NAV = [
   {
     to: "/pipeline",
     icon: KanbanSquare,
-    label: "قمع المبيعات",
+    label: "المراحل",
     anyOf: [
       "crm.opportunities.view",
       "opportunities.view",
       "opportunities.view_department",
       "opportunities.view_own",
+    ],
+  },
+
+  {
+    to: "/calendar",
+    icon: CalendarDays,
+    label: "التقويم",
+    anyOf: [
+      "calendar.view",
+      "calendar.view_all",
+      "calendar.book",
+      "calendar.manage",
     ],
   },
 
@@ -165,18 +177,6 @@ const NAV = [
     anyOf: [
       "automation.view",
       "wf.workflows.manage",
-    ],
-  },
-
-  {
-    to: "/calendar",
-    icon: CalendarDays,
-    label: "التقويم",
-    anyOf: [
-      "calendar.view",
-      "calendar.view_all",
-      "calendar.book",
-      "calendar.manage",
     ],
   },
 

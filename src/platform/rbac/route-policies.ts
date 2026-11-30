@@ -198,7 +198,7 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
 
   {
     prefix: "/pipeline",
-    label: "قمع المبيعات",
+    label: "المراحل",
     anyOf: [
       "crm.opportunities.view",
       "opportunities.view",

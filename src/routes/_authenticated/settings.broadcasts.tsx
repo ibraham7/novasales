@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/settings/broadcasts")({
 const PAGES: [string, string][] = [
   ["/", "الصفحة الرئيسية"],
   ["/leads", "العملاء المحتملون"],
-  ["/pipeline", "قمع المبيعات"],
+  ["/pipeline", "المراحل"],
   ["/sales", "المبيعات والطلبات"],
   ["/inbox", "صندوق الوارد"],
   ["/campaigns", "الحملات"],

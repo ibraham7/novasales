@@ -87,7 +87,7 @@ import { markSelfSend } from "@/lib/self-send-guard";
 export const Route = createFileRoute("/_authenticated/pipeline/$oppId")({
   head: () => ({
     meta: [
-      { title: "تفاصيل الفرصة - قمع المبيعات" },
+      { title: "تفاصيل الفرصة - المراحل" },
       { name: "description", content: "بطاقة تذكرة المبيعات مع شات العميل والفرص المجاورة." },
     ],
   }),
