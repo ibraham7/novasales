@@ -37,6 +37,8 @@ const CAPS: Record<HealthState, Caps> = {
   stable: { hourly: 120, daily: 800, newConvDaily: 80 },
 };
 
+import { numberProtectionOn } from "./protection.ts";
+
 const COLD_SOURCES: SendSource[] = ["welcome", "campaign", "automation"];
 
 const EVENT_WEIGHTS: Record<string, number> = {
@@ -181,7 +183,8 @@ export async function riskGuard(input: {
 
   // Manual replies to existing conversations bypass quotas (safest traffic).
   const manualReply = input.source === "manual" && !input.isNewConversation;
-  const allowed = manualReply ? true : failed.length === 0;
+  // With the protection off the checks above are only recorded; they never stop a message.
+  const allowed = !numberProtectionOn() || manualReply ? true : failed.length === 0;
   if (manualReply && failed.length) passed.push("manual_reply_exempt");
 
   await logDecision({
@@ -250,7 +253,7 @@ export async function recomputeRisk(orgId: string, accountId: string) {
     .maybeSingle();
 
   const patch: Record<string, unknown> = { risk_score: capped };
-  if (capped >= 40 && !account?.send_paused_at) patch.send_paused_at = new Date().toISOString();
+  if (numberProtectionOn() && capped >= 40 && !account?.send_paused_at) patch.send_paused_at = new Date().toISOString();
   patch.health_state = resolveHealthState({ ...account, risk_score: capped, send_paused_at: patch.send_paused_at ?? account?.send_paused_at });
   await db.from("msg_channel_accounts").update(patch).eq("id", accountId);
   return capped;
@@ -266,7 +269,7 @@ export async function pickBestAccountForOutreach(orgId: string, candidateIds?: s
   if (candidateIds?.length) q = q.in("id", candidateIds);
   const { data } = await q;
   const eligible = (data ?? []).filter(
-    (a: any) => !a.send_paused_at && observationRemainingMs(a) === 0,
+    (a: any) => !numberProtectionOn() || (!a.send_paused_at && observationRemainingMs(a) === 0),
   );
   if (!eligible.length) return null;
   eligible.sort((a: any, b: any) => (a.risk_score ?? 0) - (b.risk_score ?? 0));

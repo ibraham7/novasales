@@ -3,6 +3,7 @@
  * القواعد: لا فترة مراقبة جارية، لا إيقاف إرسال، لا تقييد قائم، والحالة الصحية "stable".
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { numberProtectionOn } from "./protection.ts";
 import { observationRemainingMs, resolveHealthState, type HealthState } from "./risk.server";
 
 const db = supabaseAdmin as any;
@@ -36,7 +37,8 @@ function evaluate(acc: any, restricted: boolean): AccountEligibility {
     display_name: acc.display_name ?? null,
     phone_number: acc.phone_number ?? null,
     health_state: state,
-    eligible: reason === null,
+    // With the protection off every number may receive new customers.
+    eligible: !numberProtectionOn() || reason === null,
     reason,
     observation_remaining_hours: Math.ceil(remainingMs / 3600_000),
     send_paused: paused,
