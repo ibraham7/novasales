@@ -13,6 +13,16 @@ const MIN = 60_000;
 const DAY = 86_400_000;
 export type Candidate = { key: string; payload: Record<string, unknown> };
 
+/**
+ * A rule reacts to what BECAME due recently, never to the backlog: a ticket that has been silent for three weeks is not
+ * «newly stale» the day the rule is switched on. A finding is only taken while it is at most this long past its due time
+ * (long enough for a stopped server or a scan that missed a round, short enough that switching a rule on never floods old tickets).
+ */
+export const FRESH_MINUTES = 12 * 60;
+/** At most this many runs are started per rule per scan (the rest follow on the next scans, while still fresh). */
+export const MAX_STARTS_PER_SCAN = 25;
+const isFresh = (minutes: number, afterMinutes: number) => minutes >= afterMinutes && minutes - afterMinutes <= FRESH_MINUTES;
+
 /** The same text always gives the same id (a UUID v5-shaped value), so a finding can be recognised again. */
 export function eventUuid(key: string): string {
   const h = createHash("sha1").update(key).digest("hex");
@@ -30,7 +40,7 @@ export function stageTimeoutCandidates(opps: any[], now: Date, afterMinutes: num
     const entered = stageEntered(o);
     if (!entered) continue;
     const minutes = (now.getTime() - new Date(entered).getTime()) / MIN;
-    if (minutes < afterMinutes) continue;
+    if (!isFresh(minutes, afterMinutes)) continue;
     out.push({ key: `stage_timeout:${o.id}:${o.stage_id}:${entered}`, payload: ticketPayload(o, { minutes_in_stage: Math.floor(minutes) }) });
   }
   return out;
@@ -59,7 +69,7 @@ export function noReplyCandidates(opps: any[], links: { opportunity_id: string; 
     const newest = (sessionsOf.get(o.id) ?? []).map((s) => last.get(s)).filter(Boolean).sort((a, b) => b!.created_at.localeCompare(a!.created_at))[0];
     if (!newest || newest.direction !== "outbound") continue;
     const minutes = (now.getTime() - new Date(newest.created_at).getTime()) / MIN;
-    if (minutes < afterMinutes) continue;
+    if (!isFresh(minutes, afterMinutes)) continue;
     out.push({ key: `no_reply:${o.id}:${newest.id}`, payload: ticketPayload(o, { minutes_without_reply: Math.floor(minutes), last_message_id: newest.id }) });
   }
   return out;
@@ -73,7 +83,7 @@ export function staleCandidates(opps: any[], lastMessageAt: Map<string, string |
     const activity = [stageEntered(o), lastMessageAt.get(o.id) ?? null].filter(Boolean).sort().pop();
     if (!activity) continue;
     const minutes = (now.getTime() - new Date(activity).getTime()) / MIN;
-    if (minutes < afterMinutes) continue;
+    if (!isFresh(minutes, afterMinutes)) continue;
     out.push({ key: `stale:${o.id}:${activity}`, payload: ticketPayload(o, { days_without_activity: Math.floor(minutes / 1440) }) });
   }
   return out;
@@ -83,7 +93,7 @@ export function overdueTaskCandidates(tasks: any[], now: Date, graceMinutes: num
   const out: Candidate[] = [];
   for (const t of tasks) {
     if (t.status !== "open" || !t.due_at) continue;
-    if ((now.getTime() - new Date(t.due_at).getTime()) / MIN < graceMinutes) continue;
+    if (!isFresh((now.getTime() - new Date(t.due_at).getTime()) / MIN, graceMinutes)) continue;
     out.push({
       key: `task_overdue:${t.id}:${t.due_at}`,
       payload: { task_id: t.id, task_title: t.title ?? null, due_at: t.due_at, assignee_user_id: t.assignee_user_id ?? null, owner_user_id: t.assignee_user_id ?? null, entity_type: t.entity_type ?? null, ...(t.entity_type === "opportunity" && t.entity_id ? { opportunity_id: t.entity_id } : {}) },
@@ -100,7 +110,7 @@ export function unassignedCandidates(opps: any[], now: Date, afterMinutes: numbe
     const since = o.opened_at ?? null;
     if (!since) continue;
     const minutes = (now.getTime() - new Date(since).getTime()) / MIN;
-    if (minutes < afterMinutes) continue;
+    if (!isFresh(minutes, afterMinutes)) continue;
     out.push({ key: `unassigned:${o.id}:${since}`, payload: ticketPayload(o, { minutes_unassigned: Math.floor(minutes) }) });
   }
   return out;
@@ -133,7 +143,7 @@ export function disconnectedCandidates(accounts: any[], now: Date, afterMinutes:
   const out: Candidate[] = [];
   for (const a of accounts) {
     if (a.status === "connected" || !a.updated_at) continue;
-    if ((now.getTime() - new Date(a.updated_at).getTime()) / MIN < afterMinutes) continue;
+    if (!isFresh((now.getTime() - new Date(a.updated_at).getTime()) / MIN, afterMinutes)) continue;
     out.push({ key: `disconnected:${a.id}:${a.updated_at}`, payload: { account_id: a.id, account_name: a.display_name ?? null, owner_user_id: a.owner_user_id ?? null, status: a.status ?? null } });
   }
   return out;
@@ -205,15 +215,16 @@ export function meetingReminderCandidates(meetings: any[], now: Date, beforeMinu
 const OPP_COLUMNS = "id,contact_id,owner_agent_id,stage_id,source,outcome,deleted_at,stage_entered_at,updated_at,opened_at";
 const chunks = <T>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
-async function oldOpenTickets(db: any, organizationId: string, cutoff: string, stageId: string | null, limit: number): Promise<any[]> {
+async function oldOpenTickets(db: any, organizationId: string, cutoff: string, stageId: string | null, limit: number, since?: string): Promise<any[]> {
   const base = (q: any) => {
     q = q.eq("organization_id", organizationId).is("deleted_at", null).is("outcome", null);
     return stageId ? q.eq("stage_id", stageId) : q;
   };
   const [entered, unknown] = await Promise.all([
-    base(db.from("opp_opportunities").select(OPP_COLUMNS)).lte("stage_entered_at", cutoff).limit(limit),
+    // Newest first, so the recent ones are never crowded out by an old backlog.
+    (since ? base(db.from("opp_opportunities").select(OPP_COLUMNS)).gte("stage_entered_at", since) : base(db.from("opp_opportunities").select(OPP_COLUMNS))).lte("stage_entered_at", cutoff).order("stage_entered_at", { ascending: false }).limit(limit),
     // Tickets from before the stage time was recorded: judged by their last update.
-    base(db.from("opp_opportunities").select(OPP_COLUMNS)).is("stage_entered_at", null).lte("updated_at", cutoff).limit(limit),
+    (since ? base(db.from("opp_opportunities").select(OPP_COLUMNS)).gte("updated_at", since) : base(db.from("opp_opportunities").select(OPP_COLUMNS))).is("stage_entered_at", null).lte("updated_at", cutoff).order("updated_at", { ascending: false }).limit(limit),
   ]);
   const byId = new Map<string, any>();
   for (const row of [...(entered.data ?? []), ...(unknown.data ?? [])]) byId.set(row.id, row);
@@ -233,8 +244,9 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
   const after = Number(config.after_minutes ?? 0);
   const stageId: string | null = config.stage_id ?? null;
   const cutoff = new Date(now.getTime() - after * MIN).toISOString();
+  const since = new Date(now.getTime() - (after + FRESH_MINUTES) * MIN).toISOString();
 
-  if (event === "time.stage_timeout") return stageTimeoutCandidates(await oldOpenTickets(db, organizationId, cutoff, stageId, limit), now, after, stageId);
+  if (event === "time.stage_timeout") return stageTimeoutCandidates(await oldOpenTickets(db, organizationId, cutoff, stageId, limit, since), now, after, stageId);
 
   if (event === "time.meeting_reminder") {
     const { data } = await db.from("cal_meetings").select("id,status,starts_at,created_at,contact_id,lead_id,opportunity_id,owner_user_id,meeting_type_id").eq("organization_id", organizationId).in("status", ["booked", "confirmed"])
@@ -250,12 +262,12 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
 
   if (event === "time.task_overdue") {
     const { data } = await db.from("crm_tasks").select("id,title,status,due_at,assignee_user_id,entity_type,entity_id").eq("organization_id", organizationId).eq("status", "open")
-      .lte("due_at", new Date(now.getTime() - after * MIN).toISOString()).gte("due_at", new Date(now.getTime() - 14 * DAY).toISOString()).limit(limit);
+      .lte("due_at", cutoff).gte("due_at", since).limit(limit);
     return overdueTaskCandidates(data ?? [], now, after);
   }
 
   if (event === "time.unassigned") {
-    const { data } = await db.from("opp_opportunities").select(OPP_COLUMNS).eq("organization_id", organizationId).is("deleted_at", null).is("outcome", null).is("owner_agent_id", null).lte("opened_at", cutoff).limit(limit);
+    const { data } = await db.from("opp_opportunities").select(OPP_COLUMNS).eq("organization_id", organizationId).is("deleted_at", null).is("outcome", null).is("owner_agent_id", null).lte("opened_at", cutoff).gte("opened_at", since).limit(limit);
     return unassignedCandidates(data ?? [], now, after);
   }
 
@@ -267,7 +279,7 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
   }
 
   if (event === "time.channel_disconnected") {
-    const { data } = await db.from("msg_channel_accounts").select("id,display_name,status,owner_user_id,updated_at").eq("organization_id", organizationId).neq("status", "connected").limit(limit);
+    const { data } = await db.from("msg_channel_accounts").select("id,display_name,status,owner_user_id,updated_at").eq("organization_id", organizationId).neq("status", "connected").gte("updated_at", since).lte("updated_at", cutoff).limit(limit);
     return disconnectedCandidates(data ?? [], now, after);
   }
 
@@ -291,7 +303,7 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
 
   // time.no_reply: chats whose last message is ours and old enough, then the open tickets linked to them.
   const from = new Date(now.getTime() - 30 * DAY).toISOString();
-  const { data: sessions } = await db.from("msg_sessions").select("id").eq("organization_id", organizationId).gte("last_message_at", from).lte("last_message_at", cutoff).limit(300);
+  const { data: sessions } = await db.from("msg_sessions").select("id").eq("organization_id", organizationId).gte("last_message_at", since).lte("last_message_at", cutoff).limit(300);
   const sessionIds = (sessions ?? []).map((s: any) => s.id as string);
   if (!sessionIds.length) return [];
   const messages: LastMessage[] = [];
@@ -318,6 +330,8 @@ export type ScanDeps = {
   startRun: (input: { workflowId: string; organizationId: string; triggerPayload: Record<string, unknown>; triggerEventId: string }) => Promise<string>;
   now?: Date;
   limit?: number;
+  /** Most runs started per rule in one scan (default MAX_STARTS_PER_SCAN). */
+  maxStarts?: number;
 };
 
 /** One scan over the active workflows that use a time-based trigger. Each finding starts its workflow once. */
@@ -355,8 +369,11 @@ export async function scanTimeTriggers(deps: ScanDeps, organizationId?: string):
       const { data } = await db.from("wf_runs").select("trigger_event_id").eq("workflow_id", wf.id).eq("organization_id", wf.organization_id).in("trigger_event_id", part);
       for (const r of data ?? []) done.add(r.trigger_event_id);
     }
+    let startedHere = 0;
     for (const { c, id } of ids) {
       if (done.has(id)) continue;
+      if (startedHere >= (deps.maxStarts ?? MAX_STARTS_PER_SCAN)) break;
+      startedHere++;
       try {
         await deps.startRun({ workflowId: wf.id, organizationId: wf.organization_id, triggerPayload: { ...c.payload, time_event: config.event }, triggerEventId: id });
         out.started++;
