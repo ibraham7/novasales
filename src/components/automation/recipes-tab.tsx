@@ -7,14 +7,14 @@ import { Button } from "@/components/ui/button";
 import { createWorkflowFromRecipe } from "@/modules/workflow";
 import { RECIPES } from "@/modules/workflow/recipes";
 
-/** Ready-made automations: one click creates a copy that is switched OFF for the person to read and edit. */
+/** Ready-made automations: one click creates a copy that is switched ON for the person to read and edit. */
 export function RecipesTab({ canManage }: { canManage: boolean }) {
   const qc = useQueryClient();
   const create = useServerFn(createWorkflowFromRecipe);
   const mut = useMutation({
     mutationFn: (recipeId: string) => create({ data: { recipeId } }),
     onSuccess: () => {
-      toast.success("أُضيفت الأتمتة وهي مطفأة. افتحها وراجع الصياغة ثم فعّلها.");
+      toast.success("أُضيفت الأتمتة وهي مفعّلة. افتحها وراجع الصياغة عند الحاجة.");
       qc.invalidateQueries({ queryKey: ["workflows"] });
     },
     onError: (e: any) => toast.error(e.message),
@@ -29,7 +29,7 @@ export function RecipesTab({ canManage }: { canManage: boolean }) {
             <Badge variant="secondary">{r.audience}</Badge>
           </div>
           <p className="text-sm text-muted-foreground">{r.description}</p>
-          <Button size="sm" disabled={!canManage || mut.isPending} onClick={() => mut.mutate(r.id)}>إضافة (تُنشأ مطفأة)</Button>
+          <Button size="sm" disabled={!canManage || mut.isPending} onClick={() => mut.mutate(r.id)}>إضافة (تُنشأ مفعّلة)</Button>
         </Card>
       ))}
     </div>

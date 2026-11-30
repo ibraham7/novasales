@@ -106,7 +106,7 @@ export const createWorkflowFromRecipe = createServerFn({ method: "POST" })
     for (const s of definition.steps) if (s.type === "action" && !getAction(s.action)) throw new Error("الإجراء غير مدعوم");
     const { data: created, error } = await db
       .from("wf_workflows")
-      .insert({ organization_id: organizationId, name: recipe.title, description: recipe.description, is_active: false, trigger_type: recipe.trigger.type, trigger_config: recipe.trigger.config, definition, created_by: access.userId })
+      .insert({ organization_id: organizationId, name: recipe.title, description: recipe.description, is_active: true, trigger_type: recipe.trigger.type, trigger_config: recipe.trigger.config, definition, created_by: access.userId })
       .select("id")
       .single();
     if (error) throw new Error(error.message);

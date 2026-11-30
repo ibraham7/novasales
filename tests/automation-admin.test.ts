@@ -94,7 +94,7 @@ test("recipes: every recipe is valid, creates a workflow that is SWITCHED OFF, a
   const { api, db } = setup({ wf_workflows: [] });
   const made = await api.createWorkflowFromRecipe({ data: { recipeId: RECIPES[0]!.id } });
   const row = db.tables.wf_workflows.find((w: any) => w.id === made.id);
-  assert.deepEqual([row.is_active, row.organization_id, row.created_by, row.trigger_type], [false, ORG, "ali", "event"]);
+  assert.deepEqual([row.is_active, row.organization_id, row.created_by, row.trigger_type], [true, ORG, "ali", "event"]);
   assert.equal(row.definition.steps.length, RECIPES[0]!.steps.length);
   await assert.rejects(api.createWorkflowFromRecipe({ data: { recipeId: "nope" } }), /غير موجود/);
   const noAction = setup({ wf_workflows: [] }, { getAction: () => undefined });
