@@ -646,6 +646,7 @@ function PipelinePage() {
         <div className="hidden sm:block">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <KanbanSquare className="h-6 w-6" /> قمع المبيعات
+            <Badge variant="secondary" className="tabular-nums" title="عدد كل التذاكر في هذا القمع">{grandTotal} تذكرة</Badge>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">اسحب الفرصة بين المراحل أو استخدم زر الإسناد السريع.</p>
         </div>
