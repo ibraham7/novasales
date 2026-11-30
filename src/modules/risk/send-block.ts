@@ -3,6 +3,8 @@
  * runner applies the same conditions (connected, not paused, observation over) and otherwise leaves the messages waiting
  * without saying anything; the screens use this to say it.
  */
+import { numberProtectionOn } from "./protection.ts";
+
 export type SendBlockInput = {
   status?: string | null;
   send_paused_at?: string | null;
@@ -16,9 +18,10 @@ export function observationLeftHours(account: SendBlockInput, now = Date.now()):
   return Math.max(0, Math.ceil((end - now) / 3_600_000));
 }
 
-export function sendBlockReason(account: SendBlockInput | null | undefined, now = Date.now()): string | null {
+export function sendBlockReason(account: SendBlockInput | null | undefined, now = Date.now(), protection: boolean = numberProtectionOn()): string | null {
   if (!account) return "الرقم المرسِل غير موجود";
   if (account.status !== "connected") return "الرقم غير متصل";
+  if (!protection) return null;
   if (account.send_paused_at) return "الإرسال موقوف لهذا الرقم";
   const left = observationLeftHours(account, now);
   if (left > 0) return `الرقم تحت المراقبة (يتبقى نحو ${left} ساعة)، وهي حماية من الحظر بعد ربط رقم جديد`;
