@@ -154,3 +154,70 @@ test("a meeting with no ticket (booked from the calendar) still finds the custom
   assert.equal(r.output?.outcome, "sent");
   assert.equal(sent[0].accountId, "acc-1");
 });
+
+/* ------------------------------ a meeting booked after its reminder time ------------------------------ */
+import { remainingText, scanTimeTriggers } from "../src/modules/workflow/time-triggers.ts";
+import { loadMessageContext } from "../src/modules/workflow/send/context.ts";
+const lateBooked = (startsIn: number, bookedMinutesAgo: number) => meeting("late", startsIn, { created_at: at(-bookedMinutesAgo) });
+
+test("the time left is said naturally: half an hour, a quarter, minutes, hours", () => {
+  assert.deepEqual([30, 15, 25, 5, 10, 60, 120, 90, 180, 2].map(remainingText), ["بعد نصف ساعة", "بعد ربع ساعة", "بعد 25 دقيقة", "بعد 5 دقائق", "بعد 10 دقائق", "بعد ساعة", "بعد ساعتين", "بعد ساعة ونصف", "بعد 3 ساعات", "بعد دقائق قليلة"]);
+});
+
+test("booked 30 minutes before the meeting with a «1 hour before» reminder: by default nothing; with «send now» the reminder goes out saying how long is left", () => {
+  const rows = [lateBooked(30, 1)];
+  assert.deepEqual(meetingReminderCandidates(rows, NOW, 60, "Europe/Istanbul").map((c) => c.payload.meeting_id), [], "the old behaviour is unchanged");
+  const [c] = meetingReminderCandidates(rows, NOW, 60, "Europe/Istanbul", new Map(), { lateBooking: true });
+  assert.deepEqual([c!.payload.meeting_in, c!.payload.meeting_late, c!.payload.meeting_time], ["بعد نصف ساعة", true, "11:30"]);
+  const normal = meetingReminderCandidates([meeting("n", 60)], NOW, 60, "Europe/Istanbul", new Map(), { lateBooking: true })[0]!;
+  assert.deepEqual([normal.payload.meeting_in, normal.payload.meeting_late], ["خلال ساعة", false], "a meeting booked in time keeps the normal wording");
+  assert.equal(c!.key, meetingReminderCandidates([lateBooked(30, 1)], NOW, 60, "Europe/Istanbul", new Map(), { lateBooking: true })[0]!.key, "sent once");
+});
+
+test("even a few minutes before the start still gets the reminder; after the start, cancelled or moved ones do not", () => {
+  const near = meetingReminderCandidates([lateBooked(7, 1)], NOW, 60, "Europe/Istanbul", new Map(), { lateBooking: true });
+  assert.equal(near[0]!.payload.meeting_in, "بعد 5 دقائق");
+  const none = meetingReminderCandidates([lateBooked(-2, 10), meeting("c", 20, { status: "cancelled", created_at: at(-1) }), meeting("x", 20, { created_at: at(-1), contact_id: null, opportunity_id: null })], NOW, 60, "Europe/Istanbul", new Map(), { lateBooking: true });
+  assert.deepEqual(none, []);
+});
+
+test("a «day before» reminder with «send now» also catches a meeting booked 3 hours ahead", () => {
+  const [c] = meetingReminderCandidates([lateBooked(180, 2)], NOW, 1440, "Europe/Istanbul", new Map(), { lateBooking: true });
+  assert.equal(c!.payload.meeting_in, "بعد 3 ساعات");
+});
+
+test("saving the trigger accepts only the two late-booking choices", () => {
+  assert.equal(validateTriggerConfig("event", { event: "time.meeting_reminder", after_minutes: 60, late_booking: "send_now" }), null);
+  assert.equal(validateTriggerConfig("event", { event: "time.meeting_reminder", after_minutes: 60, late_booking: "skip" }), null);
+  assert.match(validateTriggerConfig("event", { event: "time.meeting_reminder", after_minutes: 60, late_booking: "later" }) ?? "", /حُجز الموعد متأخراً/);
+});
+
+test("two reminders with «send now» (a day and an hour): a meeting booked 30 minutes ahead is reminded once, by the shorter one", async () => {
+  const wf = (id: string, after: number, late: string, org = "org-a") => ({ id, organization_id: org, is_active: true, trigger_type: "event", trigger_config: { event: "time.meeting_reminder", after_minutes: after, late_booking: late } });
+  const mk = () => fakeDb({ wf_workflows: [wf("day", 1440, "send_now"), wf("hour", 60, "send_now")], wf_runs: [], cal_meetings: [{ ...lateBooked(30, 1), organization_id: "org-a" }], cal_settings: [{ organization_id: "org-a", timezone: "Europe/Istanbul" }], cal_meeting_types: [] }) as any;
+  const started: any[] = [];
+  const deps = (db: any) => ({ db, now: NOW, startRun: async (i: any) => { started.push(i); return "run"; } });
+  await scanTimeTriggers(deps(mk()));
+  assert.deepEqual(started.map((s) => [s.workflowId, s.triggerPayload.meeting_in]), [["hour", "بعد نصف ساعة"]]);
+  // a day-before reminder that is NOT asked to send now stays quiet, and the hour one is the only sender
+  started.length = 0;
+  const db2 = fakeDb({ wf_workflows: [wf("day", 1440, "skip"), wf("hour", 60, "send_now")], wf_runs: [], cal_meetings: [{ ...lateBooked(30, 1), organization_id: "org-a" }], cal_settings: [], cal_meeting_types: [] }) as any;
+  await scanTimeTriggers(deps(db2));
+  assert.deepEqual(started.map((s) => s.workflowId), ["hour"]);
+  // another organization's reminder settings do not decide for this one
+  started.length = 0;
+  const db3 = fakeDb({ wf_workflows: [wf("day-a", 1440, "send_now"), wf("hour-b", 60, "send_now", "org-b")], wf_runs: [], cal_meetings: [{ ...lateBooked(180, 2), organization_id: "org-a" }], cal_settings: [], cal_meeting_types: [] }) as any;
+  await scanTimeTriggers(deps(db3));
+  assert.deepEqual(started.map((s) => [s.workflowId, s.triggerPayload.meeting_in]), [["day-a", "بعد 3 ساعات"]]);
+});
+
+test("the message says it: «تم حجز الموعد قبل وقت قصير…» only for a late booking, and the recipes use it", async () => {
+  const db: any = fakeDb({ crm_contacts: [{ id: "c1", organization_id: "o", display_name: "بشر قشقوش" }], profiles: [], organizations: [{ id: "o", name: "نوفا" }] });
+  const late = await loadMessageContext(db, "o", { contact_id: "c1", meeting_late: true, meeting_in: "بعد نصف ساعة", meeting_time: "11:00" }, {});
+  const normal = await loadMessageContext(db, "o", { contact_id: "c1", meeting_late: false, meeting_in: "خلال ساعة", meeting_time: "11:00" }, {});
+  const hour = RECIPES.find((r) => r.id === "meeting-reminder-hour")!;
+  const body = String(hour.steps[0]!.config.body);
+  assert.equal(hour.trigger.config.late_booking, "send_now");
+  assert.equal(renderMessage(body, late.vars, () => 0), "بشر، تم حجز الموعد قبل وقت قصير من موعده، موعدنا بعد نصف ساعة اليوم الساعة 11:00. بانتظارك.");
+  assert.equal(renderMessage(body, normal.vars, () => 0).replace(/\s+/g, " "), "بشر، موعدنا خلال ساعة اليوم الساعة 11:00. بانتظارك.");
+});
