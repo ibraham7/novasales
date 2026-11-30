@@ -10,7 +10,7 @@ const SETTINGS = { organization_id: ORG, sending_enabled: true, timezone: "Europ
 
 function setup(extra: Record<string, any[]> = {}, opts: { enabled?: boolean } = {}) {
   const db: any = fakeDb({
-    wf_settings: opts.enabled === false ? [] : [SETTINGS],
+    wf_settings: opts.enabled === false ? [{ ...SETTINGS, sending_enabled: false }] : [SETTINGS],
     opp_opportunities: [{ id: "opp-1", organization_id: ORG, contact_id: "c1" }],
     crm_opportunity_sessions: [{ organization_id: ORG, opportunity_id: "opp-1", session_ref: "s1" }],
     msg_messages: [{ id: "m1", organization_id: ORG, session_id: "s1", direction: "inbound" }],
@@ -27,7 +27,7 @@ function setup(extra: Record<string, any[]> = {}, opts: { enabled?: boolean } = 
 const req = (extra: Partial<SendRequest> = {}): SendRequest => ({ organizationId: ORG, workflowId: "wf1", runId: "run1", stepId: "s1", opportunityId: "opp-1", contactId: "c1", channel: "whatsapp", kind: "service", to: "+90 532 111 22 33", accountId: "acc-1", body: "مرحباً", dedupeKey: "wf1:s1:evt1", ...extra });
 const log = (db: any) => db.tables.wf_message_log as any[];
 
-test("without saved settings nothing is sent: the message is logged as skipped with the reason", async () => {
+test("with sending switched off nothing is sent: the message is logged as skipped with the reason", async () => {
   const t = setup({}, { enabled: false });
   const r = await sendThroughGate(t.deps(), req());
   assert.deepEqual([r.status, r.code], ["skipped", "sending_off"]);

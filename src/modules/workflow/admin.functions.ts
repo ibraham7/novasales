@@ -18,8 +18,8 @@ export const getAutomationSettings = createServerFn({ method: "GET" }).handler(a
     canManage,
     installed,
     settings: {
-      sending_enabled: row.sending_enabled === true,
-      alerts_enabled: row.alerts_enabled === true,
+      sending_enabled: row.sending_enabled ?? DEFAULT_SETTINGS.sending_enabled,
+      alerts_enabled: row.alerts_enabled ?? true,
       timezone: row.timezone ?? DEFAULT_SETTINGS.timezone,
       send_window_start: row.send_window_start ?? DEFAULT_SETTINGS.send_window_start,
       send_window_end: row.send_window_end ?? DEFAULT_SETTINGS.send_window_end,

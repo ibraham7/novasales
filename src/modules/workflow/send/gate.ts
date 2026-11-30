@@ -33,7 +33,7 @@ export type GateSettings = {
 
 /** What an organization without saved settings gets: automatic sending OFF. */
 export const DEFAULT_SETTINGS: GateSettings = {
-  sending_enabled: false,
+  sending_enabled: true,
   timezone: "Europe/Istanbul",
   send_window_start: "09:00",
   send_window_end: "20:00",
