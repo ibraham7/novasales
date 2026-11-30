@@ -24,7 +24,7 @@ import {
 export const Route = createFileRoute("/_authenticated/pipeline/trash")({
   head: () => ({
     meta: [
-      { title: "المهملات - قمع المبيعات" },
+      { title: "المهملات - المراحل" },
       { name: "description", content: "التذاكر المحذوفة والقابلة للاستعادة." },
     ],
   }),
