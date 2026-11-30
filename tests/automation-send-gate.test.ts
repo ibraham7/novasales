@@ -13,16 +13,16 @@ test("a normal service message to someone who wrote to us, inside the hours, is 
   assert.deepEqual(evaluateGate(facts()), { action: "send" });
 });
 
-test("automatic sending is OFF by default: an organization without settings never sends", () => {
-  assert.equal(DEFAULT_SETTINGS.sending_enabled, false);
-  const d = evaluateGate(facts({ settings: DEFAULT_SETTINGS }));
+test("automatic sending is ON by default, and an organization that switched it off never sends", () => {
+  assert.equal(DEFAULT_SETTINGS.sending_enabled, true);
+  const d = evaluateGate(facts({ settings: { ...DEFAULT_SETTINGS, sending_enabled: false } }));
   assert.deepEqual([d.action, (d as any).code], ["skip", "sending_off"]);
 });
 
 test("the checks run in order: duplicate before off, off before the stop list, stop list before consent", () => {
   const code = (f: Partial<GateFacts>) => (evaluateGate(facts(f)) as any).code;
   assert.equal(code({ duplicate: true, settings: DEFAULT_SETTINGS, blocked: true }), "duplicate");
-  assert.equal(code({ settings: DEFAULT_SETTINGS, blocked: true }), "sending_off");
+  assert.equal(code({ settings: { ...DEFAULT_SETTINGS, sending_enabled: false }, blocked: true }), "sending_off");
   assert.equal(code({ blocked: true, kind: "promo" }), "opted_out");
   assert.equal(code({ kind: "promo", promoConsent: false }), "no_promo_consent");
 });

@@ -30,6 +30,12 @@ export async function tickWorkflows(organizationId?: string) {
   } catch (e) {
     console.error("[workflow] time triggers failed", e instanceof Error ? e.message : e);
   }
+  try {
+    const { seedDefaultWorkflowsForAll } = await import("./default-workflows.server");
+    await seedDefaultWorkflowsForAll(db);
+  } catch (e) {
+    console.error("[workflow] default automations failed", e instanceof Error ? e.message : e);
+  }
   return { ...result, messages, time };
 }
 

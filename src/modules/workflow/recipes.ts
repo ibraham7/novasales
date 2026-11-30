@@ -192,3 +192,33 @@ export function recipeDefinition(recipe: Recipe) {
   return { version: 1, engine: "v1", metadata: { recipe: recipe.id, createdAt: new Date().toISOString() }, steps: linkWorkflowSteps(recipe.steps) };
 }
 export { wait as recipeWait, step as recipeStep };
+
+type RecipeWorkflowRow = { id: string; name?: string | null; is_active: boolean; definition?: any; updated_at?: string | null };
+
+/** The recipe a workflow was made from (the recipe id stored in its definition). */
+export const workflowRecipeId = (w: RecipeWorkflowRow): string | null => (typeof w.definition?.metadata?.recipe === "string" ? w.definition.metadata.recipe : null);
+
+/** For the recipes page: none yet, made but switched off, or made and on. */
+export function recipeStatus(recipeId: string, workflows: RecipeWorkflowRow[]): { state: "none" | "off" | "on"; workflowId: string | null } {
+  const mine = workflows.filter((w) => workflowRecipeId(w) === recipeId);
+  const on = mine.find((w) => w.is_active);
+  if (on) return { state: "on", workflowId: on.id };
+  const off = mine[0];
+  return off ? { state: "off", workflowId: off.id } : { state: "none", workflowId: null };
+}
+
+/** The test recipe only creates a review task on every stage change; it is not part of what is switched on for everyone. */
+export const NOT_DEFAULT_RECIPES = new Set(["starter-task-on-stage"]);
+
+/** What switching everything on means for one organization: create the recipes it lacks, switch on one copy of those that are off. */
+export function planDefaultWorkflows(recipes: Recipe[], workflows: RecipeWorkflowRow[]): { create: Recipe[]; activate: string[] } {
+  const create: Recipe[] = [];
+  const activate: string[] = [];
+  for (const r of recipes) {
+    if (NOT_DEFAULT_RECIPES.has(r.id)) continue;
+    const s = recipeStatus(r.id, workflows);
+    if (s.state === "none") create.push(r);
+    else if (s.state === "off" && s.workflowId) activate.push(s.workflowId);
+  }
+  return { create, activate };
+}
