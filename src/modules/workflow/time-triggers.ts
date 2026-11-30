@@ -147,14 +147,34 @@ export function leadText(minutes: number): string {
   return unit(minutes, "دقيقة", "دقيقتين", "دقائق", "دقيقة");
 }
 
+/** «بعد نصف ساعة»، «بعد 25 دقيقة»…: the time really left, rounded to 5 minutes, written for a customer (used for a late-booked meeting). */
+export function remainingText(minutes: number): string {
+  if (minutes < 3) return "بعد دقائق قليلة";
+  const m = Math.max(5, Math.round(minutes / 5) * 5);
+  if (m === 15) return "بعد ربع ساعة";
+  if (m === 30) return "بعد نصف ساعة";
+  if (m <= 10) return `بعد ${m} دقائق`;
+  if (m < 60) return `بعد ${m} دقيقة`;
+  const h = Math.floor(m / 60), r = m % 60;
+  const hours = h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? `${h} ساعات` : `${h} ساعة`;
+  if (r === 0) return `بعد ${hours}`;
+  if (r === 30) return `بعد ${hours} ونصف`;
+  return `بعد ${m} دقيقة`;
+}
+
+/** What the message says when the meeting was booked after the reminder time (used by the {meeting_late_note} variable). */
+export const LATE_BOOKING_NOTE = "تم حجز الموعد قبل وقت قصير من موعده،";
+
 /**
  * Meetings that are due a reminder «X minutes before». A reminder is due from X minutes before the start; if the scan was late it
  * still goes out, but only for a short while (a quarter of X, at most 6 hours) and never after the start. A meeting booked too
  * close to its start for this reminder gets none (a «day before» reminder is not sent for a meeting booked an hour ahead).
  * The key holds the start time, so a moved meeting is reminded again for its new time. Booked and confirmed meetings only;
  * a meeting with nobody to write to is left out.
+ * Late booking: with `lateBooking` a meeting booked AFTER its reminder time still gets the reminder, right away (even with a few
+ * minutes left, as long as it has not started), saying how long is really left. Same key as the normal reminder, so it is never sent twice.
  */
-export function meetingReminderCandidates(meetings: any[], now: Date, beforeMinutes: number, timezone: string, typeNames: Map<string, string> = new Map()): Candidate[] {
+export function meetingReminderCandidates(meetings: any[], now: Date, beforeMinutes: number, timezone: string, typeNames: Map<string, string> = new Map(), opts: { lateBooking?: boolean } = {}): Candidate[] {
   const out: Candidate[] = [];
   const late = Math.min(beforeMinutes / 4, 360);
   for (const m of meetings) {
@@ -162,15 +182,17 @@ export function meetingReminderCandidates(meetings: any[], now: Date, beforeMinu
     if (!m.contact_id && !m.opportunity_id && !m.lead_id) continue;
     const start = new Date(m.starts_at).getTime();
     const left = (start - now.getTime()) / MIN;
-    if (!(left > 0) || left > beforeMinutes || left < beforeMinutes - late) continue;
-    if (m.created_at && new Date(m.created_at).getTime() > start - (beforeMinutes - late) * MIN) continue;
+    if (!(left > 0) || left > beforeMinutes) continue;
+    const bookedLate = !!m.created_at && new Date(m.created_at).getTime() > start - (beforeMinutes - late) * MIN;
+    if (bookedLate && !opts.lateBooking) continue;
+    if (!bookedLate && left < beforeMinutes - late) continue;
     const at = new Date(start);
     const day = new Intl.DateTimeFormat("ar", { timeZone: timezone, weekday: "long", day: "numeric", month: "long" }).format(at);
     const time = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
     out.push({
       key: `meeting_reminder:${m.id}:${new Date(m.starts_at).toISOString()}:${beforeMinutes}`,
       payload: {
-        meeting_id: m.id, meeting_starts_at: new Date(m.starts_at).toISOString(), meeting_day: day, meeting_time: time, meeting_type: (m.meeting_type_id && typeNames.get(m.meeting_type_id)) || "", meeting_in: leadText(beforeMinutes),
+        meeting_id: m.id, meeting_starts_at: new Date(m.starts_at).toISOString(), meeting_day: day, meeting_time: time, meeting_type: (m.meeting_type_id && typeNames.get(m.meeting_type_id)) || "", meeting_in: bookedLate ? remainingText(left) : leadText(beforeMinutes), meeting_late: bookedLate,
         reminder_before_minutes: beforeMinutes, opportunity_id: m.opportunity_id ?? null, contact_id: m.contact_id ?? null, lead_id: m.lead_id ?? null, owner_user_id: m.owner_user_id ?? null,
       },
     });
@@ -223,7 +245,7 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
       db.from("cal_settings").select("timezone").eq("organization_id", organizationId).maybeSingle(),
       db.from("cal_meeting_types").select("id,name").eq("organization_id", organizationId),
     ]);
-    return meetingReminderCandidates(meetings, now, after, cal?.timezone ?? "Europe/Istanbul", new Map((types ?? []).map((t: any) => [t.id as string, t.name as string])));
+    return meetingReminderCandidates(meetings, now, after, cal?.timezone ?? "Europe/Istanbul", new Map((types ?? []).map((t: any) => [t.id as string, t.name as string])), { lateBooking: config.late_booking === "send_now" });
   }
 
   if (event === "time.task_overdue") {
@@ -307,8 +329,15 @@ export async function scanTimeTriggers(deps: ScanDeps, organizationId?: string):
   const { data: workflows, error } = await q;
   if (error) throw new Error("تعذر تحميل قواعد الأتمتة الزمنية");
   const out = { workflows: 0, found: 0, started: 0, failed: 0 };
+  // A meeting booked late is reminded ONCE: only the shortest reminder of an organization that asked for «send now» does it.
+  const shortestLate = new Map<string, number>();
   for (const wf of workflows ?? []) {
-    const config = wf.trigger_config ?? {};
+    const c = wf.trigger_config ?? {};
+    if (c.event === "time.meeting_reminder" && c.late_booking === "send_now") shortestLate.set(wf.organization_id, Math.min(shortestLate.get(wf.organization_id) ?? Infinity, Number(c.after_minutes ?? 0)));
+  }
+  for (const wf of workflows ?? []) {
+    const stored = wf.trigger_config ?? {};
+    const config = stored.event === "time.meeting_reminder" && stored.late_booking === "send_now" && Number(stored.after_minutes ?? 0) !== shortestLate.get(wf.organization_id) ? { ...stored, late_booking: "skip" } : stored;
     if (!isTimeEvent(config.event)) continue;
     out.workflows++;
     let candidates: Candidate[];

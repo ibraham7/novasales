@@ -21,7 +21,8 @@ export const MESSAGE_VARIABLES: Record<string, string> = {
   meeting_day: "يوم الموعد وتاريخه (تأكيد الحجز وتذكير الموعد)",
   meeting_time: "ساعة الموعد (تأكيد الحجز وتذكير الموعد)",
   meeting_type: "نوع الموعد (تذكير الموعد)",
-  meeting_in: "المدة المتبقية، مثل «خلال ساعة» (تذكير الموعد)",
+  meeting_in: "المدة المتبقية، مثل «خلال ساعة» (تذكير الموعد)، وللموعد المحجوز متأخراً الوقت المتبقي فعلاً مثل «بعد نصف ساعة»",
+  meeting_late_note: "جملة تظهر فقط إذا حُجز الموعد قبل وقت قصير من موعده (تُترك فارغة غير ذلك)",
 };
 
 /** Names used by earlier templates (double braces), mapped to the current ones. */

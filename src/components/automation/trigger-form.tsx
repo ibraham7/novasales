@@ -79,6 +79,19 @@ export function TriggerForm({ triggerType, onTriggerType, config, onConfig, stag
               <SelectContent>{DURATION_UNITS.map((u) => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          {event === "time.meeting_reminder" && (
+            <div className="sm:col-span-3">
+              <Label className="text-xs">إذا حُجز الموعد بعد وقت التذكير</Label>
+              <Select value={config.late_booking === "send_now" ? "send_now" : "skip"} onValueChange={(v) => set({ late_booking: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="send_now">أرسل التذكير فوراً مع الوقت المتبقي (حتى لو بقي دقائق)</SelectItem>
+                  <SelectItem value="skip">لا ترسل تذكيراً</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="mt-1 text-[11px] text-muted-foreground">لتوضيح ذلك للعميل أضف المتغيّر «جملة الحجز المتأخر» في نص الرسالة. إن كان عندك أكثر من تذكير بهذا الخيار فالأقصر مدةً فقط يرسل للموعد المتأخر، فلا يصل العميل تذكيران.</p>
+            </div>
+          )}
           {["time.stage_timeout", "time.no_reply", "time.stale"].includes(event) && (
             <div>
               <Label className="text-xs">في مرحلة</Label>

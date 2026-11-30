@@ -37,6 +37,7 @@ export function validateTriggerConfig(triggerType: string, config: Record<string
     }
     if (config.stage_id !== undefined && config.stage_id !== null && !/^[0-9a-f-]{36}$/i.test(String(config.stage_id))) return "المرحلة غير صحيحة";
   }
+  if (config.late_booking !== undefined && config.late_booking !== "skip" && config.late_booking !== "send_now") return "اختر ماذا يحدث إذا حُجز الموعد متأخراً: لا ترسل أو أرسل فوراً";
   if (config.stop_on !== undefined) {
     if (!Array.isArray(config.stop_on) || !config.stop_on.every((r) => typeof r === "string" && r in STOP_REASONS)) return "خيار الإيقاف غير معروف (ردّ العميل أو انتقال التذكرة)";
   }
