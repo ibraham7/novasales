@@ -223,6 +223,26 @@ export const promoteMarketingProspects = createServerFn({ method: "POST" })
     return result;
   });
 
+/** Adds the selected businesses to the sales pipeline as tickets in its first stage (owned by whoever adds them). */
+export const addMarketingProspectsToPipeline = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(50) }).parse(data))
+  .handler(async ({ data }) => {
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { userId, organizationId, db } = await access();
+    await requireAnyPermission(["crm.opportunities.create", "crm.opportunities.update", "opportunities.manage"]);
+    const { addProspectsToPipeline, firstStageId } = await import("./pipeline-add-core");
+    const stageId = await firstStageId(db, organizationId);
+    if (!stageId) throw new Error("لا توجد مراحل في قمع المبيعات؛ أنشئ المراحل أولاً");
+    const { createOpportunityInStage } = await import("@/modules/crm/pipeline.functions");
+    const result = await addProspectsToPipeline(db, organizationId, data.ids, {
+      stageId,
+      createTicket: (input) => (createOpportunityInStage as any)({ data: input }),
+    });
+    const { logEvent } = await import("./outbound-core");
+    await logEvent(db, organizationId, userId, "added_to_pipeline", "prospect", null, { ...result, failed: result.failed.length });
+    return result;
+  });
+
 /** Reads each selected business's own website for emails, social pages and a WhatsApp link. */
 export const enrichMarketingProspects = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(25) }).parse(data))

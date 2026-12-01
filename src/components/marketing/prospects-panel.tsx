@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Archive, ArchiveRestore, Check, ChevronLeft, Search as SearchIcon, ChevronRight, Filter, Globe, Inbox, Loader2, PanelRightClose, PanelRightOpen, Sparkles, Star, Trash2, UserPlus, X } from "lucide-react";
-import { archiveMarketingProspects, deleteMarketingProspects, discoverMarketingProspects, getDiscoveryStatus, deleteSavedSearchFn, enrichMarketingProspects, listMarketingProspects, listMarketingSearches, listSavedSearches, promoteMarketingProspects, saveSearchFn, updateMarketingProspects } from "@/modules/marketing/marketing.functions";
+import { Archive, ArchiveRestore, Check, ChevronLeft, Search as SearchIcon, ChevronRight, Filter, Globe, Inbox, KanbanSquare, Loader2, PanelRightClose, PanelRightOpen, Sparkles, Star, Trash2, UserPlus, X } from "lucide-react";
+import { archiveMarketingProspects, deleteMarketingProspects, discoverMarketingProspects, getDiscoveryStatus, deleteSavedSearchFn, enrichMarketingProspects, listMarketingProspects, listMarketingSearches, listSavedSearches, promoteMarketingProspects, addMarketingProspectsToPipeline, saveSearchFn, updateMarketingProspects } from "@/modules/marketing/marketing.functions";
 import { EMPTY_FILTERS, countActiveFilters, decodeFilters, encodeFilters, filterChips, type Filters } from "@/modules/marketing/filters";
 import { PROSPECT_STATUS_LABELS, type ManualStatus } from "@/modules/marketing/statuses";
 import { toast } from "@/lib/toast";
@@ -45,6 +45,7 @@ export function ProspectsPanel({ focusSearchId }: { focusSearchId: string | null
   const discoverFn = useServerFn(discoverMarketingProspects);
   const discoveryStatusFn = useServerFn(getDiscoveryStatus);
   const promoteFn = useServerFn(promoteMarketingProspects);
+  const toPipelineFn = useServerFn(addMarketingProspectsToPipeline);
 
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [debounced, setDebounced] = useState<Filters>(EMPTY_FILTERS);
@@ -159,6 +160,19 @@ export function ProspectsPanel({ focusSearchId }: { focusSearchId: string | null
       if (done) toast.success(`نُقلت ${done} جهة إلى العملاء المحتملين${r.linked ? ` (${r.linked} كانت موجودة بالـCRM وارتبطت بها)` : ""}${skipped ? ` · ${skipped}` : ""}`);
       else toast.error(skipped || "لم تُنقل أي جهة");
       if (r.failed.length) toast.error(`تعذّر نقل ${r.failed.length}: ${r.failed[0]!.error}`);
+      setSelected(new Set());
+      qc.invalidateQueries({ queryKey: ["marketing-prospects"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const toPipeline = useMutation({
+    mutationFn: () => toPipelineFn({ data: { ids: [...selected].slice(0, 50) } }),
+    onSuccess: (r) => {
+      const skipped = [r.existing && `${r.existing} لها تذكرة مفتوحة أصلاً`, r.already && `${r.already} أُضيفت سابقاً`, r.blocked && `${r.blocked} ألغت الاشتراك`, r.notReady && `${r.notReady} مستبعدة أو غير صالحة`].filter(Boolean).join(" · ");
+      if (r.added) toast.success(`أُضيفت ${r.added} جهة إلى أول مرحلة بقمع المبيعات${skipped ? ` · ${skipped}` : ""}`);
+      else toast.error(skipped || "لم تُضف أي جهة");
+      if (r.failed.length) toast.error(`تعذّرت إضافة ${r.failed.length}: ${r.failed[0]!.error}`);
       setSelected(new Set());
       qc.invalidateQueries({ queryKey: ["marketing-prospects"] });
     },
@@ -307,6 +321,10 @@ export function ProspectsPanel({ focusSearchId }: { focusSearchId: string | null
                 <Button size="sm" variant="outline" disabled={promote.isPending} onClick={() => promote.mutate()}>
                   {promote.isPending ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" /> : <UserPlus className="ml-1 h-3.5 w-3.5" />}
                   نقل إلى العملاء المحتملين
+                </Button>
+                <Button size="sm" disabled={toPipeline.isPending} onClick={() => toPipeline.mutate()} title="يفتح تذكرة لكل جهة محددة في أول مرحلة من قمع المبيعات">
+                  {toPipeline.isPending ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" /> : <KanbanSquare className="ml-1 h-3.5 w-3.5" />}
+                  إضافة إلى المراحل
                 </Button>
               </>
             )}
