@@ -28,6 +28,8 @@ export type Filters = {
   operatingOnly: boolean;
   excludeContacted: boolean;
   excludeInCrm: boolean;
+  /** How far the site reading went: read, not read yet (has a website), account/site looked up, not looked up (has a website). */
+  processing: "" | "enriched" | "not_enriched" | "discovered" | "not_discovered";
   searchId: string;
   sort: "recent" | "rating" | "name";
 };
@@ -52,6 +54,7 @@ export const EMPTY_FILTERS: Filters = {
   operatingOnly: false,
   excludeContacted: false,
   excludeInCrm: false,
+  processing: "",
   searchId: "",
   sort: "recent",
 };
@@ -134,11 +137,14 @@ export function countActiveFilters(f: Filters): number {
     Number(f.minRating > 0) +
     Number(f.ratingsMin != null || f.ratingsMax != null) +
     [f.hasPhone, f.mobileOnly, f.hasWebsite, f.hasEmail, f.hasSocial, f.operatingOnly, f.excludeContacted, f.excludeInCrm].filter(Boolean).length +
-    Number(!!f.searchId)
+    Number(!!f.searchId) +
+    Number(!!f.processing)
   );
 }
 
 const labelOf = (list: { key: string; label: string }[], key: string) => list.find((x) => x.key === key)?.label ?? key;
+
+export const PROCESSING_LABELS = { enriched: "مُثراة", not_enriched: "لم تُثرَ بعد", discovered: "فُحص موقعها", not_discovered: "لم يُفحص موقعها (لها موقع)" } as const;
 
 export type Chip = { id: string; label: string; tone: "include" | "exclude" | "neutral"; remove: (f: Filters) => Filters };
 
@@ -179,6 +185,7 @@ export function filterChips(f: Filters): Chip[] {
     ["excludeInCrm", "استثناء الموجودين في CRM"],
   ];
   for (const [key, label] of flags) if (f[key]) chips.push({ id: String(key), label, tone: key.startsWith("exclude") ? "exclude" : "neutral", remove: (c) => ({ ...c, [key]: false }) });
+  if (f.processing) chips.push({ id: "processing", label: `المعالجة: ${PROCESSING_LABELS[f.processing]}`, tone: "neutral", remove: (c) => ({ ...c, processing: "" }) });
   if (f.searchId) chips.push({ id: "searchId", label: "عملية بحث محددة", tone: "neutral", remove: (c) => ({ ...c, searchId: "" }) });
   return chips;
 }
@@ -222,6 +229,7 @@ export function normalizeFilters(raw: unknown): Filters {
     operatingOnly: flag("operatingOnly"),
     excludeContacted: flag("excludeContacted"),
     excludeInCrm: flag("excludeInCrm"),
+    processing: ["enriched", "not_enriched", "discovered", "not_discovered"].includes(v.processing) ? v.processing : "",
     searchId: typeof v.searchId === "string" && /^[0-9a-f-]{36}$/i.test(v.searchId) ? v.searchId : "",
     sort: v.sort === "rating" || v.sort === "name" ? v.sort : "recent",
   };

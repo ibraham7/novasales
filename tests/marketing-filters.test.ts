@@ -77,3 +77,14 @@ test("ready presets: unique, each sets at least one filter, survive the link for
   assert.ok(["Riyadh", "الرياض", "Jeddah", "جدة", "Dammam", "الدمام"].every((c) => sa.filters.city.include.includes(c)));
   assert.ok(sa.needsData.length >= 4);
 });
+
+test("processing filter: read / not read yet / looked up / not looked up become the right conditions; unknown values are dropped", () => {
+  assert.deepEqual(run({ processing: "enriched" }), [["eq", "enrich_status", "done"]]);
+  assert.deepEqual(run({ processing: "not_enriched" }), [["not", "website", "is", null], ["is", "enrich_status", null]]);
+  assert.deepEqual(run({ processing: "discovered" }), [["not", "discovered_at", "is", null]]);
+  assert.deepEqual(run({ processing: "not_discovered" }), [["not", "website", "is", null], ["is", "discovered_at", null]]);
+  assert.deepEqual(run({ processing: "bogus" }), []);
+  assert.equal(countActiveFilters(normalizeFilters({ processing: "enriched" })), 1);
+  assert.equal(filterChips(normalizeFilters({ processing: "enriched" }))[0]?.label, "المعالجة: مُثراة");
+  assert.deepEqual(decodeFilters(encodeFilters(normalizeFilters({ processing: "discovered" }))).processing, "discovered");
+});
