@@ -3,6 +3,7 @@
  * يستقبل أحداثاً موحّدة (NormalizedEvent) فقط: لا يعرف Evolution ولا WAHA.
  */
 import type { NormalizedEvent, NormalizedMessage } from "./provider";
+import { isFreshMessage } from "./agent-start";
 import { getProvider } from "./registry.server";
 
 type Db = any;
@@ -403,7 +404,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     },
   });
 
-  await ensureOpportunity(db, ctx, { phone, sessionId, fromMe });
+  await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt });
 
   // A reply to an outbound campaign (or a request to stop) is recorded in the background.
   if (!fromMe) {
@@ -432,6 +433,8 @@ export async function ensureOpportunity(
     phone: string;
     sessionId: string;
     fromMe: boolean;
+    /** When the message was sent: an agent-started chat only becomes a ticket if the message is fresh (not replayed history). */
+    occurredAt?: string;
     /** Other channels pass their own; WhatsApp keeps the defaults. */
     channelType?: string;
     source?: string;
@@ -439,7 +442,10 @@ export async function ensureOpportunity(
   },
 ) {
   const channelType = args.channelType ?? "whatsapp";
-  const source = args.source ?? "whatsapp_inbound";
+  // The agent wrote first, from their own number: the chat becomes a ticket owned by that agent, in the FIRST stage.
+  const agentStart = args.fromMe && channelType === "whatsapp" && isFreshMessage(args.occurredAt);
+  let createdByAgent = false;
+  const source = agentStart ? "whatsapp_outbound" : (args.source ?? "whatsapp_inbound");
   const { orgId, accountId, ownerUserId } = ctx;
   const { data: cp2 } = await db
     .from("crm_contact_points")
@@ -500,8 +506,8 @@ export async function ensureOpportunity(
     : { data: [] as any[] };
   const firstStage = stages?.[0];
   const secondStage = stages?.[1];
-  const targetStage = ownerIsSales && secondStage ? secondStage : firstStage;
-  const targetStageName = ownerIsSales && secondStage ? "contacted" : "new";
+  const targetStage = ownerIsSales && secondStage && !agentStart ? secondStage : firstStage;
+  const targetStageName = ownerIsSales && secondStage && !agentStart ? "contacted" : "new";
 
   let oppId: string | undefined;
   if (!linked?.opportunity_id) {
@@ -516,8 +522,8 @@ export async function ensureOpportunity(
       .maybeSingle();
     oppId = openOpp?.id as string | undefined;
     if (!oppId) {
-      // الرسائل الواردة فقط تنشئ فرصة جديدة؛ إرسال المندوب أولاً يعيد استخدام الفرصة القائمة.
-      if (!args.fromMe) {
+      // Incoming messages open a new ticket; so does the agent writing first from their own number (fresh messages only).
+      if (!args.fromMe || agentStart) {
         const { data: newOpp, error: oppErr } = await db
           .from("opp_opportunities")
           .insert({
@@ -535,6 +541,7 @@ export async function ensureOpportunity(
           .single();
         if (oppErr) console.error("[WA_WEBHOOK] opp insert err", oppErr);
         oppId = newOpp?.id;
+        createdByAgent = agentStart && Boolean(oppId);
         if (oppId) {
           await db.from("domain_events").insert({
             organization_id: orgId,
@@ -543,7 +550,8 @@ export async function ensureOpportunity(
             aggregate_id: oppId,
             payload: { contact_id: contactId, source },
           });
-          void import("@/modules/notifications/events.server").then((m) =>
+          // The agent started this chat themselves, so there is nobody to tell about a «new customer».
+          if (!agentStart) void import("@/modules/notifications/events.server").then((m) =>
             m.notifyNewCustomer({
               organizationId: orgId,
               entityId: oppId!,
@@ -590,7 +598,7 @@ export async function ensureOpportunity(
     }
   }
 
-  if (oppId && ownerIsSales && secondStage) {
+  if (oppId && ownerIsSales && secondStage && !createdByAgent) {
     const { data: currentOpp } = await db
       .from("opp_opportunities")
       .select("stage_id, owner_agent_id, department_id")
