@@ -211,6 +211,19 @@ test("two reminders with «send now» (a day and an hour): a meeting booked 30 m
   assert.deepEqual(started.map((s) => [s.workflowId, s.triggerPayload.meeting_in]), [["day-a", "بعد 3 ساعات"]]);
 });
 
+test("a day-before reminder does not catch up a meeting booked an hour ahead while an hour-before reminder is still to come", async () => {
+  const wf = (id: string, after: number, late: string) => ({ id, organization_id: "org-a", is_active: true, trigger_type: "event", trigger_config: { event: "time.meeting_reminder", after_minutes: after, late_booking: late } });
+  const started: any[] = [];
+  // booked 69 minutes ahead: the hour reminder is due in 9 minutes; the day reminder (send now) must stay quiet
+  const db: any = fakeDb({ wf_workflows: [wf("day", 1440, "send_now"), wf("hour", 60, "skip")], wf_runs: [], cal_meetings: [{ ...lateBooked(69, 1), organization_id: "org-a" }], cal_settings: [], cal_meeting_types: [] });
+  await scanTimeTriggers({ db, now: NOW, startRun: async (i: any) => { started.push(i); return "run"; } });
+  assert.deepEqual(started, []);
+  // with only the day reminder, a meeting booked 3 hours ahead is still reminded at once
+  const db2: any = fakeDb({ wf_workflows: [wf("day", 1440, "send_now")], wf_runs: [], cal_meetings: [{ ...lateBooked(180, 1), organization_id: "org-a" }], cal_settings: [], cal_meeting_types: [] });
+  await scanTimeTriggers({ db: db2, now: NOW, startRun: async (i: any) => { started.push(i); return "run"; } });
+  assert.deepEqual(started.map((s) => s.workflowId), ["day"]);
+});
+
 test("the message says it: «تم حجز الموعد قبل وقت قصير…» only for a late booking, and the recipes use it", async () => {
   const db: any = fakeDb({ crm_contacts: [{ id: "c1", organization_id: "o", display_name: "بشر قشقوش" }], profiles: [], organizations: [{ id: "o", name: "نوفا" }] });
   const late = await loadMessageContext(db, "o", { contact_id: "c1", meeting_late: true, meeting_in: "بعد نصف ساعة", meeting_time: "11:00" }, {});
