@@ -21,6 +21,33 @@ async function requireAssignPermission(userId: string, orgId: string, db: any) {
   if (!data) throw new Error("ليس لديك صلاحية توزيع العملاء");
 }
 
+/** Whether assigning or moving a ticket from the board also sends the customer the welcome message. Off unless the organization turns it on. */
+const BOARD_WELCOME_KEY = "board_assign_welcome";
+async function boardWelcomeEnabled(db: any, organizationId: string): Promise<boolean> {
+  const { data } = await db.from("plugin_settings").select("value").eq("plugin_id", "crm").eq("organization_id", organizationId).eq("key", BOARD_WELCOME_KEY).maybeSingle();
+  return (data?.value as { enabled?: boolean } | null)?.enabled === true;
+}
+
+export const getBoardAssignSettings = createServerFn({ method: "GET" }).handler(async () => {
+  const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+  await requireAnyPermission(["crm.leads.assign", "opportunities.assign", "org.manage", "crm.pipelines.manage"]);
+  const { db, organizationId } = await ctx();
+  return { welcomeOnAssign: await boardWelcomeEnabled(db, organizationId) };
+});
+
+export const saveBoardAssignSettings = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ welcomeOnAssign: z.boolean() }).parse(d))
+  .handler(async ({ data }) => {
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    await requireAnyPermission(["crm.leads.assign", "opportunities.assign", "org.manage", "crm.pipelines.manage"]);
+    const { db, organizationId } = await ctx();
+    const { error } = await db
+      .from("plugin_settings")
+      .upsert({ plugin_id: "crm", organization_id: organizationId, key: BOARD_WELCOME_KEY, value: { enabled: data.welcomeOnAssign } }, { onConflict: "plugin_id,organization_id,key" });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export async function performAssignment(params: {
   action: z.infer<typeof ActionEnum>;
   leadId: string;
@@ -436,8 +463,8 @@ export const quickAssignOpportunity = createServerFn({ method: "POST" })
         leadId,
         opportunityId: data.opportunityId,
         toUserId: data.toUserId,
+        sendWelcome: await boardWelcomeEnabled(db, organizationId),
         reason: data.reason ?? (action === "transfer" ? "نقل من واجهة القمع" : "إسناد من واجهة القمع"),
-        sendWelcome: true,
       }),
       advanceStage,
     ]);

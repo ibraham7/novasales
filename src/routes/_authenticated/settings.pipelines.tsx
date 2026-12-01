@@ -9,7 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { getBoardAssignSettings, saveBoardAssignSettings } from "@/modules/assignments";
 import {
   listPipelines,
   createPipeline,
@@ -44,6 +46,17 @@ function SettingsPipelinesPage() {
   const [newPipeName, setNewPipeName] = useState("");
 
   const q = useQuery({ queryKey: ["pipelines"], queryFn: () => listFn() });
+  const getAssignSettings = useServerFn(getBoardAssignSettings);
+  const saveAssignSettings = useServerFn(saveBoardAssignSettings);
+  const assignSettings = useQuery({ queryKey: ["board-assign-settings"], queryFn: () => getAssignSettings(), retry: false });
+  const welcomeMut = useMutation({
+    mutationFn: (welcomeOnAssign: boolean) => saveAssignSettings({ data: { welcomeOnAssign } }),
+    onSuccess: () => {
+      toast.success("تم حفظ الإعداد");
+      qc.invalidateQueries({ queryKey: ["board-assign-settings"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
   useEffect(() => {
     if (!selectedId && q.data?.length) setSelectedId(q.data[0].id);
   }, [q.data, selectedId]);
@@ -106,6 +119,22 @@ function SettingsPipelinesPage() {
   return (
     <div>
       <h2 className="text-xl font-bold mb-4">قنوات المبيعات</h2>
+      {assignSettings.data && (
+        <Card className="mb-4 flex items-center justify-between gap-4 p-4">
+          <div className="space-y-1">
+            <Label htmlFor="welcome-on-assign" className="font-semibold">رسالة ترحيب عند الإسناد من صفحة المراحل</Label>
+            <p className="text-xs text-muted-foreground">
+              عند إسناد التذكرة أو نقلها لمندوب آخر من الصفحة، يصل العميل رسالة ترحيب باسم المندوب الجديد. مطفأة افتراضيًا: التذكرة تنتقل للمندوب بدون أي رسالة.
+            </p>
+          </div>
+          <Switch
+            id="welcome-on-assign"
+            checked={assignSettings.data.welcomeOnAssign}
+            disabled={welcomeMut.isPending}
+            onCheckedChange={(v) => welcomeMut.mutate(v)}
+          />
+        </Card>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4">
         <Card className="p-3 space-y-1 h-fit">
           {(q.data ?? []).map((p: any) => (
