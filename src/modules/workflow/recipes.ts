@@ -207,8 +207,13 @@ export function recipeStatus(recipeId: string, workflows: RecipeWorkflowRow[]): 
   return off ? { state: "off", workflowId: off.id } : { state: "none", workflowId: null };
 }
 
-/** The test recipe only creates a review task on every stage change; it is not part of what is switched on for everyone. */
-export const NOT_DEFAULT_RECIPES = new Set(["starter-task-on-stage"]);
+/**
+ * Recipes that are NOT switched on for an organization automatically: the ones that look at old tickets (so switching them on
+ * contacts or alerts about a whole backlog at once) or only add noise. They stay available in the recipes page to add by hand.
+ */
+export const NOT_DEFAULT_RECIPES = new Set([
+  "no-reply-followups", "recontact-lost", "after-quote-followup", "alert-stale", "alert-followup-due", "alert-unassigned", "morning-digest", "review-request", "starter-task-on-stage",
+]);
 
 /** What switching everything on means for one organization: create the recipes it lacks, switch on one copy of those that are off. */
 export function planDefaultWorkflows(recipes: Recipe[], workflows: RecipeWorkflowRow[]): { create: Recipe[]; activate: string[] } {
