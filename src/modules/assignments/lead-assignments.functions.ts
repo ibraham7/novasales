@@ -50,30 +50,31 @@ export async function performAssignment(params: {
 
   let targetMember: { user_id: string; department_id: string | null; is_active: boolean } | null = null;
   if (params.toUserId) {
-    let memberQuery = db
+    // The ticket goes to the person asked for. An active member of the ticket's own department is preferred, but any member of the
+    // organization is accepted (another department, or not active yet: they see the ticket when they come back or are activated).
+    let sameDepartment = db
       .from("org_department_members")
       .select("user_id, department_id, is_active")
       .eq("organization_id", organizationId)
       .eq("user_id", params.toUserId)
       .eq("is_active", true);
-    if (lead.department_id) {
-      memberQuery = memberQuery.eq("department_id", lead.department_id);
-    }
-    const { data: memberRows } = await memberQuery.limit(1);
-    targetMember = memberRows?.[0] ?? null;
+    if (lead.department_id) sameDepartment = sameDepartment.eq("department_id", lead.department_id);
+    const { data: preferred } = await sameDepartment.limit(1);
+    targetMember = preferred?.[0] ?? null;
     if (!targetMember) {
-      // The message used to say «not in the organization» even when the person is active but belongs to another department.
-      if (lead.department_id) {
-        const { data: elsewhere } = await db
-          .from("org_department_members")
-          .select("department_id")
-          .eq("organization_id", organizationId)
-          .eq("user_id", params.toUserId)
-          .eq("is_active", true)
-          .limit(1);
-        if (elsewhere?.length) throw new Error("هذا المندوب ليس من قسم هذا العميل؛ اختر مندوبًا من نفس القسم أو غيّر قسم التذكرة أولًا");
-      }
-      throw new Error("المندوب غير فعّال أو غير مضاف لأي قسم في المؤسسة");
+      const { data: anyRow } = await db
+        .from("org_department_members")
+        .select("user_id, department_id, is_active")
+        .eq("organization_id", organizationId)
+        .eq("user_id", params.toUserId)
+        .order("is_active", { ascending: false })
+        .limit(1);
+      targetMember = anyRow?.[0] ?? null;
+    }
+    if (!targetMember) {
+      const { data: inOrg } = await db.from("org_memberships").select("user_id, is_active").eq("organization_id", organizationId).eq("user_id", params.toUserId).limit(1);
+      if (!inOrg?.length) throw new Error("المندوب غير موجود ضمن المؤسسة");
+      targetMember = { user_id: params.toUserId, department_id: null, is_active: inOrg[0].is_active !== false };
     }
   }
 
