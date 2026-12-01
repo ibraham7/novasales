@@ -85,6 +85,15 @@ export const searchCampaignContacts = createServerFn({ method: "GET" })
     return searchAudienceContacts(organizationId, data.search);
   });
 
+/** Customers stuck in a pipeline stage for N days or more (open tickets), to send them a campaign such as an offer. */
+export const listStuckStageContacts = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ stageId: z.string().uuid(), minDays: z.number().int().min(0).max(365).default(3) }).parse(d))
+  .handler(async ({ data }) => {
+    const { organizationId } = await campaignAccess("manage");
+    const { stuckStageContacts } = await import("./audience.server");
+    return stuckStageContacts(organizationId, data.stageId, data.minDays);
+  });
+
 export const saveCampaign = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
     z

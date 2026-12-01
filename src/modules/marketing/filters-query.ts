@@ -53,6 +53,10 @@ export function applyProspectFilters(query: any, f: Filters) {
   if (f.operatingOnly) query = query.eq("business_status", "OPERATIONAL");
   if (f.excludeContacted) query = query.not("status", "in", `(${CONTACTED_STATUSES.join(",")})`);
   if (f.excludeInCrm) query = query.is("promoted_contact_id", null);
+  if (f.processing === "enriched") query = query.eq("enrich_status", "done");
+  if (f.processing === "not_enriched") query = query.not("website", "is", null).is("enrich_status", null);
+  if (f.processing === "discovered") query = query.not("discovered_at", "is", null);
+  if (f.processing === "not_discovered") query = query.not("website", "is", null).is("discovered_at", null);
   if (f.searchId) query = query.eq("search_id", f.searchId);
   return query;
 }

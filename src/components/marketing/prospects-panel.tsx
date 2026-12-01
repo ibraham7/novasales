@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useServerFn } from "@tanstack/react-start";
 import { Archive, ArchiveRestore, Check, ChevronLeft, Search as SearchIcon, ChevronRight, Filter, Globe, Inbox, KanbanSquare, Loader2, PanelRightClose, PanelRightOpen, Sparkles, Star, Trash2, UserPlus, X } from "lucide-react";
 import { archiveMarketingProspects, deleteMarketingProspects, discoverMarketingProspects, getDiscoveryStatus, deleteSavedSearchFn, enrichMarketingProspects, listMarketingProspects, listMarketingSearches, listSavedSearches, promoteMarketingProspects, addMarketingProspectsToPipeline, saveSearchFn, updateMarketingProspects } from "@/modules/marketing/marketing.functions";
-import { EMPTY_FILTERS, countActiveFilters, decodeFilters, encodeFilters, filterChips, type Filters } from "@/modules/marketing/filters";
+import { EMPTY_FILTERS, countActiveFilters, decodeFilters, encodeFilters, filterChips, PROCESSING_LABELS, type Filters } from "@/modules/marketing/filters";
 import { PROSPECT_STATUS_LABELS, type ManualStatus } from "@/modules/marketing/statuses";
 import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,14 @@ const PAGE_SIZE = 25;
 /** The business has a suggested website or social page waiting for a person to accept or ignore it. */
 const hasSuggestions = (r: { discovered?: { website?: unknown; socials?: Record<string, unknown> } | null }) =>
   Boolean(r.discovered?.website) || Object.keys(r.discovered?.socials ?? {}).length > 0;
+
+const STATUS_CHIPS: { status: ManualStatus | "contacted" | null; label: string }[] = [
+  { status: null, label: "الكل" },
+  { status: "review", label: "يحتاج مراجعة" },
+  { status: "qualified", label: "مؤهلة" },
+  { status: "approved", label: "معتمدة للتواصل" },
+  { status: "contacted", label: "تم التواصل" },
+];
 
 const BULK: { status: ManualStatus; label: string; variant: "default" | "outline" }[] = [
   { status: "qualified", label: "مؤهل", variant: "outline" },
@@ -274,6 +282,31 @@ export function ProspectsPanel({ focusSearchId }: { focusSearchId: string | null
           onHidePreset={(id) => hidePreset.mutate(id)}
           onRestorePresets={() => restorePresets.mutate()}
         />
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="الحالة">
+            {STATUS_CHIPS.map((c) => {
+              const on = view === "active" && (c.status === null ? filters.status.include.length === 0 : filters.status.include.length === 1 && filters.status.include[0] === c.status);
+              const n = c.status === null ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[c.status] ?? 0;
+              return (
+                <Button key={c.label} size="sm" variant={on ? "default" : "outline"} className="rounded-full" onClick={() => { setView("active"); setFilters({ ...filters, status: { include: c.status ? [c.status] : [], exclude: [] } }); }}>
+                  {c.label} ({n})
+                </Button>
+              );
+            })}
+            <Button size="sm" variant={view === "archived" ? "default" : "outline"} className="rounded-full" onClick={() => setView("archived")}>المؤرشفة ({archivedTotal})</Button>
+          </div>
+          {view === "active" && (
+            <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="المعالجة">
+              <span className="text-muted-foreground">المعالجة:</span>
+              {(Object.keys(PROCESSING_LABELS) as (keyof typeof PROCESSING_LABELS)[]).map((k) => (
+                <Button key={k} size="sm" variant={filters.processing === k ? "default" : "outline"} className="h-7 rounded-full px-3 text-xs" onClick={() => setFilters({ ...filters, processing: filters.processing === k ? "" : k })}>
+                  {PROCESSING_LABELS[k]}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {chips.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
