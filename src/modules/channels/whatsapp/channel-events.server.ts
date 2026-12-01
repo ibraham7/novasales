@@ -186,6 +186,12 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
       .eq("channel_type", "whatsapp")
       .eq("identifier", phone)
       .maybeSingle();
+    // The provider gave the real number next to a hidden id: remember it on this customer (never blocks the message).
+    if (cp?.contact_id && msg.altIdentifier) {
+      void import("./real-phone")
+        .then((m) => m.rememberRealPhone(db, orgId, cp.contact_id, phone, msg.altIdentifier!))
+        .catch((e) => console.warn("[WA_WEBHOOK] real number not saved", e instanceof Error ? e.message : e));
+    }
     if (!cp?.contact_id) {
       const safeName = !fromMe && pushName ? pushName : null;
       const safeAvatar = !fromMe ? (payloadPic ?? null) : null;
@@ -210,6 +216,11 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
           is_primary: true,
           verified: true,
         });
+        if (msg.altIdentifier) {
+          void import("./real-phone")
+            .then((m) => m.rememberRealPhone(db, orgId, c.id, phone, msg.altIdentifier!))
+            .catch((e) => console.warn("[WA_WEBHOOK] real number not saved", e instanceof Error ? e.message : e));
+        }
         if (!safeAvatar) {
           // A call to WhatsApp: done after the message is stored.
           fetchProfilePicture = async () => {
