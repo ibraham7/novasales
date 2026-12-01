@@ -29,6 +29,8 @@ export async function performAssignment(params: {
   strategy?: string;
   sendingAccountId?: string | null;
   sendWelcome?: boolean;
+  /** The ticket the person asked to move (a customer can have several); otherwise the newest open one. */
+  opportunityId?: string | null;
 }) {
   const { db, organizationId, userId: actorId } = await ctx();
   await requireAssignPermission(actorId, organizationId, db);
@@ -117,6 +119,17 @@ export async function performAssignment(params: {
     .eq("id", lead.id);
   if (updErr) throw new Error(updErr.message);
 
+  // Do not rely on a database trigger to carry the new owner to the ticket: set it here, on the ticket that was asked for.
+  const ownedOppId = params.opportunityId ?? opp?.id ?? null;
+  if (ownedOppId) {
+    const { error: ownErr } = await db
+      .from("opp_opportunities")
+      .update({ owner_agent_id: params.toUserId })
+      .eq("id", ownedOppId)
+      .eq("organization_id", organizationId);
+    if (ownErr) throw new Error(ownErr.message);
+  }
+
   if (opp?.id && effectiveDepartmentId && !opp.department_id) {
     await db
       .from("opp_opportunities")
@@ -131,7 +144,7 @@ export async function performAssignment(params: {
     .insert({
       organization_id: organizationId,
       lead_id: lead.id,
-      opportunity_id: opp?.id ?? null,
+      opportunity_id: ownedOppId,
       from_user_id: fromUserId,
       to_user_id: params.toUserId,
       action: params.action,
@@ -421,6 +434,7 @@ export const quickAssignOpportunity = createServerFn({ method: "POST" })
       performAssignment({
         action,
         leadId,
+        opportunityId: data.opportunityId,
         toUserId: data.toUserId,
         reason: data.reason ?? (action === "transfer" ? "نقل من واجهة القمع" : "إسناد من واجهة القمع"),
         sendWelcome: true,
