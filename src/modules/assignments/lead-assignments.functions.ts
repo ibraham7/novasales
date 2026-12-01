@@ -61,7 +61,20 @@ export async function performAssignment(params: {
     }
     const { data: memberRows } = await memberQuery.limit(1);
     targetMember = memberRows?.[0] ?? null;
-    if (!targetMember) throw new Error("المندوب غير موجود ضمن المؤسسة");
+    if (!targetMember) {
+      // The message used to say «not in the organization» even when the person is active but belongs to another department.
+      if (lead.department_id) {
+        const { data: elsewhere } = await db
+          .from("org_department_members")
+          .select("department_id")
+          .eq("organization_id", organizationId)
+          .eq("user_id", params.toUserId)
+          .eq("is_active", true)
+          .limit(1);
+        if (elsewhere?.length) throw new Error("هذا المندوب ليس من قسم هذا العميل؛ اختر مندوبًا من نفس القسم أو غيّر قسم التذكرة أولًا");
+      }
+      throw new Error("المندوب غير فعّال أو غير مضاف لأي قسم في المؤسسة");
+    }
   }
 
   if (params.toUserId && (params.action === "assign" || params.action === "transfer") && params.sendingAccountId) {
