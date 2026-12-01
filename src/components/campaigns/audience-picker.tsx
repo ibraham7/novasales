@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { FileSpreadsheet, Search, Users, X } from "lucide-react";
-import { importCampaignAudience, searchCampaignContacts } from "@/modules/campaigns";
+import { importCampaignAudience, listStuckStageContacts, searchCampaignContacts } from "@/modules/campaigns";
+import { listPipelines } from "@/modules/crm";
 import { audienceFromRows, parseCsv, readAudienceFile, type AudienceFileResult } from "@/modules/campaigns/audience-file";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 export type AudienceChoice = {
-  mode: "file" | "contacts" | "stage";
+  mode: "file" | "contacts" | "stage" | "stuck";
   /** Contacts from the imported file, or the contacts chosen from the system. */
   contactIds: string[];
   lifecycle: string;
@@ -20,7 +21,8 @@ export type AudienceChoice = {
 const MODES: [AudienceChoice["mode"], string][] = [
   ["file", "ملف Excel / أرقام"],
   ["contacts", "جهات الاتصال"],
-  ["stage", "حسب المرحلة"],
+  ["stage", "حسب نوع العميل"],
+  ["stuck", "العالقون بمرحلة"],
 ];
 
 /** Who receives the campaign: numbers from an Excel/CSV file or pasted, chosen contacts, or a stage. */
@@ -28,7 +30,7 @@ export function CampaignAudiencePicker({ value, onChange }: { value: AudienceCho
   return (
     <div className="space-y-3">
       <Label>المستلمون</Label>
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="مصدر المستلمين">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="مصدر المستلمين">
         {MODES.map(([mode, label]) => (
           <button
             key={mode}
@@ -44,6 +46,7 @@ export function CampaignAudiencePicker({ value, onChange }: { value: AudienceCho
       </div>
       {value.mode === "file" && <FileAudience onReady={(contactIds) => onChange({ ...value, contactIds })} />}
       {value.mode === "contacts" && <ContactsAudience selected={value.contactIds} onChange={(contactIds) => onChange({ ...value, contactIds })} />}
+      {value.mode === "stuck" && <StuckAudience selected={value.contactIds} onChange={(contactIds) => onChange({ ...value, contactIds })} />}
       {value.mode === "stage" && (
         <select
           aria-label="مرحلة العميل"
@@ -271,6 +274,74 @@ function ContactsAudience({ selected, onChange }: { selected: string[]; onChange
         <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
           إضافة جهات اتصال أخرى
         </Button>
+      )}
+    </div>
+  );
+}
+
+/** Customers whose ticket has stayed in one stage for N days or more: all selected at first, the person unticks whoever should not get the offer. */
+function StuckAudience({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+  const pipesFn = useServerFn(listPipelines);
+  const stuckFn = useServerFn(listStuckStageContacts);
+  const pipes = useQuery({ queryKey: ["campaign-pipelines"], queryFn: () => pipesFn(), staleTime: 60_000 });
+  const [pipelineId, setPipelineId] = useState("");
+  const [stageId, setStageId] = useState("");
+  const [days, setDays] = useState(3);
+  const pipeline = (pipes.data ?? []).find((p: any) => p.id === pipelineId) ?? (pipes.data ?? [])[0];
+  const stages: any[] = pipeline?.stages ?? [];
+  const q = useQuery({
+    queryKey: ["campaign-stuck", stageId, days],
+    queryFn: () => stuckFn({ data: { stageId, minDays: days } }),
+    enabled: !!stageId,
+  });
+  const contacts = q.data?.contacts ?? [];
+  // A new list starts with everyone ticked.
+  useEffect(() => {
+    onChange(contacts.map((c: any) => c.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q.data]);
+  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <select aria-label="القمع" className="rounded-md border bg-background p-2 text-sm" value={pipeline?.id ?? ""} onChange={(e) => { setPipelineId(e.target.value); setStageId(""); }}>
+          {(pipes.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select aria-label="المرحلة" className="rounded-md border bg-background p-2 text-sm" value={stageId} onChange={(e) => setStageId(e.target.value)}>
+          <option value="">اختر المرحلة</option>
+          {stages.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <label className="flex items-center gap-2 text-sm">
+          عالقون منذ
+          <Input type="number" min={0} max={365} className="w-20" value={days} onChange={(e) => setDays(Math.min(365, Math.max(0, Math.floor(Number(e.target.value) || 0))))} />
+          يوم
+        </label>
+      </div>
+      {!stageId && <p className="text-xs text-muted-foreground">اختر المرحلة لتظهر قائمة العالقين فيها.</p>}
+      {stageId && q.isLoading && <p className="text-xs text-muted-foreground">جارٍ التحميل...</p>}
+      {q.isError && <p className="text-xs text-destructive">تعذر تحميل العالقين</p>}
+      {stageId && q.data && (
+        <>
+          <p className="text-xs font-medium"><Users className="ml-1 inline h-3.5 w-3.5" />{contacts.length} عميل عالق في «{q.data.stage}» منذ {days} يوم أو أكثر · المحدد {selected.length}</p>
+          {contacts.length === 0 && <p className="text-xs text-muted-foreground">لا يوجد عالقون بهذه الشروط.</p>}
+          <div className="max-h-64 divide-y overflow-y-auto rounded-md border">
+            {contacts.map((c: any) => (
+              <label key={c.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-accent">
+                <input type="checkbox" checked={selected.includes(c.id)} onChange={() => toggle(c.id)} />
+                <span className="flex-1 truncate">{c.name || "بدون اسم"}</span>
+                <span className="text-xs text-muted-foreground">{c.days} يوم</span>
+                <span className="text-xs text-muted-foreground" dir="ltr">{c.phone}</span>
+              </label>
+            ))}
+          </div>
+          {contacts.length > 0 && (
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => onChange(contacts.map((c: any) => c.id))}>تحديد الكل</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => onChange([])}>إلغاء التحديد</Button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
