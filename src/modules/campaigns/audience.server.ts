@@ -216,3 +216,36 @@ export async function searchAudienceContacts(org: string, search: string) {
     })
     .filter((c) => c.phone);
 }
+
+/**
+ * Customers whose open ticket has been in one stage for at least `minDays`, with their WhatsApp number, for choosing who gets a
+ * campaign (an offer). Only a stage of this organization is read; people without a usable number are left out.
+ */
+export async function stuckStageContacts(org: string, stageId: string, minDays: number, now = new Date()) {
+  const { stuckTickets } = await import("./stuck-core");
+  const { data: stage, error } = await db.from("crm_pipeline_stages").select("id,name,crm_pipelines!inner(organization_id)").eq("id", stageId).eq("crm_pipelines.organization_id", org).maybeSingle();
+  if (error) throw new Error("تعذر تحميل المرحلة");
+  if (!stage) throw new Error("المرحلة غير موجودة");
+  const opps = await allRows(() =>
+    db.from("opp_opportunities").select("id,contact_id,stage_entered_at,updated_at,opened_at,outcome,deleted_at").eq("organization_id", org).eq("stage_id", stageId).is("deleted_at", null).is("outcome", null).not("contact_id", "is", null).order("id"),
+  );
+  const stuck = stuckTickets(opps, now, minDays);
+  if (!stuck.length) return { stage: stage.name as string, contacts: [] as any[] };
+  const ids = stuck.map((s) => s.contactId);
+  const contacts: any[] = [];
+  const points: any[] = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const part = ids.slice(i, i + 150);
+    contacts.push(...(await checked<any[]>(db.from("crm_contacts").select("id,display_name,full_name").eq("organization_id", org).in("id", part))));
+    points.push(...(await checked<any[]>(db.from("crm_contact_points").select("contact_id,identifier,is_primary").eq("organization_id", org).eq("channel_type", "whatsapp").in("contact_id", part).order("is_primary", { ascending: false }))));
+  }
+  const lids = await lidIdentifiers(org);
+  const nameOf = new Map(contacts.map((c) => [c.id, c.display_name ?? c.full_name ?? null]));
+  const out = [];
+  for (const s of stuck) {
+    const phone = points.find((p) => p.contact_id === s.contactId)?.identifier?.split("@")[0] ?? null;
+    if (!phone || lids.has(phone) || looksLikeLid(phone)) continue;
+    out.push({ id: s.contactId, name: nameOf.get(s.contactId) ?? null, phone, days: s.days });
+  }
+  return { stage: stage.name as string, contacts: out };
+}

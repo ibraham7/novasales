@@ -1,0 +1,14 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { stuckTickets } from "../src/modules/campaigns/stuck-core.ts";
+
+const NOW = new Date("2026-12-01T12:00:00Z");
+const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
+const opp = (id: string, contact: string | null, days: number, extra: any = {}) => ({ id, contact_id: contact, stage_entered_at: ago(days), outcome: null, deleted_at: null, ...extra });
+
+test("stuck tickets: open ones with a customer, in the stage at least N days; one row per customer (the longest); longest first", () => {
+  const rows = [opp("a", "c1", 10), opp("b", "c2", 2), opp("c", "c3", 5, { outcome: "won" }), opp("d", "c4", 6, { deleted_at: ago(1) }), opp("e", null, 9), opp("f", "c1", 20), opp("g", "c5", 3), { id: "h", contact_id: "c6", stage_entered_at: null, updated_at: ago(8), outcome: null, deleted_at: null }];
+  const found = stuckTickets(rows, NOW, 3);
+  assert.deepEqual(found.map((s) => [s.contactId, s.days, s.opportunityId]), [["c1", 20, "f"], ["c6", 8, "h"], ["c5", 3, "g"]]);
+  assert.equal(stuckTickets(rows, NOW, 0).length, 4, "0 days: every open ticket that has a customer");
+});
