@@ -343,15 +343,16 @@ export async function scanTimeTriggers(deps: ScanDeps, organizationId?: string):
   const { data: workflows, error } = await q;
   if (error) throw new Error("تعذر تحميل قواعد الأتمتة الزمنية");
   const out = { workflows: 0, found: 0, started: 0, failed: 0 };
-  // A meeting booked late is reminded ONCE: only the shortest reminder of an organization that asked for «send now» does it.
-  const shortestLate = new Map<string, number>();
+  // A meeting booked late is reminded ONCE, and only by the SHORTEST reminder of the organization (whatever the others say):
+  // a day-before reminder must not fire for a meeting booked an hour ahead when an hour-before reminder is still to come.
+  const shortestAny = new Map<string, number>();
   for (const wf of workflows ?? []) {
     const c = wf.trigger_config ?? {};
-    if (c.event === "time.meeting_reminder" && c.late_booking === "send_now") shortestLate.set(wf.organization_id, Math.min(shortestLate.get(wf.organization_id) ?? Infinity, Number(c.after_minutes ?? 0)));
+    if (c.event === "time.meeting_reminder") shortestAny.set(wf.organization_id, Math.min(shortestAny.get(wf.organization_id) ?? Infinity, Number(c.after_minutes ?? 0)));
   }
   for (const wf of workflows ?? []) {
     const stored = wf.trigger_config ?? {};
-    const config = stored.event === "time.meeting_reminder" && stored.late_booking === "send_now" && Number(stored.after_minutes ?? 0) !== shortestLate.get(wf.organization_id) ? { ...stored, late_booking: "skip" } : stored;
+    const config = stored.event === "time.meeting_reminder" && stored.late_booking === "send_now" && Number(stored.after_minutes ?? 0) !== shortestAny.get(wf.organization_id) ? { ...stored, late_booking: "skip" } : stored;
     if (!isTimeEvent(config.event)) continue;
     out.workflows++;
     let candidates: Candidate[];
