@@ -17,7 +17,7 @@ export function RecipesTab({ canManage }: { canManage: boolean }) {
   const done = () => qc.invalidateQueries({ queryKey: ["workflows"] });
   const add = useMutation({
     mutationFn: (recipeId: string) => create({ data: { recipeId } }),
-    onSuccess: () => { toast.success("أُضيفت الأتمتة وهي مفعّلة."); done(); },
+    onSuccess: () => { toast.success("أُضيفت الأتمتة وهي مطفأة. افتحها وراجع الصياغة ثم فعّلها."); done(); },
     onError: (e: any) => toast.error(e.message),
   });
   const enable = useMutation({
@@ -42,7 +42,7 @@ export function RecipesTab({ canManage }: { canManage: boolean }) {
             <p className="text-sm text-muted-foreground">{r.description}</p>
             {s.state === "on" && <Button size="sm" variant="outline" disabled>مفعّلة وجاهزة ✓</Button>}
             {s.state === "off" && <Button size="sm" disabled={!canManage || busy} onClick={() => enable.mutate(s.workflowId!)}>موجودة ومعطّلة — تفعيل</Button>}
-            {s.state === "none" && <Button size="sm" disabled={!canManage || busy || workflows.isLoading} onClick={() => add.mutate(r.id)}>إضافة (تُنشأ مفعّلة)</Button>}
+            {s.state === "none" && <Button size="sm" disabled={!canManage || busy || workflows.isLoading} onClick={() => add.mutate(r.id)}>إضافة (تُنشأ مطفأة)</Button>}
           </Card>
         );
       })}

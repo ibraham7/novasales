@@ -206,19 +206,3 @@ export function recipeStatus(recipeId: string, workflows: RecipeWorkflowRow[]): 
   const off = mine[0];
   return off ? { state: "off", workflowId: off.id } : { state: "none", workflowId: null };
 }
-
-/** The test recipe only creates a review task on every stage change; it is not part of what is switched on for everyone. */
-export const NOT_DEFAULT_RECIPES = new Set(["starter-task-on-stage"]);
-
-/** What switching everything on means for one organization: create the recipes it lacks, switch on one copy of those that are off. */
-export function planDefaultWorkflows(recipes: Recipe[], workflows: RecipeWorkflowRow[]): { create: Recipe[]; activate: string[] } {
-  const create: Recipe[] = [];
-  const activate: string[] = [];
-  for (const r of recipes) {
-    if (NOT_DEFAULT_RECIPES.has(r.id)) continue;
-    const s = recipeStatus(r.id, workflows);
-    if (s.state === "none") create.push(r);
-    else if (s.state === "off" && s.workflowId) activate.push(s.workflowId);
-  }
-  return { create, activate };
-}

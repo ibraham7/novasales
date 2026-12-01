@@ -5,12 +5,6 @@ import { z } from "@/lib/validation";
 
 export const listWorkflows = createServerFn({ method: "GET" }).handler(async () => {
   const { organizationId, db, canManage, access } = await workflowAccess(false);
-  try {
-    const { seedDefaultWorkflows } = await import("./default-workflows.server");
-    await seedDefaultWorkflows(db, organizationId);
-  } catch (e) {
-    console.error("[workflow] default automations failed", e instanceof Error ? e.message : e);
-  }
   const { data, error } = await db
     .from("wf_workflows")
     .select("*")

@@ -55,7 +55,7 @@ export async function loadSendSettings(db: any, organizationId: string): Promise
   return data ? { ...DEFAULT_SETTINGS, ...pickSettings(data) } : DEFAULT_SETTINGS;
 }
 const pickSettings = (row: any): Partial<GateSettings> => ({
-  sending_enabled: row.sending_enabled !== false,
+  sending_enabled: row.sending_enabled === true,
   timezone: row.timezone,
   send_window_start: row.send_window_start,
   send_window_end: row.send_window_end,
@@ -282,5 +282,5 @@ export async function loadAlertsEnabled(db: any, organizationId: string): Promis
     if (MISSING.has(error.code) || error.code === "42703") return false;
     throw new Error(error.message);
   }
-  return data ? data.alerts_enabled !== false : true;
+  return data?.alerts_enabled === true;
 }

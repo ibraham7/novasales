@@ -41,8 +41,8 @@ test("a WhatsApp step fills the variables, picks the ticket's chat number, and r
   assert.deepEqual([row.status, row.workflow_id, row.step_id, row.run_id, row.dedupe_key], ["sent", "wf-1", "step-1", "run-1", "wf-1:step-1:run-1"]);
 });
 
-test("with sending switched off (by the organization) nothing is sent and the step says «skipped», not «done»", async () => {
-  const t = setup({ settings: { sending_enabled: false } });
+test("with sending switched off (the default) nothing is sent and the step says «skipped», not «done»", async () => {
+  const t = setup({ settings: null });
   const r = await t.actions["message.whatsapp"]({ body: "مرحباً {name}" }, ctx());
   assert.equal(r.ok, true);
   assert.deepEqual([r.output?.outcome, r.output?.code], ["skipped", "sending_off"]);
