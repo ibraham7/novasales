@@ -1,0 +1,88 @@
+/**
+ * The guided tours shown to a new member: which tour belongs to which page, who should see them, and how a tour moves.
+ * A tour is a list of steps; a step points at an element marked data-tour="…" (or has no target and is shown in the middle).
+ * Pure, so it is tested without a screen.
+ */
+export type TourStep = {
+  /**
+   * The data-tour id of the element to point at (a list: the first one that is on the screen). Without a target, or when none is
+   * on the screen, the step is shown in the middle, unless it is `optional`, which drops it (a button this member may not have).
+   */
+  target?: string | string[];
+  optional?: boolean;
+  title: string;
+  body: string;
+};
+
+export type Tour = { id: string; title: string; steps: TourStep[] };
+
+/** What is remembered for one member. */
+export type TourProgress = { completed: string[]; skippedAll: boolean };
+
+export const EMPTY_PROGRESS: TourProgress = { completed: [], skippedAll: false };
+
+/** Tours are for accounts created on or after this moment; older accounts already know the system. */
+export const TOUR_SINCE_DEFAULT = "2026-12-02T00:00:00Z";
+
+export function tourAppliesToAccount(createdAt: string | null | undefined, since: string = TOUR_SINCE_DEFAULT): boolean {
+  const created = createdAt ? new Date(createdAt).getTime() : NaN;
+  const from = new Date(since).getTime();
+  return !Number.isNaN(created) && !Number.isNaN(from) && created >= from;
+}
+
+const norm = (pathname: string) => {
+  const clean = pathname.split("?")[0]!.split("#")[0]!;
+  return clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
+};
+
+/** The page tours, first match wins. A path that is not listed has no tour of its own. */
+const PAGE_RULES: { id: string; test: (path: string) => boolean }[] = [
+  { id: "dashboard", test: (p) => p === "/dashboard" },
+  { id: "chat", test: (p) => p === "/chat" || p.startsWith("/chat/") },
+  { id: "pipeline", test: (p) => p === "/pipeline" },
+  { id: "ticket", test: (p) => /^\/pipeline\/(?!trash$)[^/]+$/.test(p) },
+  { id: "leads", test: (p) => p === "/leads" },
+  { id: "contacts", test: (p) => p === "/contacts" },
+  { id: "calendar", test: (p) => p === "/calendar" },
+  { id: "products", test: (p) => p === "/products" },
+  { id: "sales", test: (p) => p === "/sales" },
+  { id: "buyers", test: (p) => p === "/buyers" },
+  { id: "reports", test: (p) => p === "/reports" },
+  { id: "performance", test: (p) => p === "/performance" },
+  { id: "automation", test: (p) => p === "/automation" },
+  { id: "campaigns", test: (p) => p === "/campaigns" },
+  { id: "marketing", test: (p) => p === "/marketing" },
+  { id: "channels", test: (p) => p === "/channels" || p === "/instances" },
+  { id: "teams", test: (p) => p === "/teams" },
+  { id: "settings", test: (p) => p === "/settings" || p === "/settings/profile" },
+];
+
+export const WELCOME_TOUR_ID = "welcome";
+
+/** Every page tour id the router can pick (for checks). */
+export const TOUR_ROUTE_IDS: string[] = PAGE_RULES.map((r) => r.id);
+
+export function pageTourId(pathname: string): string | null {
+  const path = norm(pathname);
+  return PAGE_RULES.find((r) => r.test(path))?.id ?? null;
+}
+
+/**
+ * The tour to show now on this path: the welcome tour first (once, on whatever page the member lands on), then the page's own.
+ * Null when nothing is left, the member skipped everything, or `force` is not given for an already finished one.
+ */
+export function pickTour(pathname: string, tours: Record<string, Tour>, progress: TourProgress, force?: boolean): Tour | null {
+  const page = pageTourId(pathname);
+  if (force) return (page && tours[page]) || tours[WELCOME_TOUR_ID] || null;
+  if (progress.skippedAll) return null;
+  for (const id of [WELCOME_TOUR_ID, page]) {
+    if (id && tours[id] && !progress.completed.includes(id)) return tours[id]!;
+  }
+  return null;
+}
+
+export function markCompleted(progress: TourProgress, tourId: string): TourProgress {
+  return progress.completed.includes(tourId) ? progress : { ...progress, completed: [...progress.completed, tourId] };
+}
+
+export const clampStep = (index: number, steps: number) => Math.max(0, Math.min(index, Math.max(0, steps - 1)));

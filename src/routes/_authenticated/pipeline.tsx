@@ -661,7 +661,7 @@ function PipelinePage() {
         </div>
         <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           <Select value={pipelineId ?? ""} onValueChange={setPipelineId}>
-            <SelectTrigger className="flex-1 sm:flex-none sm:w-40 h-8 text-xs"><SelectValue placeholder="اختر قمعاً" /></SelectTrigger>
+            <SelectTrigger data-tour="pipeline-select" className="flex-1 sm:flex-none sm:w-40 h-8 text-xs"><SelectValue placeholder="اختر قمعاً" /></SelectTrigger>
             <SelectContent>
               {(pipesQ.data ?? []).map((p: any) => (
                 <SelectItem key={p.id} value={p.id}>{p.name} {p.is_default && "★"}</SelectItem>
@@ -672,6 +672,7 @@ function PipelinePage() {
             type="button"
             variant={showOptions ? "default" : "outline"}
             size="sm"
+            data-tour="pipeline-options"
             className="relative sm:hidden"
             aria-expanded={showOptions}
             onClick={() => setShowOptions((v) => !v)}
@@ -683,14 +684,14 @@ function PipelinePage() {
           </Button>
           <div className={cn("items-center gap-2 flex-wrap w-full sm:w-auto", showOptions ? "flex" : "hidden", "sm:contents")}>
             {canManageStages && pipelineId && (
-              <Button size="sm" onClick={() => setNewStageOpen(true)}>
+              <Button data-tour="pipeline-new-stage" size="sm" onClick={() => setNewStageOpen(true)}>
                 <Plus className="h-4 w-4 ml-1" /> مرحلة جديدة
               </Button>
             )}
-            <Button variant="outline" size="sm" asChild>
+            <Button data-tour="pipeline-trash" variant="outline" size="sm" asChild>
               <Link to="/pipeline/trash">🗑️ المهملات</Link>
             </Button>
-            <Button variant="outline" size="sm" asChild>
+            <Button data-tour="pipeline-manage" variant="outline" size="sm" asChild>
               <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
             </Button>
           </div>
@@ -788,17 +789,18 @@ function PipelinePage() {
       </Dialog>
 
       {/* Filters bar */}
-      <div className={cn("items-center gap-1.5 flex-wrap bg-muted/30 p-1.5 rounded-lg shrink-0", showOptions ? "flex" : "hidden sm:flex")}>
+      <div data-tour="pipeline-filters" className={cn("items-center gap-1.5 flex-wrap bg-muted/30 p-1.5 rounded-lg shrink-0", showOptions ? "flex" : "hidden sm:flex")}>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          data-tour="pipeline-search"
           placeholder="ابحث بالاسم أو المصدر..."
           className="w-44 h-8 text-xs"
         />
         {/* A member who sees only their own opportunities has nothing to filter by agent or department. */}
         {metaQ.data?.visibility !== "own" && (
           <Select value={agentFilter} onValueChange={setAgentFilter}>
-            <SelectTrigger className="w-32 h-8 text-xs"><SelectValue placeholder="المندوب" /></SelectTrigger>
+            <SelectTrigger data-tour="pipeline-agent" className="w-32 h-8 text-xs"><SelectValue placeholder="المندوب" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">كل المناديب</SelectItem>
               {filterMembers.map((m: any) => (
@@ -809,7 +811,7 @@ function PipelinePage() {
         )}
         {metaQ.data?.visibility !== "own" && (
           <Select value={deptFilter} onValueChange={setDeptFilter}>
-            <SelectTrigger className="w-32 h-8 text-xs"><SelectValue placeholder="القسم" /></SelectTrigger>
+            <SelectTrigger data-tour="pipeline-dept" className="w-32 h-8 text-xs"><SelectValue placeholder="القسم" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">كل الأقسام</SelectItem>
               {filterDepartments.map((d: any) => (
@@ -819,7 +821,7 @@ function PipelinePage() {
           </Select>
         )}
         <Select value={channelFilter} onValueChange={setChannelFilter}>
-          <SelectTrigger className="w-32 h-8 text-xs"><SelectValue placeholder="القناة" /></SelectTrigger>
+          <SelectTrigger data-tour="pipeline-channel" className="w-32 h-8 text-xs"><SelectValue placeholder="القناة" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">كل القنوات</SelectItem>
             <SelectItem value="whatsapp">واتساب</SelectItem>
@@ -827,6 +829,7 @@ function PipelinePage() {
           </SelectContent>
         </Select>
         <Button
+          data-tour="pipeline-unread"
           variant={unreadOnly ? "default" : "outline"}
           size="sm"
           onClick={() => setUnreadOnly((v) => !v)}
@@ -835,7 +838,7 @@ function PipelinePage() {
           <MessageCircle className="h-4 w-4 ml-1" /> غير مقروء فقط
         </Button>
         <Select value={dateRange} onValueChange={(v) => setDateRange(v as DatePreset)}>
-          <SelectTrigger className="w-32 h-8 text-xs" aria-label="تاريخ فتح التذكرة"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-32 h-8 text-xs" data-tour="pipeline-date" aria-label="تاريخ فتح التذكرة"><SelectValue /></SelectTrigger>
           <SelectContent>
             {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
               <SelectItem key={key} value={key}>{DATE_PRESET_LABELS[key]}</SelectItem>
@@ -849,7 +852,7 @@ function PipelinePage() {
           </>
         )}
         <Select value={sort} onValueChange={(v) => { if (isBoardSort(v)) changeSort(v); }}>
-          <SelectTrigger className="w-44 h-8 text-xs" aria-label="ترتيب التذاكر">
+          <SelectTrigger className="w-44 h-8 text-xs" data-tour="pipeline-sort" aria-label="ترتيب التذاكر">
             <span className="ml-1 text-muted-foreground">الترتيب:</span>
             <SelectValue />
           </SelectTrigger>
@@ -865,6 +868,7 @@ function PipelinePage() {
           onClick={toggleUnreadFirst}
           className="h-8 text-xs"
           title="التذكرة اللي تصلها رسالة جديدة تصعد فوراً لأول العمود"
+          data-tour="pipeline-unread-first"
           aria-pressed={unreadFirst}
         >
           الرسائل الجديدة أولاً
@@ -902,7 +906,7 @@ function PipelinePage() {
           </div>
         )
       ) : (
-        <div data-kanban-board onScrollCapture={rememberScroll} className="grid grid-flow-col auto-cols-[86vw] sm:auto-cols-[300px] gap-2 sm:gap-4 overflow-x-auto pb-2 flex-1 min-h-0">
+        <div data-kanban-board data-tour="pipeline-board" onScrollCapture={rememberScroll} className="grid grid-flow-col auto-cols-[86vw] sm:auto-cols-[300px] gap-2 sm:gap-4 overflow-x-auto pb-2 flex-1 min-h-0">
           {stages.map((s: any) => (
             <KanbanColumn
               key={s.id}
@@ -1035,7 +1039,7 @@ function KanbanColumn({
           <span className="text-[11px] font-semibold tabular-nums text-emerald-700" title="مجموع قيمة تذاكر هذه المرحلة">{totalText}</span>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-border shrink-0">
+      <div data-tour="stage-header" className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-border shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color }} />
           <StageNameEditor stage={stage} canEdit={canManageStages} onRename={onRename} />
@@ -1044,7 +1048,7 @@ function KanbanColumn({
           <Badge variant="secondary">{all}</Badge>
           <span className="text-[10px] text-muted-foreground tabular-nums" title="نسبة تذاكر هذه المرحلة من كل التذاكر">{sharePercent(all, grandTotal)}</span>
           {onAdd && (
-            <Button size="icon" variant="ghost" className="h-6 w-6" aria-label={`إضافة تذكرة في ${stage.name}`} title="إضافة تذكرة" onClick={onAdd}>
+            <Button size="icon" variant="ghost" className="h-6 w-6" data-tour="stage-add" aria-label={`إضافة تذكرة في ${stage.name}`} title="إضافة تذكرة" onClick={onAdd}>
               <Plus className="h-4 w-4" />
             </Button>
           )}
@@ -1124,6 +1128,7 @@ const KanbanCard = memo(function KanbanCard({
     <div
       ref={touchDragRef}
       data-opp-id={opp.id}
+      data-tour="ticket-card"
       // A mouse drags with the browser's drag and drop. On a touch screen that would take every
       // finger on a card as a drag and stop the board from scrolling, so touch uses a long press.
       draggable={canDrag}
@@ -1220,7 +1225,7 @@ const KanbanCard = memo(function KanbanCard({
         </Link>
 
         {/* Owner + quick assign */}
-        <div className="mt-2 flex items-center justify-between gap-2 pt-2 border-t">
+        <div data-tour="card-owner" className="mt-2 flex items-center justify-between gap-2 pt-2 border-t">
           {opp.owner_agent_id ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <Avatar className="h-5 w-5">
@@ -1239,6 +1244,7 @@ const KanbanCard = memo(function KanbanCard({
             <Button
               size="icon"
               variant="ghost"
+              data-tour="card-followup"
               title="تسجيل متابعة (يزيد العدّاد واحداً)"
               aria-label={`تسجيل متابعة، العدد الحالي ${Number(opp.followup_count ?? 0)}`}
               className="relative h-8 w-8 sm:h-6 sm:w-6 opacity-70 group-hover:opacity-100"
@@ -1259,6 +1265,7 @@ const KanbanCard = memo(function KanbanCard({
                 size="icon"
                 variant="ghost"
                 title="إسناد"
+                data-tour="card-assign"
                 className="h-8 w-8 sm:h-6 sm:w-6 opacity-70 group-hover:opacity-100"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -1498,6 +1505,7 @@ function MoveStageMenu({
           size="icon"
           variant="ghost"
           title="نقل إلى مرحلة"
+          data-tour="card-move"
           aria-label="نقل إلى مرحلة"
           className="h-8 w-8 sm:h-6 sm:w-6 opacity-70 group-hover:opacity-100"
           onClick={(e) => e.stopPropagation()}

@@ -50,6 +50,7 @@ import { AvailabilityWidget } from "@/components/availability-widget";
 import { NovaSalesLogo } from "@/components/novasales-logo";
 
 import { cn } from "@/lib/utils";
+import { OnboardingTour } from "@/components/onboarding/tour";
 
 import {
   hasAnyPermission,
@@ -408,7 +409,7 @@ export function AppShell({
         )}
       </div>
 
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+      <nav data-tour="sidebar" className="flex-1 p-3 space-y-1 overflow-y-auto">
         {items.map(
           (item) => {
             const active =
@@ -424,6 +425,7 @@ export function AppShell({
                 to={
                   item.to
                 }
+                data-tour={`nav-${item.to === "/settings/billing" ? "billing" : item.to.replace(/^\//, "")}`}
                 onClick={() => {
                   if (
                     mobile
@@ -454,9 +456,7 @@ export function AppShell({
       </nav>
 
       <div className="p-3 border-t border-sidebar-border space-y-1 shrink-0">
-        <AvailabilityWidget
-          compact
-        />
+        <div data-tour="availability"><AvailabilityWidget compact /></div>
 
         <Button
           variant="ghost"
@@ -464,6 +464,7 @@ export function AppShell({
           onClick={
             signOut
           }
+          data-tour="signout"
           className="w-full justify-start gap-2 text-sidebar-foreground/80 hover:bg-sidebar-accent"
         >
           <LogOut className="h-4 w-4" />
@@ -482,6 +483,7 @@ export function AppShell({
       {accessReady ? (
         <>
           <RealtimeNotifications />
+          <OnboardingTour />
           <PushSync />
         </>
       ) : null}
@@ -502,6 +504,7 @@ export function AppShell({
               true,
             )
           }
+          data-tour="menu-button"
         >
           <Menu className="h-5 w-5" />
         </Button>
