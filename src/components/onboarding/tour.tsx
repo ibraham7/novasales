@@ -2,16 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useLocation } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { HelpCircle } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, HelpCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getTourState, saveTourProgress } from "@/modules/onboarding/progress.functions";
 import { TOURS } from "@/modules/onboarding/tours";
-import { EMPTY_PROGRESS, clampStep, markCompleted, pageTourId, pickTour, type Tour, type TourProgress, type TourStep } from "@/modules/onboarding/tour-model";
+import { EMPTY_PROGRESS, clampStep, markCompleted, pageTourId, pickTour, placeCard, type Tour, type TourProgress, type TourStep } from "@/modules/onboarding/tour-model";
 
 type Box = { top: number; left: number; width: number; height: number };
 
-const PAD = 6;
-const CARD_W = 340;
+const CARD_W = 360;
 
 /** The element a step points at, when it is on the screen and has a size. */
 function findTarget(target: string | string[] | undefined): HTMLElement | null {
@@ -50,6 +49,7 @@ export function OnboardingTour() {
   const [steps, setSteps] = useState<TourStep[]>([]);
   const [box, setBox] = useState<Box | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const [cardHeight, setCardHeight] = useState(260);
 
   const path = location.pathname;
   const tour: Tour | null = useMemo(() => {
@@ -102,6 +102,16 @@ export function OnboardingTour() {
     return () => cancelAnimationFrame(raf);
   }, [step]);
 
+  // The card's real height, so it can be placed without covering the element.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setCardHeight(el.offsetHeight || 260));
+    observer.observe(el);
+    setCardHeight(el.offsetHeight || 260);
+    return () => observer.disconnect();
+  }, [step]);
+
   const finish = useCallback(
     (all: boolean) => {
       if (!tour) return;
@@ -152,16 +162,9 @@ export function OnboardingTour() {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
   const vh = typeof window !== "undefined" ? window.innerHeight : 768;
   const width = Math.min(CARD_W, vw - 24);
-  // The card goes under the target when there is room, otherwise above; without a target it sits in the middle.
-  let cardStyle: CSSProperties;
-  if (box) {
-    const below = box.top + box.height + PAD + 12 + 200 < vh;
-    const top = below ? box.top + box.height + PAD + 12 : Math.max(12, box.top - PAD - 12 - 220);
-    const left = Math.max(12, Math.min(vw - width - 12, box.left + box.width / 2 - width / 2));
-    cardStyle = { top, left, width };
-  } else {
-    cardStyle = { top: Math.max(12, vh / 2 - 110), left: Math.max(12, vw / 2 - width / 2), width };
-  }
+  const spot = placeCard(box, vw, vh, width, cardHeight);
+  // A big element (the side menu) gets a thinner frame so it does not look like a white box.
+  const pad = box && box.height > vh * 0.5 ? 2 : 8;
 
   return (
     <div className="fixed inset-0 z-[9999]" dir="rtl" role="dialog" aria-modal="true" aria-label={tour.title}>
@@ -169,45 +172,69 @@ export function OnboardingTour() {
       <div className="absolute inset-0" onClick={(e) => e.stopPropagation()} />
       {box ? (
         <div
-          className="pointer-events-none absolute rounded-lg ring-2 ring-primary transition-all duration-150"
+          className="pointer-events-none absolute rounded-2xl ring-2 ring-primary/80 transition-all duration-300 ease-out"
           style={{
-            top: box.top - PAD,
-            left: box.left - PAD,
-            width: box.width + PAD * 2,
-            height: box.height + PAD * 2,
-            boxShadow: "0 0 0 9999px rgba(0,0,0,0.55)",
+            top: box.top - pad,
+            left: box.left - pad,
+            width: box.width + pad * 2,
+            height: box.height + pad * 2,
+            boxShadow: "0 0 0 9999px rgba(6,22,17,0.62), 0 0 28px 6px rgba(16,185,129,0.28)",
           }}
         />
       ) : (
-        <div className="pointer-events-none absolute inset-0 bg-black/55" />
+        <div className="pointer-events-none absolute inset-0 bg-[rgba(6,22,17,0.62)] animate-in fade-in duration-300" />
       )}
-      <div ref={cardRef} className="absolute rounded-xl border bg-card p-4 text-card-foreground shadow-2xl" style={cardStyle}>
-        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>{tour.title}</span>
-          <span>
-            {index + 1} / {steps.length}
-          </span>
-        </div>
-        <h3 className="mb-1 text-base font-bold">{step.title}</h3>
-        <p className="mb-4 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => (last ? finish(false) : setIndex((i) => clampStep(i + 1, steps.length)))}>
-            {last ? "إنهاء" : "التالي"}
-          </Button>
-          {index > 0 && (
-            <Button size="sm" variant="outline" onClick={() => setIndex((i) => clampStep(i - 1, steps.length))}>
-              السابق
+      <div
+        ref={cardRef}
+        className="absolute overflow-hidden rounded-2xl border border-primary/15 bg-card text-card-foreground shadow-[0_24px_70px_-18px_rgba(0,0,0,0.55)] transition-[top,left] duration-300 ease-out"
+        style={{ top: spot.top, left: spot.left, width }}
+      >
+        <div className="h-1.5 bg-gradient-to-l from-primary via-emerald-400 to-teal-400" />
+        <div key={index} className="p-5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-primary">
+                {tour.title} · {index + 1} من {steps.length}
+              </div>
+              <h3 className="text-lg font-bold leading-tight">{step.title}</h3>
+            </div>
+          </div>
+          <p className="mt-3 whitespace-pre-line text-[15px] leading-7 text-foreground/80">{step.body}</p>
+          <div className="mt-4 flex gap-1" aria-hidden>
+            {steps.map((_, i) => (
+              <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i <= index ? "bg-primary" : "bg-muted"}`} />
+            ))}
+          </div>
+          <div className="mt-4 flex items-center gap-2">
+            <Button size="sm" className="rounded-full px-5" onClick={() => (last ? finish(false) : setIndex((i) => clampStep(i + 1, steps.length)))}>
+              {last ? (
+                <>
+                  إنهاء <Check className="mr-1 h-4 w-4" />
+                </>
+              ) : (
+                <>
+                  التالي <ChevronLeft className="mr-1 h-4 w-4" />
+                </>
+              )}
             </Button>
+            {index > 0 && (
+              <Button size="sm" variant="outline" className="rounded-full" onClick={() => setIndex((i) => clampStep(i - 1, steps.length))}>
+                <ChevronRight className="ml-1 h-4 w-4" /> السابق
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className="mr-auto rounded-full text-muted-foreground" onClick={() => finish(false)}>
+              تخطي
+            </Button>
+          </div>
+          {!replay && (
+            <button type="button" onClick={() => finish(true)} className="mt-3 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              لا أريد أي تعليمات
+            </button>
           )}
-          <Button size="sm" variant="ghost" className="mr-auto" onClick={() => finish(false)}>
-            تخطي
-          </Button>
         </div>
-        {!replay && (
-          <button type="button" onClick={() => finish(true)} className="mt-2 text-xs text-muted-foreground underline hover:text-foreground">
-            لا أريد أي تعليمات
-          </button>
-        )}
       </div>
     </div>
   );

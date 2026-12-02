@@ -220,16 +220,17 @@ function LeadsPage() {
           </p>
         </div>
         {can("crm.leads.create") && (
-          <Button disabled={busy} onClick={() => show()}>
+          <Button data-tour="leads-new" disabled={busy} onClick={() => show()}>
             <Plus className="h-4 w-4" />
             عميل محتمل جديد
           </Button>
         )}
       </header>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-tour="leads-filters" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div>
           <Label htmlFor="lead-search">البحث</Label>
           <Input
+            data-tour="leads-search"
             id="lead-search"
             placeholder="الاسم أو الهاتف أو البريد أو المصدر"
             value={search}
@@ -239,6 +240,7 @@ function LeadsPage() {
         <div>
           <Label htmlFor="lead-status-filter">الحالة</Label>
           <select
+            data-tour="leads-status"
             id="lead-status-filter"
             className={selectClass}
             value={status}
@@ -258,6 +260,7 @@ function LeadsPage() {
         <div>
           <Label htmlFor="lead-department-filter">القسم</Label>
           <select
+            data-tour="leads-dept"
             id="lead-department-filter"
             className={selectClass}
             value={department}
@@ -277,6 +280,7 @@ function LeadsPage() {
         <div>
           <Label htmlFor="lead-owner-filter">المندوب</Label>
           <select
+            data-tour="leads-owner"
             id="lead-owner-filter"
             className={selectClass}
             value={owner}
@@ -316,6 +320,7 @@ function LeadsPage() {
           <div className="flex flex-wrap gap-3 items-center justify-between">
             <span className="text-sm text-muted-foreground">النتائج: {q.data?.total ?? 0}</span>
             <Button
+              data-tour="leads-clear"
               variant="outline"
               disabled={q.isFetching}
               onClick={() => {
@@ -329,7 +334,7 @@ function LeadsPage() {
               مسح الفلاتر
             </Button>
           </div>
-          <Card className="overflow-x-auto">
+          <Card data-tour="leads-table" className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-sm">
               <thead className="bg-muted/50">
                 <tr>
@@ -382,6 +387,7 @@ function LeadsPage() {
                       <div className="flex gap-2">
                         {can("crm.leads.update") && (
                           <Button
+                            data-tour="leads-edit"
                             size="sm"
                             variant="outline"
                             disabled={busy}
@@ -393,6 +399,7 @@ function LeadsPage() {
                         )}
                         {can("crm.leads.update") && can("crm.opportunities.create") && (
                           <Button
+                            data-tour="leads-convert"
                             size="sm"
                             variant="outline"
                             disabled={l.status === "converted" || busy}
@@ -412,6 +419,7 @@ function LeadsPage() {
                           <Button
                             size="sm"
                             variant="ghost"
+                            data-tour="leads-delete"
                             aria-label={`حذف ${l.contact_name}`}
                             disabled={busy || l.status === "converted"}
                             onClick={() => setDeleting(l)}
@@ -433,7 +441,7 @@ function LeadsPage() {
               </tbody>
             </table>
           </Card>
-          <div className="flex items-center justify-between gap-3">
+          <div data-tour="leads-pages" className="flex items-center justify-between gap-3">
             <Button
               variant="outline"
               disabled={page === 1 || q.isFetching}

@@ -38,3 +38,31 @@ test("marking a tour twice does not duplicate it; the step index stays inside th
   assert.equal(clampStep(9, 3), 2);
   assert.equal(clampStep(0, 0), 0);
 });
+
+import { placeCard } from "../src/modules/onboarding/tour-model.ts";
+
+const overlaps = (card: { top: number; left: number }, cw: number, ch: number, b: { top: number; left: number; width: number; height: number }) =>
+  card.left < b.left + b.width && card.left + cw > b.left && card.top < b.top + b.height && card.top + ch > b.top;
+
+test("the card goes below the element, above it when there is no room below, and never covers it", () => {
+  const small = { top: 100, left: 400, width: 120, height: 36 };
+  const below = placeCard(small, 1200, 800, 340, 240);
+  assert.ok(below.top >= small.top + small.height);
+  const low = { top: 700, left: 400, width: 120, height: 36 };
+  const above = placeCard(low, 1200, 800, 340, 240);
+  assert.ok(above.top + 240 <= low.top);
+  assert.equal(overlaps(below, 340, 240, small) || overlaps(above, 340, 240, low), false);
+});
+
+test("a tall element (the side menu on the right) gets the card beside it, inside the screen", () => {
+  const menu = { top: 0, left: 1500, width: 256, height: 900 };
+  const spot = placeCard(menu, 1756, 900, 340, 260);
+  assert.equal(overlaps(spot, 340, 260, menu), false);
+  assert.ok(spot.left >= 12 && spot.left + 340 <= 1756 - 12 && spot.top >= 12 && spot.top + 260 <= 900 - 12);
+});
+
+test("without an element the card is centered", () => {
+  const spot = placeCard(null, 1000, 800, 340, 240);
+  assert.equal(spot.left, 330);
+  assert.equal(spot.top, 280);
+});

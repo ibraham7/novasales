@@ -117,6 +117,7 @@ function Contacts() {
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
         <Input
+          data-tour="contacts-search"
           className="flex-1 min-w-0 sm:w-56 sm:flex-none"
           placeholder="ابحث بالاسم أو الرقم..."
           value={search}
@@ -124,7 +125,7 @@ function Contacts() {
         />
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button className="shrink-0" onClick={() => setForm({ id: "", phone: "", name: "", funnel_stage: "lead", notes: "" })}>
+            <Button data-tour="contacts-new" className="shrink-0" onClick={() => setForm({ id: "", phone: "", name: "", funnel_stage: "lead", notes: "" })}>
               <Plus className="h-4 w-4 ml-1" /> جديدة
             </Button>
           </DialogTrigger>
@@ -170,7 +171,7 @@ function Contacts() {
         </CardContent></Card>
       ) : (
         // minmax(0,1fr): a long name is cut with "…" instead of widening every row past the screen.
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <div data-tour="contacts-list" className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {visible.map((c) => (
             <Card key={c.id} className="min-w-0">
               <CardContent className="py-4 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
@@ -187,7 +188,7 @@ function Contacts() {
                 </div>
                 <Badge variant="secondary" className="hidden sm:inline-flex">{STAGE_LABEL[c.funnel_stage] ?? c.funnel_stage}</Badge>
                 <div className="flex gap-0.5 sm:gap-1 shrink-0">
-                  <Button validate size="icon" variant="ghost" onClick={() => chatMut.mutate(c.id)} title="محادثة">
+                  <Button data-tour="contacts-chat" validate size="icon" variant="ghost" onClick={() => chatMut.mutate(c.id)} title="محادثة">
                     <MessageSquare className="h-4 w-4" />
                   </Button>
                   <Button size="icon" variant="ghost" onClick={() => {
@@ -196,10 +197,10 @@ function Contacts() {
                       funnel_stage: c.funnel_stage, notes: c.notes ?? "",
                     });
                     setOpen(true);
-                  }} title="تعديل">
+                  }} data-tour="contacts-edit" title="تعديل">
                     <User className="h-4 w-4" />
                   </Button>
-                  <Button validate size="icon" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف؟")) delMut.mutate(c.id); }}>
+                  <Button data-tour="contacts-delete" validate size="icon" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف؟")) delMut.mutate(c.id); }}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
