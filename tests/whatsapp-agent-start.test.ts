@@ -8,7 +8,9 @@ const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString(
 test("only a fresh message can open a ticket for an agent-started chat; replayed history and bad times cannot", () => {
   assert.equal(isFreshMessage(ago(0), NOW), true);
   assert.equal(isFreshMessage(ago(10), NOW), true);
-  assert.equal(isFreshMessage(ago(16), NOW), false);
+  assert.equal(isFreshMessage(ago(16), NOW), true, "a message that waited for the number to reconnect still counts");
+  assert.equal(isFreshMessage(ago(60 * 24 * 2), NOW), true);
+  assert.equal(isFreshMessage(ago(60 * 24 * 4), NOW), false, "older than three days is history");
   assert.equal(isFreshMessage(ago(60 * 24 * 30), NOW), false);
   assert.equal(isFreshMessage(ago(-3), NOW), true, "a few minutes of clock difference is fine");
   assert.equal(isFreshMessage(ago(-30), NOW), false, "a time far in the future is not trusted");
@@ -39,7 +41,7 @@ test("the agent writes first from their own number: a ticket opens in the FIRST 
 
 test("an old (replayed) message from the agent opens nothing", async () => {
   const db = world();
-  await ensureOpportunity(db, ctx, { phone: "905321234567", sessionId: "sess1", fromMe: true, occurredAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+  await ensureOpportunity(db, ctx, { phone: "905321234567", sessionId: "sess1", fromMe: true, occurredAt: new Date(Date.now() - 10 * 86_400_000).toISOString() });
   assert.equal(db.tables.opp_opportunities.length, 0);
 });
 

@@ -435,6 +435,8 @@ export async function ensureOpportunity(
     fromMe: boolean;
     /** When the message was sent: an agent-started chat only becomes a ticket if the message is fresh (not replayed history). */
     occurredAt?: string;
+    /** The catch-up job has already limited itself to recent chats, so the freshness check is not needed again. */
+    trustRecent?: boolean;
     /** Other channels pass their own; WhatsApp keeps the defaults. */
     channelType?: string;
     source?: string;
@@ -443,7 +445,7 @@ export async function ensureOpportunity(
 ) {
   const channelType = args.channelType ?? "whatsapp";
   // The agent wrote first, from their own number: the chat becomes a ticket owned by that agent, in the FIRST stage.
-  const agentStart = args.fromMe && channelType === "whatsapp" && isFreshMessage(args.occurredAt);
+  const agentStart = args.fromMe && channelType === "whatsapp" && (args.trustRecent === true || isFreshMessage(args.occurredAt));
   let createdByAgent = false;
   const source = agentStart ? "whatsapp_outbound" : (args.source ?? "whatsapp_inbound");
   const { orgId, accountId, ownerUserId } = ctx;

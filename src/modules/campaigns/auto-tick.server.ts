@@ -49,6 +49,13 @@ export function startCampaignTicker() {
       console.error("[conversions] snapchat run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { openMissingTicketsThrottled } = await import("@/modules/channels/whatsapp/chats-without-ticket.server");
+      const { checked } = await openMissingTicketsThrottled();
+      if (checked) console.log(`[tickets] looked at ${checked} chats without a ticket`);
+    } catch (error) {
+      console.error("[tickets] catch-up failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { runWorkflowTick } = await import("@/modules/workflow/auto-tick.server");
       const result = await runWorkflowTick();
       if (result && (result.processed || result.failed || result.skipped)) console.log(`[workflow] processed ${result.processed}, failed ${result.failed}, skipped ${result.skipped}`);
