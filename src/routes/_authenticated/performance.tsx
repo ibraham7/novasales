@@ -153,7 +153,7 @@ function PerformancePage() {
 
         <div className="flex flex-wrap gap-2">
           <Select value={period} onValueChange={(value) => setPeriod(value as typeof period)}>
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger data-tour="perf-period" className="w-[150px]">
               <SelectValue />
             </SelectTrigger>
 
@@ -169,7 +169,7 @@ function PerformancePage() {
           </Select>
 
           <Select value={currency} onValueChange={setCurrency}>
-            <SelectTrigger className="w-[140px]">
+            <SelectTrigger data-tour="perf-currency" className="w-[140px]">
               <SelectValue placeholder="العملة" />
             </SelectTrigger>
 
@@ -185,7 +185,7 @@ function PerformancePage() {
           </Select>
 
           <Select value={sortBy} onValueChange={(value) => setSortBy(value as SortKey)}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger data-tour="perf-sort" className="w-[180px]">
               <SelectValue />
             </SelectTrigger>
 
@@ -244,7 +244,7 @@ function PerformancePage() {
 
       {!error && !isLoading && (
         <>
-          <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-3">
+          <div data-tour="perf-summary" className="grid sm:grid-cols-2 xl:grid-cols-5 gap-3">
             <StatCard
               icon={<Users className="h-5 w-5" />}
               title="المندوبون"
@@ -285,7 +285,7 @@ function PerformancePage() {
             />
           </div>
 
-          <Card>
+          <Card data-tour="perf-ranking">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Medal className="h-5 w-5" />

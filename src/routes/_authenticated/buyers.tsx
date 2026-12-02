@@ -194,7 +194,7 @@ function BuyersPage() {
                 </p>
             </header>
 
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div data-tour="buyers-summary" className="grid grid-cols-3 gap-2 sm:gap-3">
                 <SummaryCard
                     icon={
                         <Users className="h-5 w-5" />
@@ -243,6 +243,7 @@ function BuyersPage() {
                                         .value,
                                 )
                             }
+                            data-tour="buyers-search"
                             placeholder="ابحث باسم العميل، المندوب أو المنتج..."
                             className="pr-9"
                         />
@@ -268,7 +269,7 @@ function BuyersPage() {
                     </CardContent>
                 </Card>
             ) : (
-                <div className="space-y-3">
+                <div data-tour="buyers-list" className="space-y-3">
                     {filtered.map(
                         (buyer: any) => {
                             const isOpen =
