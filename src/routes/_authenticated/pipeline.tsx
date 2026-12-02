@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
 import { toast } from "@/lib/toast";
+import { dateFilterActive, inDateRange, DATE_PRESET_LABELS, type DatePreset } from "@/modules/crm/board-date";
 import { KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -86,6 +87,11 @@ function PipelinePage() {
   const [agentFilter, setAgentFilter] = useState<string>("all");
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  // The day a ticket was opened: last day / 7 days / month / a chosen range.
+  const [dateRange, setDateRange] = useState<DatePreset>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const dateActive = dateFilterActive(dateRange, dateFrom, dateTo);
   // On a phone the board gets the screen: the extra buttons and the filters wait behind one «خيارات» button.
   const [showOptions, setShowOptions] = useState(false);
   const [search, setSearch] = useState("");
@@ -101,6 +107,8 @@ function PipelinePage() {
   const membersQ = { ...metaQ, data: metaQ.data?.members };
   // أثناء البحث نجلب كل التذاكر (لا أحدث 500 فقط) حتى تظهر التذاكر القديمة.
   const searching = search.trim().length > 0;
+  // A search or a date filter needs every ticket, not only the newest few of each stage.
+  const loadAll = searching || dateActive;
   // Each stage shows its newest tickets first; «عرض المزيد» raises that stage's limit.
   const [stageLimits, setStageLimits] = useState<Record<string, number>>(() => boardLimits);
   useEffect(() => {
@@ -144,16 +152,16 @@ function PipelinePage() {
     }
   };
   const boardQ = useQuery({
-    queryKey: ["pipeline-board", deptFilter, agentFilter, searching, searching ? null : stageLimits, sort, unreadFirst],
+    queryKey: ["pipeline-board", deptFilter, agentFilter, loadAll, loadAll ? null : stageLimits, sort, unreadFirst],
     queryFn: () =>
       listBoard({
         data: {
           ...(deptFilter === "all" ? {} : { departmentId: deptFilter }),
           ...(agentFilter === "all" ? {} : { ownerAgentId: agentFilter }),
-          all: searching,
+          all: loadAll,
           ...(sort !== "newest" ? { sort } : {}),
-          ...(unreadFirst && !searching ? { withUnread: true } : {}),
-          ...(searching ? {} : { perStage: PER_STAGE, limits: stageLimits }),
+          ...(unreadFirst && !loadAll ? { withUnread: true } : {}),
+          ...(loadAll ? {} : { perStage: PER_STAGE, limits: stageLimits }),
         },
       }),
 
@@ -541,6 +549,7 @@ function PipelinePage() {
       seen.add(o.id);
       if (channelFilter !== "all" && (o.channel ?? "").toLowerCase() !== channelFilter) return false;
       if (unreadOnly && (o.unread_count ?? 0) === 0) return false;
+      if (!inDateRange(o.opened_at, dateRange, dateFrom, dateTo)) return false;
       if (search.trim()) {
         const ok = matchesSearch(search, [
           o.contact_name,
@@ -558,7 +567,7 @@ function PipelinePage() {
       }
       return true;
     });
-  }, [boardQ.data, channelFilter, unreadOnly, search]);
+  }, [boardQ.data, channelFilter, unreadOnly, search, dateRange, dateFrom, dateTo]);
 
 
   const byStage = useMemo(() => {
@@ -619,7 +628,7 @@ function PipelinePage() {
 
   // Each column shows its share of ALL the tickets in this pipeline (not the stage's win probability).
   // Counts come from the whole stage when no filter is on, otherwise from what is shown.
-  const countsExact = !searching && channelFilter === "all" && !unreadOnly;
+  const countsExact = !searching && !dateActive && channelFilter === "all" && !unreadOnly;
   const stageTotal = (id: string) => (countsExact ? stageCounts[id] ?? byStage.get(id)?.length ?? 0 : byStage.get(id)?.length ?? 0);
   const grandTotal = stages.reduce((sum: number, st: any) => sum + stageTotal(st.id), 0);
 
@@ -638,21 +647,21 @@ function PipelinePage() {
     <div className="relative">
       {isDetailRoute && <Outlet />}
     <div
-      className={cn("h-[calc(100dvh-4rem)] sm:h-[calc(100vh-4rem)] flex flex-col p-2 sm:p-6 gap-2 sm:gap-4 overflow-hidden", isDetailRoute && "invisible absolute inset-x-0 top-0 pointer-events-none")}
+      className={cn("h-[calc(100dvh-4rem)] sm:h-[calc(100vh-4rem)] flex flex-col p-2 sm:p-3 gap-2 overflow-hidden", isDetailRoute && "invisible absolute inset-x-0 top-0 pointer-events-none")}
       aria-hidden={isDetailRoute}
       dir="rtl"
     >
       <div className="flex items-center justify-between gap-2 sm:gap-3 sm:flex-wrap shrink-0">
         <div className="hidden sm:block">
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <KanbanSquare className="h-6 w-6" /> المراحل
+          <h1 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+            <KanbanSquare className="h-5 w-5" /> المراحل
             <Badge variant="secondary" className="tabular-nums" title="عدد كل التذاكر في هذا القمع">{grandTotal} تذكرة</Badge>
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">اسحب الفرصة بين المراحل أو استخدم زر الإسناد السريع.</p>
+          <p className="hidden xl:block text-xs text-muted-foreground">اسحب الفرصة بين المراحل أو استخدم زر الإسناد السريع.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           <Select value={pipelineId ?? ""} onValueChange={setPipelineId}>
-            <SelectTrigger className="flex-1 sm:flex-none sm:w-48"><SelectValue placeholder="اختر قمعاً" /></SelectTrigger>
+            <SelectTrigger className="flex-1 sm:flex-none sm:w-40 h-8 text-xs"><SelectValue placeholder="اختر قمعاً" /></SelectTrigger>
             <SelectContent>
               {(pipesQ.data ?? []).map((p: any) => (
                 <SelectItem key={p.id} value={p.id}>{p.name} {p.is_default && "★"}</SelectItem>
@@ -668,7 +677,7 @@ function PipelinePage() {
             onClick={() => setShowOptions((v) => !v)}
           >
             <SlidersHorizontal className="h-4 w-4 ml-1" /> خيارات
-            {(agentFilter !== "all" || deptFilter !== "all" || channelFilter !== "all" || unreadOnly || search) && (
+            {(agentFilter !== "all" || deptFilter !== "all" || channelFilter !== "all" || unreadOnly || search || dateActive) && (
               <span aria-label="فلتر مفعّل" className="absolute -top-1 -left-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" />
             )}
           </Button>
@@ -779,17 +788,17 @@ function PipelinePage() {
       </Dialog>
 
       {/* Filters bar */}
-      <div className={cn("items-center gap-2 flex-wrap bg-muted/30 p-2 rounded-lg shrink-0", showOptions ? "flex" : "hidden sm:flex")}>
+      <div className={cn("items-center gap-1.5 flex-wrap bg-muted/30 p-1.5 rounded-lg shrink-0", showOptions ? "flex" : "hidden sm:flex")}>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="ابحث بالاسم أو المصدر..."
-          className="w-56 h-9"
+          className="w-44 h-8 text-xs"
         />
         {/* A member who sees only their own opportunities has nothing to filter by agent or department. */}
         {metaQ.data?.visibility !== "own" && (
           <Select value={agentFilter} onValueChange={setAgentFilter}>
-            <SelectTrigger className="w-40 h-9"><SelectValue placeholder="المندوب" /></SelectTrigger>
+            <SelectTrigger className="w-32 h-8 text-xs"><SelectValue placeholder="المندوب" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">كل المناديب</SelectItem>
               {filterMembers.map((m: any) => (
@@ -800,7 +809,7 @@ function PipelinePage() {
         )}
         {metaQ.data?.visibility !== "own" && (
           <Select value={deptFilter} onValueChange={setDeptFilter}>
-            <SelectTrigger className="w-40 h-9"><SelectValue placeholder="القسم" /></SelectTrigger>
+            <SelectTrigger className="w-32 h-8 text-xs"><SelectValue placeholder="القسم" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">كل الأقسام</SelectItem>
               {filterDepartments.map((d: any) => (
@@ -810,7 +819,7 @@ function PipelinePage() {
           </Select>
         )}
         <Select value={channelFilter} onValueChange={setChannelFilter}>
-          <SelectTrigger className="w-40 h-9"><SelectValue placeholder="القناة" /></SelectTrigger>
+          <SelectTrigger className="w-32 h-8 text-xs"><SelectValue placeholder="القناة" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">كل القنوات</SelectItem>
             <SelectItem value="whatsapp">واتساب</SelectItem>
@@ -821,12 +830,26 @@ function PipelinePage() {
           variant={unreadOnly ? "default" : "outline"}
           size="sm"
           onClick={() => setUnreadOnly((v) => !v)}
-          className="h-9"
+          className="h-8 text-xs"
         >
           <MessageCircle className="h-4 w-4 ml-1" /> غير مقروء فقط
         </Button>
+        <Select value={dateRange} onValueChange={(v) => setDateRange(v as DatePreset)}>
+          <SelectTrigger className="w-32 h-8 text-xs" aria-label="تاريخ فتح التذكرة"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
+              <SelectItem key={key} value={key}>{DATE_PRESET_LABELS[key]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {dateRange === "custom" && (
+          <>
+            <Input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="w-32 h-8 text-xs" aria-label="من تاريخ" />
+            <Input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-32 h-8 text-xs" aria-label="إلى تاريخ" />
+          </>
+        )}
         <Select value={sort} onValueChange={(v) => { if (isBoardSort(v)) changeSort(v); }}>
-          <SelectTrigger className="w-52 h-9" aria-label="ترتيب التذاكر">
+          <SelectTrigger className="w-44 h-8 text-xs" aria-label="ترتيب التذاكر">
             <span className="ml-1 text-muted-foreground">الترتيب:</span>
             <SelectValue />
           </SelectTrigger>
@@ -840,17 +863,17 @@ function PipelinePage() {
           variant={unreadFirst ? "default" : "outline"}
           size="sm"
           onClick={toggleUnreadFirst}
-          className="h-9"
+          className="h-8 text-xs"
           title="التذكرة اللي تصلها رسالة جديدة تصعد فوراً لأول العمود"
           aria-pressed={unreadFirst}
         >
           الرسائل الجديدة أولاً
         </Button>
-        {(agentFilter !== "all" || deptFilter !== "all" || channelFilter !== "all" || unreadOnly || search) && (
+        {(agentFilter !== "all" || deptFilter !== "all" || channelFilter !== "all" || unreadOnly || search || dateActive) && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => { setAgentFilter("all"); setDeptFilter("all"); setChannelFilter("all"); setUnreadOnly(false); setSearch(""); }}
+            onClick={() => { setAgentFilter("all"); setDeptFilter("all"); setChannelFilter("all"); setUnreadOnly(false); setSearch(""); setDateRange("all"); setDateFrom(""); setDateTo(""); }}
           >
             مسح الفلاتر
           </Button>
@@ -885,7 +908,7 @@ function PipelinePage() {
               key={s.id}
               stage={s}
               items={byStage.get(s.id) ?? []}
-              total={!searching && channelFilter === "all" && !unreadOnly ? stageCounts[s.id] : undefined}
+              total={!searching && !dateActive && channelFilter === "all" && !unreadOnly ? stageCounts[s.id] : undefined}
               grandTotal={grandTotal}
               stageSums={countsQ.data?.sums?.[s.id]}
               currency={metaQ.data?.defaultCurrency ?? "USD"}
