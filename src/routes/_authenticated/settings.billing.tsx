@@ -74,7 +74,7 @@ function BillingPage() {
           تحديث
         </Button>
       </div>
-      <Card>
+      <Card data-tour="bill-plan">
         <CardHeader>
           <CardTitle>اشتراكك الحالي</CardTitle>
         </CardHeader>
@@ -111,7 +111,7 @@ function BillingPage() {
             ))}
         </CardContent>
       </Card>
-      <Card>
+      <Card data-tour="bill-usage">
         <CardHeader>
           <CardTitle>الاستخدام</CardTitle>
         </CardHeader>
@@ -143,7 +143,7 @@ function BillingPage() {
           </p>
         </CardContent>
       </Card>
-      <Card>
+      <Card data-tour="bill-features">
         <CardHeader>
           <CardTitle>الميزات المتاحة</CardTitle>
         </CardHeader>
@@ -161,7 +161,7 @@ function BillingPage() {
           )}
         </CardContent>
       </Card>
-      <Card>
+      <Card data-tour="bill-invoices">
         <CardHeader>
           <CardTitle>الفواتير</CardTitle>
         </CardHeader>
@@ -223,7 +223,7 @@ function BillingPage() {
           )}
         </CardContent>
       </Card>
-      <Card>
+      <Card data-tour="bill-plans">
         <CardHeader>
           <CardTitle>الخطط المتاحة</CardTitle>
         </CardHeader>

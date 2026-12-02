@@ -73,7 +73,7 @@ function CustomFieldsPage() {
         <p className="text-sm text-muted-foreground">أضف حقولاً ديناميكية للعملاء، الفرص، وجهات الاتصال.</p>
       </div>
       <Tabs value={entity} onValueChange={setEntity}>
-        <TabsList>
+        <TabsList data-tour="cf-tabs">
           {ENTITIES.map((e) => (<TabsTrigger key={e.key} value={e.key}>{e.label}</TabsTrigger>))}
         </TabsList>
         {ENTITIES.map((e) => (
@@ -126,7 +126,7 @@ function FieldList({ entityType }: { entityType: string }) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setEditing({ field_type: "text", visibility: "everyone", field_group: "General", is_active: true })}>
+        <Button data-tour="cf-new" onClick={() => setEditing({ field_type: "text", visibility: "everyone", field_group: "General", is_active: true })}>
           <Plus className="h-4 w-4 ml-2" /> حقل جديد
         </Button>
       </div>
@@ -138,7 +138,7 @@ function FieldList({ entityType }: { entityType: string }) {
       {Object.entries(grouped).map(([group, items]) => (
         <div key={group} className="space-y-2">
           <div className="text-sm font-semibold text-muted-foreground">{group}</div>
-          <Card className="divide-y">
+          <Card data-tour="cf-list" className="divide-y">
             {items.map((f) => (
               <div key={f.id} className="p-3 flex items-center gap-3">
                 <div className="flex-1 min-w-0">
@@ -155,7 +155,7 @@ function FieldList({ entityType }: { entityType: string }) {
                     <Badge variant="outline">{VISIBILITIES.find((v) => v.value === f.visibility)?.label}</Badge>
                   </div>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => setEditing(f)}>
+                <Button data-tour="cf-edit" variant="ghost" size="icon" onClick={() => setEditing(f)}>
                   <Pencil className="h-4 w-4" />
                 </Button>
                 <Button

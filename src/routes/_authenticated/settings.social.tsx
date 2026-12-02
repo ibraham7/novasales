@@ -103,7 +103,7 @@ function SocialConnectionsPage() {
         </p>
       </div>
 
-      <Card className="space-y-3 p-4">
+      <Card data-tour="soc-direct" className="space-y-3 p-4">
         <div>
           <h3 className="font-semibold">الربط المباشر</h3>
           <p className="text-xs text-muted-foreground">
@@ -125,7 +125,7 @@ function SocialConnectionsPage() {
         </div>
       </Card>
 
-      <Card className="space-y-3 p-4">
+      <Card data-tour="soc-manual" className="space-y-3 p-4">
         <div>
           <h3 className="font-semibold">الربط اليدوي (Pixel / ID)</h3>
           <p className="text-xs text-muted-foreground">
@@ -367,7 +367,7 @@ function MetaDelivery({ delivery }: { delivery: { waiting: number; sent: number;
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <Card className="space-y-3 p-4">
+    <Card data-tour="soc-meta" className="space-y-3 p-4">
       <h3 className="font-semibold">إرسال النتائج إلى ميتا</h3>
       <p className="text-xs text-muted-foreground">
         كل دقيقة يُرسل الخادم مراحل القمع المصنّفة في «تحويلات الإعلانات» (عميل مؤهل، حجز، بيع، وتقييم الجودة) إلى بكسل مؤسستك فقط. رقم العميل يُرسل مشفّرًا (SHA-256).
@@ -409,7 +409,7 @@ function GoogleDelivery({ delivery }: { delivery: { sent: number; failed: number
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <Card className="space-y-3 p-4">
+    <Card data-tour="soc-google" className="space-y-3 p-4">
       <h3 className="font-semibold">إرسال النتائج إلى جوجل (GA4)</h3>
       <p className="text-xs text-muted-foreground">
         كل دقيقة يُرسل الخادم مراحل القمع المصنّفة في «تحويلات الإعلانات» (عميل مؤهل، حجز، بيع، وتقييم الجودة) إلى خاصية GA4 الخاصة بمؤسستك، بأسماء: qualify_lead وschedule_appointment وpurchase وlead_quality. الإيميل والهاتف يُرسلان مجزّأين بالتشفير. تقبل جوجل الأحداث حتى 72 ساعة من وقوعها. لتحسين إعلانات Google Ads استورد من GA4 أحداث التحويل.
@@ -450,7 +450,7 @@ function SnapDelivery({ delivery }: { delivery: { sent: number; failed: number; 
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <Card className="space-y-3 p-4">
+    <Card data-tour="soc-snap" className="space-y-3 p-4">
       <h3 className="font-semibold">إرسال النتائج إلى سناب شات</h3>
       <p className="text-xs text-muted-foreground">
         كل دقيقة يُرسل الخادم مراحل القمع المصنّفة في «تحويلات الإعلانات» إلى بكسل سناب الخاص بمؤسستك: عميل مؤهل (SIGN_UP)، حجز (RESERVE)، بيع (PURCHASE)، وتقييم الجودة (CUSTOM_EVENT_1). الإيميل والهاتف يُرسلان مجزّأين بالتشفير، والعميل بلا إيميل أو هاتف لا يُرسل. «إرسال حدث تجريبي» يفحص الطلب فقط ولا يُحسب تحويلًا.
@@ -491,7 +491,7 @@ function TikTokDelivery({ delivery }: { delivery: { sent: number; failed: number
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <Card className="space-y-3 p-4">
+    <Card data-tour="soc-tiktok" className="space-y-3 p-4">
       <h3 className="font-semibold">إرسال النتائج إلى تيك توك</h3>
       <p className="text-xs text-muted-foreground">
         كل دقيقة يُرسل الخادم مراحل القمع المصنّفة في «تحويلات الإعلانات» إلى بكسل تيك توك الخاص بمؤسستك: عميل مؤهل (SubmitForm)، حجز (Schedule)، بيع (CompletePayment)، وتقييم الجودة (LeadQuality). الإيميل والهاتف يُرسلان مجزّأين بالتشفير. جرّب أولًا بـ Test Event Code من Events Manager ← Test events.
