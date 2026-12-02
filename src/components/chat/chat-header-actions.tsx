@@ -87,7 +87,7 @@ export function ChatHeaderActions({
     <div className="hidden xl:flex items-center gap-1 shrink-0">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={!opportunity || busy}>
+          <Button data-tour="chat-assign" variant="outline" size="sm" className="h-8 gap-1.5" disabled={!opportunity || busy}>
             {isTransfer ? <ArrowLeftRight className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
             {isTransfer ? "تحويل" : "إسناد"}
           </Button>
@@ -118,7 +118,7 @@ export function ChatHeaderActions({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={!opportunity || busy}>
+          <Button data-tour="chat-stage" variant="outline" size="sm" className="h-8 gap-1.5" disabled={!opportunity || busy}>
             <Layers className="h-3.5 w-3.5" />
             المرحلة
           </Button>
@@ -147,7 +147,7 @@ export function ChatHeaderActions({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="المزيد">
+          <Button variant="ghost" size="icon" className="h-8 w-8" data-tour="chat-more" aria-label="المزيد">
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>

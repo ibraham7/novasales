@@ -283,7 +283,7 @@ function ChatLayout() {
         )}
       >
         {/* Header */}
-        <div className="px-3 pt-3 pb-2 space-y-2 shrink-0">
+        <div data-tour="chat-list-header" className="px-3 pt-3 pb-2 space-y-2 shrink-0">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="font-bold text-lg">
@@ -302,7 +302,7 @@ function ChatLayout() {
 
               <div className="flex items-center gap-1.5">
 
-                <Link to="/pipeline/trash" className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" title="المحادثات والتذاكر المنقولة إلى المهملات">
+                <Link to="/pipeline/trash" className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" data-tour="chat-trash" title="المحادثات والتذاكر المنقولة إلى المهملات">
 
                   <Trash2 className="h-3.5 w-3.5" />
 
@@ -311,7 +311,7 @@ function ChatLayout() {
                 </Link>
 
 
-              <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" aria-pressed={selecting}>
+              <button type="button" data-tour="chat-select" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" aria-pressed={selecting}>
 
 
                 <Trash2 className="h-3.5 w-3.5" />
@@ -353,13 +353,14 @@ function ChatLayout() {
                     .value,
                 )
               }
+              data-tour="chat-search"
               placeholder="ابحث عن اسم، رقم أو رسالة..."
               className="h-9 pr-9 rounded-lg bg-muted/60 border-0"
             />
           </div>
 
           {/* Tabs */}
-          <div className="flex gap-2 overflow-x-auto">
+          <div data-tour="chat-tabs" className="flex gap-2 overflow-x-auto">
             {TABS.map(
               (tab) => {
                 const active =
@@ -517,6 +518,7 @@ function ChatLayout() {
 
                     }}
                     onMouseEnter={() => { if (!selecting) prefetchChat(chat.id); }}
+                    data-tour="chat-item"
                     onTouchStart={() => { if (!selecting) prefetchChat(chat.id); }}
                     className={cn(
                       "block transition-colors",

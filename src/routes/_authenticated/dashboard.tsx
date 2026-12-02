@@ -258,6 +258,7 @@ function Dashboard() {
         </div>
         <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
           <Button
+            data-tour="dash-refresh"
             variant="outline"
             disabled={query.isFetching}
             onClick={() => setRevision((v) => v + 1)}
@@ -265,7 +266,7 @@ function Dashboard() {
             تحديث
           </Button>
           <Select value={selectedCurrency} onValueChange={setCurrency}>
-            <SelectTrigger className="w-full sm:w-48">
+            <SelectTrigger data-tour="dash-currency" className="w-full sm:w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -283,7 +284,7 @@ function Dashboard() {
             </SelectContent>
           </Select>
           <Select value={range} onValueChange={setRange}>
-            <SelectTrigger className="w-full min-w-32 flex-1 sm:w-40 sm:flex-none">
+            <SelectTrigger data-tour="dash-range" className="w-full min-w-32 flex-1 sm:w-40 sm:flex-none">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -298,7 +299,7 @@ function Dashboard() {
             value={departmentId ?? "all"}
             onValueChange={(v) => setDepartmentId(v === "all" ? undefined : v)}
           >
-            <SelectTrigger className="w-full min-w-32 flex-1 sm:w-44 sm:flex-none">
+            <SelectTrigger data-tour="dash-dept" className="w-full min-w-32 flex-1 sm:w-44 sm:flex-none">
               <SelectValue placeholder="القسم" />
             </SelectTrigger>
             <SelectContent>
@@ -314,7 +315,7 @@ function Dashboard() {
             value={pipelineId ?? "all"}
             onValueChange={(v) => setPipelineId(v === "all" ? undefined : v)}
           >
-            <SelectTrigger className="w-full min-w-32 flex-1 sm:w-44 sm:flex-none">
+            <SelectTrigger data-tour="dash-pipeline" className="w-full min-w-32 flex-1 sm:w-44 sm:flex-none">
               <SelectValue placeholder="مسار المبيعات" />
             </SelectTrigger>
             <SelectContent>
@@ -329,7 +330,7 @@ function Dashboard() {
         </div>
       </header>
 
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+      <section data-tour="dash-kpis" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
         {kpiCards.map((c) => (
           <Card key={c.label}>
             <CardContent className="p-4">
@@ -347,7 +348,7 @@ function Dashboard() {
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2">
+        <Card data-tour="dash-trend" className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">اتجاه قيمة الفرص الناجحة</CardTitle>
           </CardHeader>
@@ -370,7 +371,7 @@ function Dashboard() {
             </ResponsiveContainer>
           </CardContent>
         </Card>
-        <Card>
+        <Card data-tour="dash-stages">
           <CardHeader>
             <CardTitle className="text-base">توزيع المراحل</CardTitle>
           </CardHeader>
@@ -405,7 +406,7 @@ function Dashboard() {
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
+        <Card data-tour="dash-activity-types">
           <CardHeader>
             <CardTitle className="text-base">أنواع الأنشطة</CardTitle>
           </CardHeader>
@@ -446,7 +447,7 @@ function Dashboard() {
             )}
           </CardContent>
         </Card>
-        <Card>
+        <Card data-tour="dash-departments">
           <CardHeader>
             <CardTitle className="text-base">أداء الأقسام</CardTitle>
           </CardHeader>
@@ -473,7 +474,7 @@ function Dashboard() {
         </Card>
       </section>
 
-      <Card>
+      <Card data-tour="dash-agents">
         <CardHeader>
           <CardTitle className="text-base">أداء المندوبين</CardTitle>
         </CardHeader>
@@ -525,7 +526,7 @@ function Dashboard() {
         بتوقيت UTC.
       </p>
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card>
+        <Card data-tour="dash-recent">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <Activity className="h-4 w-4" /> أحدث الأنشطة
@@ -543,7 +544,7 @@ function Dashboard() {
             {!recent?.length && <div className="text-sm text-muted-foreground">لا شيء</div>}
           </CardContent>
         </Card>
-        <Card>
+        <Card data-tour="dash-upcoming">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <Calendar className="h-4 w-4" /> مهام قادمة
@@ -564,7 +565,7 @@ function Dashboard() {
             {!upcoming?.length && <div className="text-sm text-muted-foreground">لا مهام</div>}
           </CardContent>
         </Card>
-        <Card>
+        <Card data-tour="dash-overdue">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2 text-red-600">
               <AlertTriangle className="h-4 w-4" /> مهام متأخرة
