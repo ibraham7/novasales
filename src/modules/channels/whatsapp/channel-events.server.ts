@@ -180,13 +180,17 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   // 1) العميل + نقطة التواصل — runs alongside the session and duplicate lookups below.
   let fetchProfilePicture: (() => Promise<void>) | null = null;
   const contactStep = (async () => {
-    const { data: cp } = await db
-      .from("crm_contact_points")
-      .select("contact_id")
-      .eq("organization_id", orgId)
-      .eq("channel_type", "whatsapp")
-      .eq("identifier", phone)
-      .maybeSingle();
+    // The number as the team typed it may differ from the one WhatsApp sends (0505…, +90 505…): the same customer is found by
+    // the last nine digits, and WhatsApp's own number is saved next to it so the next message matches exactly.
+    const { findContactByPhone } = await import("@/modules/crm/phone-match.server");
+    const found = await findContactByPhone(db, orgId, "whatsapp", phone);
+    const cp = found ? { contact_id: found.contactId } : null;
+    if (found && !found.exact) {
+      await db
+        .from("crm_contact_points")
+        .insert({ organization_id: orgId, contact_id: found.contactId, channel_type: "whatsapp", identifier: phone, is_primary: false, verified: true })
+        .then(() => {}, () => {});
+    }
     // The provider gave the real number next to a hidden id: remember it on this customer (never blocks the message).
     if (cp?.contact_id && msg.altIdentifier) {
       void import("./real-phone")
@@ -435,6 +439,8 @@ export async function ensureOpportunity(
     fromMe: boolean;
     /** When the message was sent: an agent-started chat only becomes a ticket if the message is fresh (not replayed history). */
     occurredAt?: string;
+    /** The catch-up job has already limited itself to recent chats, so the freshness check is not needed again. */
+    trustRecent?: boolean;
     /** Other channels pass their own; WhatsApp keeps the defaults. */
     channelType?: string;
     source?: string;
@@ -443,18 +449,13 @@ export async function ensureOpportunity(
 ) {
   const channelType = args.channelType ?? "whatsapp";
   // The agent wrote first, from their own number: the chat becomes a ticket owned by that agent, in the FIRST stage.
-  const agentStart = args.fromMe && channelType === "whatsapp" && isFreshMessage(args.occurredAt);
+  const agentStart = args.fromMe && channelType === "whatsapp" && (args.trustRecent === true || isFreshMessage(args.occurredAt));
   let createdByAgent = false;
   const source = agentStart ? "whatsapp_outbound" : (args.source ?? "whatsapp_inbound");
   const { orgId, accountId, ownerUserId } = ctx;
-  const { data: cp2 } = await db
-    .from("crm_contact_points")
-    .select("contact_id")
-    .eq("organization_id", orgId)
-    .eq("channel_type", channelType)
-    .eq("identifier", args.phone)
-    .maybeSingle();
-  const contactId = cp2?.contact_id as string | undefined;
+  const { findContactByPhone } = await import("@/modules/crm/phone-match.server");
+  const cp2 = await findContactByPhone(db, orgId, channelType, args.phone);
+  const contactId = cp2?.contactId;
   if (!contactId) return;
 
   let ownerIsSales = false;

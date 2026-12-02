@@ -29,6 +29,13 @@ function setup() {
     "@/platform/workspace/workspace.server": { supabaseAdmin: db, getWorkspace: async () => access },
     "@/platform/rbac/rbac.server": { requireAnyPermission: async () => access },
     "./contacts.server": { normalizePhone: (p: string) => p.replace(/\D/g, "") },
+    // The same lookup by the identical saved number (the tail rule has its own tests).
+    "./phone-match.server": {
+      findContactByPhone: async (d: any, org: string, channel: string, raw: string) => {
+        const { data } = await d.from("crm_contact_points").select("contact_id").eq("organization_id", org).eq("channel_type", channel).eq("identifier", String(raw).replace(/\D/g, "")).maybeSingle();
+        return data?.contact_id ? { contactId: data.contact_id, exact: true } : null;
+      },
+    },
     "@/modules/superadmin/settings.functions": { getPublicPlatformSettings: async () => ({ default_currency: "USD" }) },
   } });
   return { fn: exports.createOpportunityInStage, db: db as any };
