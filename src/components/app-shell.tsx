@@ -32,6 +32,7 @@ import {
   X,
   Zap,
   KanbanSquare,
+  Sun,
 } from "lucide-react";
 
 import { useEffect, useState } from "react";
@@ -57,6 +58,13 @@ import {
 } from "@/platform/rbac/route-policies";
 
 const NAV = [
+  {
+    // Every member's own starting page: their messages, meetings and follow-ups for today.
+    to: "/home",
+    icon: Sun,
+    label: "اليوم",
+    anyOf: null as any,
+  },
   {
     to: "/dashboard",
     icon: LayoutDashboard,

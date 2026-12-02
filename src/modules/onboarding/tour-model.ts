@@ -37,6 +37,7 @@ const norm = (pathname: string) => {
 
 /** The page tours, first match wins. A path that is not listed has no tour of its own. */
 const PAGE_RULES: { id: string; test: (path: string) => boolean }[] = [
+  { id: "home", test: (p) => p === "/home" },
   { id: "dashboard", test: (p) => p === "/dashboard" },
   { id: "chat", test: (p) => p === "/chat" || p.startsWith("/chat/") },
   { id: "pipeline", test: (p) => p === "/pipeline" },

@@ -214,9 +214,9 @@ function AuthGate() {
   }
 
   if (!canAccess) {
-    // Users without reporting access land on the chats page instead of a dead end.
+    // Users without reporting access land on their own home page («اليوم») instead of a dead end.
     if (location.pathname === "/dashboard" || location.pathname.startsWith("/dashboard/")) {
-      return <Navigate to="/chat" replace />;
+      return <Navigate to="/home" replace />;
     }
     return (
       <AppShell permissions={permissions} isSuperAdmin={isSuperAdmin}>
