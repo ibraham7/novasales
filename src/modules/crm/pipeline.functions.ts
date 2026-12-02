@@ -363,15 +363,10 @@ export const createOpportunityInStage = createServerFn({ method: "POST" })
 
     const phone = data.phone ? normalizePhone(data.phone) : null;
     let contactId: string | null = null;
-    const { data: point } = phone
-      ? await db
-          .from("crm_contact_points")
-          .select("contact_id")
-          .eq("organization_id", organizationId)
-          .eq("channel_type", "whatsapp")
-          .eq("identifier", phone)
-          .maybeSingle()
-      : { data: null };
+    // The number may already belong to a customer under another way of writing it (0505… or +90 505…): reuse that customer.
+    const { findContactByPhone } = await import("./phone-match.server");
+    const known = phone ? await findContactByPhone(db, organizationId, "whatsapp", phone) : null;
+    const point = known ? { contact_id: known.contactId } : null;
     if (point?.contact_id) {
       contactId = point.contact_id;
     } else {

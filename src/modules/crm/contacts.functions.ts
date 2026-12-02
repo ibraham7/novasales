@@ -110,13 +110,9 @@ export const upsertContact = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     } else {
       // Try find by phone via contact_points
-      const { data: cp } = await db
-        .from("crm_contact_points")
-        .select("contact_id")
-        .eq("organization_id", organizationId)
-        .eq("channel_type", "whatsapp")
-        .eq("identifier", phone)
-        .maybeSingle();
+      const { findContactByPhone } = await import("./phone-match.server");
+      const known = await findContactByPhone(db, organizationId, "whatsapp", phone);
+      const cp = known ? { contact_id: known.contactId } : null;
       if (cp?.contact_id) {
         contactId = cp.contact_id;
         await assertContactVisible(db, access, cp.contact_id);

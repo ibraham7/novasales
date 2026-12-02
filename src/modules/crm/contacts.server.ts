@@ -3,7 +3,8 @@ import type { WorkspaceAccess } from "@/platform/rbac/rbac.server";
 export const FUNNEL_STAGES = ["lead", "qualified", "customer", "returning_customer", "churned"] as const;
 
 export function normalizePhone(p: string) {
-  return p.replace(/\D/g, "");
+  // «00» is the international prefix, not part of the number: 00905051574966 is 905051574966.
+  return p.replace(/\D/g, "").replace(/^00+/, "");
 }
 
 // PostgREST puts `.in()` lists in the URL, so long id lists are read in chunks.
