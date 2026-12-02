@@ -15,6 +15,7 @@ const sources = walk("src")
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
 const shell = readFileSync("src/components/app-shell.tsx", "utf8");
+const settingsShell = readFileSync("src/routes/_authenticated/settings.tsx", "utf8");
 
 const targetsOf = (tour: (typeof TOURS)[string]) => tour.steps.flatMap((s) => (s.target ? (Array.isArray(s.target) ? s.target : [s.target]) : []));
 
@@ -22,7 +23,9 @@ test("every element a tour points at is marked in the page (a typo would silentl
   const missing: string[] = [];
   for (const tour of Object.values(TOURS)) {
     for (const id of targetsOf(tour)) {
-      if (id.startsWith("nav-")) {
+      if (id.startsWith("snav-")) {
+        if (!settingsShell.includes(`to: "/settings/${id.slice(5)}"`)) missing.push(`${tour.id}:${id}`);
+      } else if (id.startsWith("nav-")) {
         const route = id === "nav-billing" ? "/settings/billing" : `/${id.slice(4)}`;
         if (!shell.includes(`to: "${route}"`)) missing.push(`${tour.id}:${id}`);
       } else if (!sources.includes(`data-tour="${id}"`) && !sources.includes(` tour="${id}"`)) missing.push(`${tour.id}:${id}`);

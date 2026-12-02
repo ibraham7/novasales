@@ -431,7 +431,7 @@ function ProductsPage() {
 
         <div className="flex flex-col gap-2 sm:flex-row">
         {canManageProperties && (
-          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setReadyPropertiesOpen(true)}>
+          <Button data-tour="products-properties" type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setReadyPropertiesOpen(true)}>
             الخصائص الجاهزة
           </Button>
         )}
@@ -447,7 +447,7 @@ function ProductsPage() {
           }}
         >
           <DialogTrigger asChild>
-            <Button onClick={openCreateProduct} className="w-full sm:w-auto">
+            <Button data-tour="products-add" onClick={openCreateProduct} className="w-full sm:w-auto">
               <Plus className="h-4 w-4 ml-2" />
               إضافة منتج
             </Button>
@@ -681,12 +681,14 @@ function ProductsPage() {
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
+                data-tour="products-search"
                 placeholder="ابحث باسم المنتج أو SKU..."
                 className="pr-9"
               />
             </div>
 
             <Button
+              data-tour="products-inactive"
               variant={showInactive ? "secondary" : "outline"}
               onClick={() => setShowInactive((value) => !value)}
               className="w-full sm:w-auto"
@@ -694,7 +696,7 @@ function ProductsPage() {
               {showInactive ? "إخفاء غير النشطة" : "عرض جميع المنتجات"}
             </Button>
           </div>
-          <div className="mt-3">
+          <div data-tour="products-filters" className="mt-3">
             <ProductFilters
               definitions={attributes as AttributeDefinition[]}
               products={products as any[]}
@@ -737,12 +739,12 @@ function ProductsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div data-tour="products-grid" className="grid gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filteredProducts.map((product) => {
               const stock = getStock(product);
 
               return (
-                <Card key={product.id} className="overflow-hidden">
+                <Card key={product.id} data-tour="product-card" className="overflow-hidden">
                   <div className="relative">
                     <ProductGallery
                       images={product.images ?? []}
@@ -794,13 +796,14 @@ function ProductsPage() {
 
                     {/* One main action (edit, which includes quantities), batch history aside, delete as a small icon. */}
                     <div className="flex items-center gap-2 mt-4 sm:mt-5">
-                      <Button size="sm" className="flex-1" onClick={() => openEditProduct(product)}>
+                      <Button data-tour="products-edit" size="sm" className="flex-1" onClick={() => openEditProduct(product)}>
                         <Pencil className="h-4 w-4 ml-1" />
                         تعديل المنتج والكميات
                       </Button>
                       <Button
                         variant="outline"
                         size="sm"
+                        data-tour="products-batches"
                         title="الدفعات وتواريخ الانتهاء وسجل التعديلات"
                         onClick={() => setStockDialog(product)}
                       >
@@ -812,6 +815,7 @@ function ProductsPage() {
                           variant="ghost"
                           size="icon"
                           className="h-9 w-9 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          data-tour="products-delete"
                           aria-label="حذف المنتج"
                           title="حذف المنتج"
                           onClick={() => setDeletingProduct(product)}

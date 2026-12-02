@@ -191,7 +191,7 @@ function EditPage() {
     <div className="p-3 sm:p-6 lg:p-8 space-y-6 min-w-0" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/automation">
+          <Link data-tour="edit-back" to="/automation">
             <Button size="sm" variant="ghost">
               <ArrowRight className="h-4 w-4" />
             </Button>
@@ -199,10 +199,11 @@ function EditPage() {
           <h1 className="text-2xl font-bold">تعديل الأتمتة</h1>
         </div>
         <div className="flex gap-2">
-          <Link to="/automation/$id/runs" params={{ id }}>
+          <Link data-tour="edit-runs" to="/automation/$id/runs" params={{ id }}>
             <Button variant="outline">سجل التشغيل</Button>
           </Link>
           <Button
+            data-tour="edit-save"
             validate
             onClick={() => saveMut.mutate()}
             disabled={saveMut.isPending || !q.data?.canManage}
@@ -212,7 +213,7 @@ function EditPage() {
         </div>
       </div>
 
-      <Card className="p-4 space-y-3">
+      <Card data-tour="edit-basics" className="p-4 space-y-3">
         <div>
           <Label>الاسم</Label>
           <Input
@@ -239,7 +240,7 @@ function EditPage() {
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-semibold">الخطوات ({steps.length})</h2>
           <Select value="" onValueChange={(v) => v && setSteps((s) => [...s, newStep(v)])}>
-            <SelectTrigger className="w-48">
+            <SelectTrigger data-tour="edit-add-step" className="w-48">
               <SelectValue placeholder="إضافة خطوة" />
             </SelectTrigger>
             <SelectContent>
@@ -256,7 +257,7 @@ function EditPage() {
           {steps.map((s, i) => {
             const Icon = STEP_ICONS[s.type] ?? Send;
             return (
-              <Card key={s.id} className="p-4">
+              <Card key={s.id} data-tour="edit-step" className="p-4">
                 <div className="flex items-start gap-3">
                   <Icon className="h-5 w-5 text-primary mt-1" />
                   <div className="flex-1 min-w-0 space-y-2">

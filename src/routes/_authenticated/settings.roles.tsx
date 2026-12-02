@@ -61,12 +61,12 @@ function RolesPage() {
     <Card className="p-6" dir="rtl">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-semibold">الأدوار والصلاحيات</h2>
-        <Button onClick={() => setOpen(true)}>
+        <Button data-tour="roles-new" onClick={() => setOpen(true)}>
           <Plus className="h-4 w-4 ml-1" /> دور مخصص
         </Button>
       </div>
 
-      <div className="space-y-3">
+      <div data-tour="roles-list" className="space-y-3">
         {(rolesQ.data ?? []).map((r: any) => {
           const isEditing = editing !== null && editing.id === r.id;
           const currentEditing = isEditing ? editing! : null;
@@ -80,7 +80,7 @@ function RolesPage() {
                 <div className="flex-1" />
                 {!r.is_system && !currentEditing && (
                   <>
-                    <Button size="sm" variant="outline" onClick={() => setEditing({ id: r.id, permissions: r.permissions })}>
+                    <Button data-tour="roles-edit" size="sm" variant="outline" onClick={() => setEditing({ id: r.id, permissions: r.permissions })}>
                       تعديل الصلاحيات
                     </Button>
                     <Button validate size="icon" variant="ghost" onClick={() => { if (confirm(`حذف الدور ${r.name}؟`)) rmMut.mutate(r.id); }}>

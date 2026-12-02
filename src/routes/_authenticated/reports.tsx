@@ -80,7 +80,7 @@ function ReportsPage() {
         </div>
 
         <Select value={period} onValueChange={(value) => setPeriod(value as typeof period)}>
-          <SelectTrigger className="w-full sm:w-[170px]">
+          <SelectTrigger data-tour="reports-period" className="w-full sm:w-[170px]">
             <SelectValue />
           </SelectTrigger>
 
@@ -96,7 +96,7 @@ function ReportsPage() {
         </Select>
       </header>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-tour="reports-filters" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {(
           [
             ["repId", "المندوب", data?.options.reps ?? []],
@@ -139,6 +139,7 @@ function ReportsPage() {
           مسح الفلاتر
         </button>
         <button
+          data-tour="reports-refresh"
           type="button"
           className="border rounded-md px-3 py-2"
           disabled={isFetching}
@@ -169,7 +170,7 @@ function ReportsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
+          <div data-tour="reports-summary" className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
             <SummaryCard
               icon={<ShoppingCart className="h-5 w-5" />}
               label="الطلبات المؤكدة"
@@ -195,7 +196,7 @@ function ReportsPage() {
             />
           </div>
 
-          <Card>
+          <Card data-tour="reports-revenue">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <DollarSign className="h-5 w-5 text-primary" />
@@ -215,7 +216,7 @@ function ReportsPage() {
           </Card>
 
           <div className="grid xl:grid-cols-2 gap-4">
-            <Card>
+            <Card data-tour="reports-reps">
               <CardHeader>
                 <CardTitle className="text-base">المبيعات حسب المندوب</CardTitle>
               </CardHeader>
@@ -253,7 +254,7 @@ function ReportsPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="reports-products">
               <CardHeader>
                 <CardTitle className="text-base">المبيعات حسب المنتج</CardTitle>
               </CardHeader>
@@ -295,7 +296,7 @@ function ReportsPage() {
             </Card>
           </div>
 
-          <Card>
+          <Card data-tour="reports-departments">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Building2 className="h-5 w-5 text-primary" />
@@ -331,7 +332,7 @@ function ReportsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-tour="reports-daily">
             <CardHeader>
               <CardTitle className="text-base">الحركة اليومية</CardTitle>
             </CardHeader>

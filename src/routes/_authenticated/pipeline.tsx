@@ -691,9 +691,12 @@ function PipelinePage() {
             <Button data-tour="pipeline-trash" variant="outline" size="sm" asChild>
               <Link to="/pipeline/trash">🗑️ المهملات</Link>
             </Button>
-            <Button data-tour="pipeline-manage" variant="outline" size="sm" asChild>
-              <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
-            </Button>
+            {/* The page behind this button needs the same permission as adding a stage; without it the button is not shown. */}
+            {canManageStages && (
+              <Button data-tour="pipeline-manage" variant="outline" size="sm" asChild>
+                <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -902,7 +905,7 @@ function PipelinePage() {
           </div>
         ) : (
           <div className="text-center text-muted-foreground py-16">
-            لا توجد مراحل. <Link to="/settings/pipelines" className="text-primary underline">أنشئ مراحل</Link>.
+            لا توجد مراحل. {canManageStages ? <Link to="/settings/pipelines" className="text-primary underline">أنشئ مراحل</Link> : "اطلب من مدير المؤسسة إنشاء المراحل"}.
           </div>
         )
       ) : (

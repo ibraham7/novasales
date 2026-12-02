@@ -230,10 +230,10 @@ function Instances() {
           <p className="text-muted-foreground mt-1">اربط رقماً رسمياً عبر Meta، أو أنشئ جلسة QR.</p>
         </div>
         <div className="flex items-center gap-2">
-        {officialProvider ? <CoexistenceLinkDialog /> : null}
+        {officialProvider ? <div data-tour="inst-official" className="inline-flex"><CoexistenceLinkDialog /></div> : null}
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button variant="secondary"><Plus className="h-4 w-4 ml-1" /> جلسة QR</Button>
+            <Button data-tour="inst-new-qr" variant="secondary"><Plus className="h-4 w-4 ml-1" /> جلسة QR</Button>
           </DialogTrigger>
           <DialogContent dir="rtl">
             <DialogHeader><DialogTitle>إنشاء جلسة واتساب (QR)</DialogTitle></DialogHeader>
@@ -294,13 +294,13 @@ function Instances() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div data-tour="inst-grid" className="grid gap-4 md:grid-cols-2">
           {instances.map((inst: InstanceRow) => {
             const s = STATUS_LABEL[inst.status] ?? { label: inst.status, variant: "outline" as const };
             const phoneLabel = inst.phone_number ? `+${inst.phone_number}` : "لم يظهر رقم الجوال بعد";
             const label = inst.phone_number ? phoneLabel : inst.display_name ?? "جلسة واتساب";
             return (
-              <Card key={inst.id}>
+              <Card key={inst.id} data-tour="inst-card">
                 <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar className="h-11 w-11">
@@ -314,7 +314,7 @@ function Instances() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1">
+                  <div data-tour="inst-status" className="flex flex-col items-end gap-1">
                     <Badge variant={s.variant}>{s.label}</Badge>
                     <Badge variant="outline" className="font-mono text-[10px]">
                       {providerLabel(providers as unknown as ProviderOption[], inst.provider)}
@@ -376,19 +376,19 @@ function Instances() {
                   </div>
 
                   <div className="flex gap-2 flex-wrap pt-2">
-                    <Button validate size="sm" variant="outline" onClick={() => connectMut.mutate(inst.id)} disabled={connectMut.isPending}>
+                    <Button data-tour="inst-qr" validate size="sm" variant="outline" onClick={() => connectMut.mutate(inst.id)} disabled={connectMut.isPending}>
                       <QrCode className="h-3.5 w-3.5 ml-1" /> QR
                     </Button>
-                    <Button validate size="sm" variant="ghost" onClick={() => refreshMut.mutate(inst.id)} disabled={refreshMut.isPending}>
+                    <Button data-tour="inst-sync" validate size="sm" variant="ghost" onClick={() => refreshMut.mutate(inst.id)} disabled={refreshMut.isPending}>
                       <RefreshCw className="h-3.5 w-3.5 ml-1" /> مزامنة الرقم
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditing({ id: inst.id, name: inst.display_name ?? "" })}>
+                    <Button data-tour="inst-rename" size="sm" variant="ghost" onClick={() => setEditing({ id: inst.id, name: inst.display_name ?? "" })}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { if (confirm("تسجيل خروج الرقم من واتساب؟")) logoutMut.mutate(inst.id); }}>
+                    <Button data-tour="inst-logout" size="sm" variant="ghost" onClick={() => { if (confirm("تسجيل خروج الرقم من واتساب؟")) logoutMut.mutate(inst.id); }}>
                       <LogOut className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف الجلسة؟")) deleteMut.mutate(inst.id); }}>
+                    <Button data-tour="inst-delete" size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف الجلسة؟")) deleteMut.mutate(inst.id); }}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>

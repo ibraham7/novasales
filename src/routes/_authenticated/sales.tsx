@@ -446,13 +446,13 @@ function SalesPage() {
           </p>
         </div>
 
-        <Button onClick={() => setOpen(true)}>
+        <Button data-tour="sales-new" onClick={() => setOpen(true)}>
           <Plus className="h-4 w-4 ml-2" />
           عملية بيع جديدة
         </Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 mb-8">
+      <div data-tour="sales-stats" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 mb-8">
         <Stat title="إجمالي المبيعات" value={money(stats?.revenue ?? 0)} icon={BadgeDollarSign} />
 
         <Stat title="المبيعات المؤكدة" value={stats?.confirmedOrders ?? 0} icon={Check} />
@@ -471,6 +471,7 @@ function SalesPage() {
 
             <Input
               className="pr-9"
+              data-tour="sales-search"
               placeholder="بحث باسم العميل أو المندوب..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -490,9 +491,10 @@ function SalesPage() {
           ) : (
             <div className="space-y-3">
               {filteredOrders.map((order: any) => (
-                <div key={order.id} className="relative border rounded-xl p-4">
+                <div key={order.id} data-tour="sales-order" className="relative border rounded-xl p-4">
                   {canDelete(order) && (
                     <Button
+                      data-tour="sales-delete"
                       type="button"
                       variant="ghost"
                       size="icon"
@@ -573,6 +575,7 @@ function SalesPage() {
                       {order.status === "draft" && (
                         <div className="flex gap-2 w-full sm:w-auto">
                           <Button validate
+                            data-tour="sales-confirm"
                             className="flex-1 sm:flex-none"
                             onClick={() => confirmMutation.mutate(order.id)}
                             disabled={confirmMutation.isPending}
@@ -582,6 +585,7 @@ function SalesPage() {
                           </Button>
 
                           <Button
+                            data-tour="sales-cancel"
                             variant="outline"
                             className="flex-1 sm:flex-none"
                             onClick={() => setCancelling(order)}

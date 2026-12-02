@@ -49,7 +49,7 @@ function ProfilePage() {
 
   return (
     <div className="space-y-4" dir="rtl">
-      <Card className="p-6">
+      <Card data-tour="prof-card" className="p-6">
         <h2 className="text-lg font-semibold mb-4">الملف الشخصي</h2>
         <div className="space-y-4 max-w-md">
           <div>
@@ -62,7 +62,7 @@ function ProfilePage() {
         </div>
       </Card>
 
-      <Card className="p-6">
+      <Card data-tour="prof-orgs" className="p-6">
         <h2 className="text-lg font-semibold mb-4">مؤسساتي</h2>
         <div className="space-y-2">
           {(orgsQ.data ?? []).map((o: any) => {

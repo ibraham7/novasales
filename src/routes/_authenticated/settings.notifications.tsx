@@ -148,7 +148,7 @@ function NotificationSettingsPage() {
         </p>
       </div>
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card data-tour="notif-device" className="space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-3">
           <span className={`flex h-10 w-10 items-center justify-center rounded-full ${active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
             {active ? <BellRing className="h-5 w-5" /> : device.permission === "denied" ? <BellOff className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
@@ -238,7 +238,7 @@ function NotificationSettingsPage() {
         </p>
       </Card>
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card data-tour="notif-types" className="space-y-4 p-4 sm:p-5">
         <div>
           <h3 className="font-semibold">أنواع الإشعارات</h3>
           <p className="text-xs text-muted-foreground">اختر ما تريد استقباله. ينطبق الاختيار على كل أجهزتك.</p>
@@ -265,7 +265,7 @@ function NotificationSettingsPage() {
         )}
       </Card>
 
-      <Card className="space-y-3 p-4 sm:p-5">
+      <Card data-tour="notif-devices" className="space-y-3 p-4 sm:p-5">
         <div>
           <h3 className="font-semibold">أجهزتي</h3>
           <p className="text-xs text-muted-foreground">الأجهزة التي تستقبل إشعارات حسابك.</p>

@@ -56,27 +56,27 @@ function MarketingContent() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab} dir="rtl">
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="discover">اكتشاف العملاء</TabsTrigger>
-          <TabsTrigger value="campaigns">الحملات</TabsTrigger>
-          <TabsTrigger value="email">الإيميل</TabsTrigger>
-          <TabsTrigger value="reports">التقارير</TabsTrigger>
-          <TabsTrigger value="suppressions">لا ترسل</TabsTrigger>
-          <TabsTrigger value="settings">الإعدادات</TabsTrigger>
+        <TabsList data-tour="mk-tabs" className="h-auto flex-wrap">
+          <TabsTrigger data-tour="mk-tab-discover" value="discover">اكتشاف العملاء</TabsTrigger>
+          <TabsTrigger data-tour="mk-tab-campaigns" value="campaigns">الحملات</TabsTrigger>
+          <TabsTrigger data-tour="mk-tab-email" value="email">الإيميل</TabsTrigger>
+          <TabsTrigger data-tour="mk-tab-reports" value="reports">التقارير</TabsTrigger>
+          <TabsTrigger data-tour="mk-tab-suppressions" value="suppressions">لا ترسل</TabsTrigger>
+          <TabsTrigger data-tour="mk-tab-settings" value="settings">الإعدادات</TabsTrigger>
         </TabsList>
 
         <TabsContent value="discover" className="space-y-5">
-          <SearchCard onDone={setFocusSearchId} />
+          <div data-tour="mk-search"><SearchCard onDone={setFocusSearchId} /></div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setManualOpen(true)}>
+            <Button data-tour="mk-manual" variant="outline" size="sm" onClick={() => setManualOpen(true)}>
               <Plus className="ml-1 h-4 w-4" /> إضافة جهة يدوياً
             </Button>
-            <Button size="sm" onClick={() => setWizardOpen(true)}>
+            <Button data-tour="mk-wizard" size="sm" onClick={() => setWizardOpen(true)}>
               إنشاء حملة من المعتمدين
             </Button>
           </div>
           <Tabs value={kind} onValueChange={setKind} dir="rtl">
-            <TabsList>
+            <TabsList data-tour="mk-kinds">
               <TabsTrigger value="companies">الشركات (Companies)</TabsTrigger>
               <TabsTrigger value="people">الأشخاص (People)</TabsTrigger>
             </TabsList>

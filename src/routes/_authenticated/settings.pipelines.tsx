@@ -120,7 +120,7 @@ function SettingsPipelinesPage() {
     <div>
       <h2 className="text-xl font-bold mb-4">قنوات المبيعات</h2>
       {assignSettings.data && (
-        <Card className="mb-4 flex items-center justify-between gap-4 p-4">
+        <Card data-tour="spipe-welcome" className="mb-4 flex items-center justify-between gap-4 p-4">
           <div className="space-y-1">
             <Label htmlFor="welcome-on-assign" className="font-semibold">رسالة ترحيب عند الإسناد من صفحة المراحل</Label>
             <p className="text-xs text-muted-foreground">
@@ -136,7 +136,7 @@ function SettingsPipelinesPage() {
         </Card>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4">
-        <Card className="p-3 space-y-1 h-fit">
+        <Card data-tour="spipe-list" className="p-3 space-y-1 h-fit">
           {(q.data ?? []).map((p: any) => (
             <button
               key={p.id}
@@ -152,7 +152,7 @@ function SettingsPipelinesPage() {
           ))}
           <Dialog open={newPipeOpen} onOpenChange={setNewPipeOpen}>
             <DialogTrigger asChild>
-              <Button variant="outline" size="sm" className="w-full mt-2">
+              <Button data-tour="spipe-new" variant="outline" size="sm" className="w-full mt-2">
                 <Plus className="h-3 w-3 ml-1" /> قمع جديد
               </Button>
             </DialogTrigger>
@@ -174,7 +174,7 @@ function SettingsPipelinesPage() {
           </Dialog>
         </Card>
 
-        <Card className="p-3 sm:p-4 min-w-0">
+        <Card data-tour="spipe-editor" className="p-3 sm:p-4 min-w-0">
           {!current ? (
             <div className="text-center text-muted-foreground py-8">اختر قمعاً</div>
           ) : (
@@ -204,7 +204,7 @@ function SettingsPipelinesPage() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div data-tour="spipe-stages" className="space-y-2">
                 {(current.stages ?? []).map((s: any, idx: number) => (
                   <StageRow
                     key={s.id}
@@ -216,6 +216,7 @@ function SettingsPipelinesPage() {
                   />
                 ))}
                 <Button validate
+                  data-tour="spipe-add-stage"
                   variant="outline"
                   className="w-full"
                   onClick={() =>

@@ -104,12 +104,12 @@ function CampaignsPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Link to="/campaigns/templates">
+          <Link data-tour="camp-templates" to="/campaigns/templates">
             <Button variant="outline">
               <FileText className="h-4 w-4 ml-1" /> القوالب
             </Button>
           </Link>
-          <Button disabled={!q.data?.canManage} onClick={() => nav({ to: "/campaigns/new" })}>
+          <Button data-tour="camp-new" disabled={!q.data?.canManage} onClick={() => nav({ to: "/campaigns/new" })}>
             <Plus className="h-4 w-4 ml-1" /> حملة جديدة
           </Button>
         </div>
@@ -117,12 +117,14 @@ function CampaignsPage() {
 
       <div className="flex flex-wrap gap-2">
         <Input
+          data-tour="camp-search"
           className="w-full sm:w-64"
           placeholder="بحث باسم الحملة"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
+          data-tour="camp-status"
           aria-label="حالة الحملة"
           className="border rounded-md p-2"
           value={status}
@@ -138,7 +140,7 @@ function CampaignsPage() {
         <Button variant="outline" onClick={() => q.refetch()}>
           تحديث
         </Button>
-        <Button disabled={busy || !q.data?.canSend} onClick={() => processMut.mutate()}>
+        <Button data-tour="camp-process" disabled={busy || !q.data?.canSend} onClick={() => processMut.mutate()}>
           معالجة الحملات الجاهزة
         </Button>
       </div>
@@ -154,13 +156,13 @@ function CampaignsPage() {
       {!q.isPending &&
         !q.isError &&
         !(q.data?.campaigns ?? []).some(matches) && <Card className="p-8 text-center">لا توجد حملات مطابقة. أنشئ حملة جديدة للبدء.</Card>}
-      <div className="grid gap-3">
+      <div data-tour="camp-list" className="grid gap-3">
         {(q.data?.campaigns ?? [])
           .filter(matches)
           .map((c: any) => {
             const s = c.stats ?? {};
             return (
-              <Card key={c.id} className="p-4">
+              <Card key={c.id} data-tour="camp-card" className="p-4">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
@@ -186,6 +188,7 @@ function CampaignsPage() {
                   </div>
                   {c.status === "draft" && (
                     <Button
+                      data-tour="camp-launch"
                       validate
                       size="sm"
                       disabled={busy || !q.data?.canSend}
@@ -204,6 +207,7 @@ function CampaignsPage() {
                   )}
                   {c.status === "running" && (
                     <Button
+                      data-tour="camp-pause"
                       size="sm"
                       variant="outline"
                       disabled={busy || !q.data?.canSend}
@@ -250,6 +254,7 @@ function CampaignsPage() {
                     size="sm"
                     variant="ghost"
                     disabled={busy || !q.data?.canManage}
+                    data-tour="camp-delete"
                     aria-label="حذف الحملة"
                     onClick={async () => {
                       if (

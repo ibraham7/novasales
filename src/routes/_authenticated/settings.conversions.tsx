@@ -118,7 +118,7 @@ function ConversionsPage() {
           صنّف نتائج العملاء داخل قمع المبيعات لتجهيز ربط الحملات الإعلانية لاحقًا.
         </p>
       </div>
-      <Card className="p-4 space-y-2">
+      <Card data-tour="conv-info" className="p-4 space-y-2">
         <Badge variant="secondary">الإرسال للمنصات من «ربط وسائل التواصل»</Badge>
         <p className="text-sm">
           تُسجل النتائج هنا، وتُرسل إلى بكسل ميتا الخاص بمؤسستك فقط بعد ربطه من صفحة{" "}
@@ -146,6 +146,7 @@ function ConversionsPage() {
             <div className="space-y-2">
               <Label htmlFor="conversion-goal">الهدف الأساسي — إلزامي</Label>
               <select
+                data-tour="conv-goal"
                 disabled={mut.isPending}
                 id="conversion-goal"
                 className={selectClass}
@@ -186,7 +187,7 @@ function ConversionsPage() {
           </p>
           {!pipelines.length && <p>لا توجد أقماع بعد. أنشئ قمعًا من «قنوات المبيعات» أولًا.</p>}
           {pipelines.map((p: any) => (
-            <section key={p.id} className="space-y-2">
+            <section key={p.id} data-tour="conv-stages" className="space-y-2">
               <h3 className="font-semibold">{p.name}</h3>
               {[...(p.crm_pipeline_stages ?? [])]
                 .sort((a: any, b: any) => a.ord - b.ord)
@@ -267,7 +268,7 @@ function ConversionsPage() {
           )}
         </Card>
       )}
-      <Card className="p-4 space-y-3">
+      <Card data-tour="conv-log" className="p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold">سجل التحويلات</h3>
           <Button variant="outline" disabled={log.isFetching} onClick={() => log.refetch()}>

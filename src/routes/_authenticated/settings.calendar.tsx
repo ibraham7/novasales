@@ -69,7 +69,7 @@ function CalendarSettings() {
       <h2 className="text-xl font-bold">إعدادات التقويم</h2>
 
       {manage && org && (
-        <Card className="space-y-3 p-4">
+        <Card data-tour="scal-org" className="space-y-3 p-4">
           <h3 className="font-semibold">دوام المؤسسة (الافتراضي لكل المندوبين)</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div><Label>المنطقة الزمنية</Label><Input list="cal-zones" dir="ltr" value={org.timezone} onChange={(e) => setOrg({ ...org, timezone: e.target.value })} /><datalist id="cal-zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist></div>
@@ -84,7 +84,7 @@ function CalendarSettings() {
       )}
 
       {manage && (
-        <Card className="space-y-3 p-4">
+        <Card data-tour="scal-types" className="space-y-3 p-4">
           <h3 className="font-semibold">أنواع المواعيد</h3>
           {(cfg.data?.types ?? []).map((t: any) => <TypeRow key={t.id} t={t} onSave={(v) => typeMut.mutate({ id: t.id, ...v })} />)}
           <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-5">
@@ -96,7 +96,7 @@ function CalendarSettings() {
         </Card>
       )}
 
-      <Card className="space-y-3 p-4">
+      <Card data-tour="scal-week" className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">{userId ? "جدول المندوب" : "جدولي"}</h3>
           {manage && (
@@ -116,7 +116,7 @@ function CalendarSettings() {
           </div>
         ))}
         <div className="space-y-2">
-          <Label>الاستراحات</Label>
+          <Label data-tour="scal-breaks">الاستراحات</Label>
           {breaks.map((b, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
               <select aria-label="يوم الاستراحة" value={b.weekday} onChange={(e) => setBreaks(breaks.map((x, j) => (j === i ? { ...x, weekday: Number(e.target.value) } : x)))} className="h-9 rounded-md border bg-transparent px-2 text-sm">{DAYS.map((d, k) => <option key={k} value={k}>{d}</option>)}</select>
@@ -132,7 +132,7 @@ function CalendarSettings() {
         <Button disabled={weekMut.isPending} onClick={() => weekMut.mutate()}>حفظ الجدول</Button>
       </Card>
 
-      <Card className="space-y-3 p-4">
+      <Card data-tour="scal-off" className="space-y-3 p-4">
         <h3 className="font-semibold">الإجازات</h3>
         {(cfg.data?.timeOff ?? []).map((t: any) => (
           <div key={t.id} className="flex items-center justify-between rounded border px-3 py-2 text-sm">

@@ -128,6 +128,7 @@ function TeamsPage() {
           </p>
         </div>
         <Button
+          data-tour="teams-new"
           disabled={!editable}
           onClick={() => {
             setEditId(null);
@@ -143,12 +144,14 @@ function TeamsPage() {
 
       <div className="flex flex-wrap gap-2 mb-4">
         <Input
+          data-tour="teams-search"
           className="w-full sm:w-64"
           placeholder="بحث باسم القسم أو الاختصار"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
+          data-tour="teams-filter"
           aria-label="فلترة أرقام القسم"
           className="border rounded-md p-2"
           value={numberFilter}
@@ -201,7 +204,7 @@ function TeamsPage() {
             const linkedNumbers = (instQ.data ?? []).filter(isLinked);
             const availableNumbers = (instQ.data ?? []).filter((i: any) => !isLinked(i));
             return (
-              <Card key={d.id} className="p-4">
+              <Card key={d.id} data-tour="teams-card" className="p-4">
                 {/* Header */}
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -230,6 +233,7 @@ function TeamsPage() {
                   </div>
                   <div className="flex gap-2">
                     <Button
+                      data-tour="teams-edit"
                       disabled={!editable || createMut.isPending}
                       variant="outline"
                       size="sm"
@@ -245,6 +249,7 @@ function TeamsPage() {
                       تعديل
                     </Button>
                     <Button
+                      data-tour="teams-members"
                       variant={activeDept === d.id ? "default" : "outline"}
                       size="sm"
                       onClick={() => setActiveDept(activeDept === d.id ? null : d.id)}
@@ -253,6 +258,7 @@ function TeamsPage() {
                       الأعضاء
                     </Button>
                     <Button
+                      data-tour="teams-delete"
                       variant="ghost"
                       size="icon"
                       disabled={!editable || deleteMut.isPending}
@@ -268,7 +274,7 @@ function TeamsPage() {
                 {/* Two-column body: members (right) + numbers (left) */}
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
                   {/* Members column */}
-                  <div className="rounded-lg border bg-muted/20 p-3">
+                  <div data-tour="teams-members-box" className="rounded-lg border bg-muted/20 p-3">
                     <div className="text-xs font-semibold text-muted-foreground mb-2">الأعضاء</div>
                     {activeDept === d.id ? (
                       <MembersPanel departmentId={d.id} editable={editable} embedded />
@@ -280,7 +286,7 @@ function TeamsPage() {
                   </div>
 
                   {/* Numbers column */}
-                  <div className="rounded-lg border bg-muted/20 p-3">
+                  <div data-tour="teams-numbers-box" className="rounded-lg border bg-muted/20 p-3">
                     <div className="text-xs font-semibold text-muted-foreground mb-2">
                       أرقام واتساب المرتبطة
                     </div>

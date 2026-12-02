@@ -50,17 +50,43 @@ const PAGE_RULES: { id: string; test: (path: string) => boolean }[] = [
   { id: "reports", test: (p) => p === "/reports" },
   { id: "performance", test: (p) => p === "/performance" },
   { id: "automation", test: (p) => p === "/automation" },
+  { id: "automation-edit", test: (p) => /^\/automation\/[^/]+$/.test(p) },
+  { id: "automation-runs", test: (p) => /^\/automation\/[^/]+\/runs$/.test(p) },
   { id: "campaigns", test: (p) => p === "/campaigns" },
+  { id: "campaigns-new", test: (p) => p === "/campaigns/new" },
+  { id: "campaigns-templates", test: (p) => p === "/campaigns/templates" },
+  { id: "campaigns-detail", test: (p) => /^\/campaigns\/(?!new$|templates$)[^/]+$/.test(p) },
   { id: "marketing", test: (p) => p === "/marketing" },
   { id: "channels", test: (p) => p === "/channels" || p === "/instances" },
   { id: "teams", test: (p) => p === "/teams" },
-  { id: "settings", test: (p) => p === "/settings" || p === "/settings/profile" },
+  { id: "settings-organization", test: (p) => p === "/settings/organization" },
+  { id: "settings-profile", test: (p) => p === "/settings/profile" },
+  { id: "settings-notifications", test: (p) => p === "/settings/notifications" },
+  { id: "settings-broadcasts", test: (p) => p === "/settings/broadcasts" },
+  { id: "settings-members", test: (p) => p === "/settings/members" },
+  { id: "settings-invitations", test: (p) => p === "/settings/invitations" },
+  { id: "settings-roles", test: (p) => p === "/settings/roles" },
+  { id: "settings-pipelines", test: (p) => p === "/settings/pipelines" },
+  { id: "settings-conversions", test: (p) => p === "/settings/conversions" },
+  { id: "settings-social", test: (p) => p === "/settings/social" },
+  { id: "settings-calendar", test: (p) => p === "/settings/calendar" },
+  { id: "settings-fields", test: (p) => p === "/settings/custom-fields" },
+  { id: "settings-billing", test: (p) => p === "/settings/billing" },
+  { id: "settings-integrations", test: (p) => p === "/settings/integrations" },
 ];
 
 export const WELCOME_TOUR_ID = "welcome";
 
+/** A tour for a whole area, shown once before the page's own (the settings menu is the same on every settings page). */
+const LAYOUT_RULES: { id: string; test: (path: string) => boolean }[] = [{ id: "settings", test: (p) => p === "/settings" || p.startsWith("/settings/") }];
+
+export function layoutTourId(pathname: string): string | null {
+  const path = norm(pathname);
+  return LAYOUT_RULES.find((r) => r.test(path))?.id ?? null;
+}
+
 /** Every page tour id the router can pick (for checks). */
-export const TOUR_ROUTE_IDS: string[] = PAGE_RULES.map((r) => r.id);
+export const TOUR_ROUTE_IDS: string[] = [...PAGE_RULES.map((r) => r.id), ...LAYOUT_RULES.map((r) => r.id)];
 
 export function pageTourId(pathname: string): string | null {
   const path = norm(pathname);
@@ -75,7 +101,7 @@ export function pickTour(pathname: string, tours: Record<string, Tour>, progress
   const page = pageTourId(pathname);
   if (force) return (page && tours[page]) || tours[WELCOME_TOUR_ID] || null;
   if (progress.skippedAll) return null;
-  for (const id of [WELCOME_TOUR_ID, page]) {
+  for (const id of [WELCOME_TOUR_ID, layoutTourId(pathname), page]) {
     if (id && tours[id] && !progress.completed.includes(id)) return tours[id]!;
   }
   return null;

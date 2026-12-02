@@ -143,7 +143,7 @@ function AutomationPage() {
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button disabled={!q.data?.canManage}>
+            <Button data-tour="auto-new" disabled={!q.data?.canManage}>
               <Plus className="h-4 w-4 ml-1" /> أتمتة جديدة
             </Button>
           </DialogTrigger>
@@ -203,11 +203,11 @@ function AutomationPage() {
       </div>
 
       <Tabs defaultValue="rules">
-        <TabsList className="max-w-full overflow-x-auto justify-start">
+        <TabsList data-tour="auto-tabs" className="max-w-full overflow-x-auto justify-start">
           <TabsTrigger value="rules">القواعد</TabsTrigger>
-          <TabsTrigger value="recipes">قوالب جاهزة</TabsTrigger>
-          <TabsTrigger value="messages">سجل الرسائل</TabsTrigger>
-          <TabsTrigger value="settings">إعدادات الإرسال</TabsTrigger>
+          <TabsTrigger data-tour="auto-tab-recipes" value="recipes">قوالب جاهزة</TabsTrigger>
+          <TabsTrigger data-tour="auto-tab-messages" value="messages">سجل الرسائل</TabsTrigger>
+          <TabsTrigger data-tour="auto-tab-settings" value="settings">إعدادات الإرسال</TabsTrigger>
         </TabsList>
         <TabsContent value="recipes"><RecipesTab canManage={!!q.data?.canManage} /></TabsContent>
         <TabsContent value="messages"><MessageLogTab /></TabsContent>
@@ -219,7 +219,7 @@ function AutomationPage() {
           للمهام.
         </p>
         {q.data?.canManage && (
-          <Button disabled={tickMut.isPending} onClick={() => tickMut.mutate()}>
+          <Button data-tour="auto-tick" disabled={tickMut.isPending} onClick={() => tickMut.mutate()}>
             معالجة المهام الآن
           </Button>
         )}
@@ -231,9 +231,9 @@ function AutomationPage() {
           <Button onClick={() => q.refetch()}>إعادة المحاولة</Button>
         </Card>
       )}
-      <div className="grid gap-3">
+      <div data-tour="auto-list" className="grid gap-3">
         {q.data?.workflows.map((w: any) => (
-          <Card key={w.id} className="p-4 flex flex-wrap items-center gap-4">
+          <Card key={w.id} data-tour="auto-card" className="p-4 flex flex-wrap items-center gap-4">
             <Zap
               className={`h-5 w-5 ${w.is_active ? "text-emerald-500" : "text-muted-foreground"}`}
             />
@@ -260,6 +260,7 @@ function AutomationPage() {
               )}
             </div>
             <Button
+              data-tour="auto-run"
               disabled={!q.data?.canManage || runMut.isPending || !w.definition?.steps?.length}
               size="sm"
               variant="outline"
@@ -268,6 +269,7 @@ function AutomationPage() {
               <Play className="h-3 w-3 ml-1" /> تشغيل يدوي
             </Button>
             <Button
+              data-tour="auto-toggle"
               disabled={!q.data?.canManage || toggleMut.isPending}
               size="sm"
               variant={w.is_active ? "secondary" : "default"}
@@ -276,6 +278,7 @@ function AutomationPage() {
               <Power className="h-3 w-3 ml-1" /> {w.is_active ? "إيقاف" : "تفعيل"}
             </Button>
             <Button
+              data-tour="auto-delete"
               aria-label="حذف الأتمتة"
               disabled={!q.data?.canManage || delMut.isPending}
               size="sm"
