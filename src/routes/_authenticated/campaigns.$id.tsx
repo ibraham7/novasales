@@ -76,7 +76,7 @@ function DetailPage() {
       )}
       {!q.isPending && !q.isError && c && (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div data-tour="cdet-stats" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
             {[
               { l: "الإجمالي", v: s.total ?? 0 },
               { l: "في الطابور", v: s.queued ?? 0 },
@@ -95,7 +95,7 @@ function DetailPage() {
           {c?.error && <Card className="p-4 text-destructive">{c.error}</Card>}
           <Card className="p-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-              <h2 className="font-semibold">المستلمون</h2>
+              <h2 data-tour="cdet-recipients" className="font-semibold">المستلمون</h2>
               <Input
                 placeholder="بحث..."
                 value={filter}

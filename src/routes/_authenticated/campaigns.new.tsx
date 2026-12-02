@@ -78,7 +78,7 @@ function NewPage() {
           </Button>
         </Link>
         <h1 className="text-2xl font-bold">حملة جديدة</h1>
-        <div className="flex gap-1 mr-auto">
+        <div data-tour="cnew-steps" className="flex gap-1 mr-auto">
           {[1, 2, 3, 4].map((n) => (
             <Badge key={n} variant={step >= n ? "default" : "outline"}>
               {n}
@@ -103,7 +103,7 @@ function NewPage() {
       {instQ.isSuccess && !(instQ.data ?? []).some((i: any) => i.status === "connected") && (
         <Card className="p-4">اربط جلسة واتساب أولًا من صفحة جلسات واتساب.</Card>
       )}
-      <Card className="p-6 space-y-4">
+      <Card data-tour="cnew-form" className="p-6 space-y-4">
         {step === 1 && (
           <>
             <h2 className="text-lg font-semibold">1. المعلومات والقناة</h2>

@@ -110,7 +110,7 @@ function TemplatesPage() {
           }}
         >
           <DialogTrigger asChild>
-            <Button disabled={!q.data?.canManage}>
+            <Button data-tour="ctpl-new" disabled={!q.data?.canManage}>
               <Plus className="h-4 w-4 ml-1" /> قالب جديد
             </Button>
           </DialogTrigger>
