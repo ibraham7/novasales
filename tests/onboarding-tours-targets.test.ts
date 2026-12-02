@@ -25,7 +25,7 @@ test("every element a tour points at is marked in the page (a typo would silentl
       if (id.startsWith("nav-")) {
         const route = id === "nav-billing" ? "/settings/billing" : `/${id.slice(4)}`;
         if (!shell.includes(`to: "${route}"`)) missing.push(`${tour.id}:${id}`);
-      } else if (!sources.includes(`data-tour="${id}"`)) missing.push(`${tour.id}:${id}`);
+      } else if (!sources.includes(`data-tour="${id}"`) && !sources.includes(` tour="${id}"`)) missing.push(`${tour.id}:${id}`);
     }
   }
   assert.deepEqual(missing, []);

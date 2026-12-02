@@ -584,6 +584,7 @@ function ChatView() {
                     true,
                   )
                 }
+                data-tour="chat-info"
                 title="بيانات العميل"
               >
                 <Info className="h-5 w-5" />
@@ -708,6 +709,7 @@ function ChatView() {
         {/* Messages */}
         <div
           ref={scrollRef}
+          data-tour="chat-messages"
           className="flex-1 overflow-y-auto px-2 sm:px-6 py-3 space-y-1 overscroll-contain bg-chat-wallpaper"
         >
           {messages
@@ -866,25 +868,25 @@ function ChatView() {
         </div>
 
         {/* Composer */}
-        <div className="border-t bg-card shrink-0 pb-[env(safe-area-inset-bottom)]">
+        <div data-tour="chat-composer" className="border-t bg-card shrink-0 pb-[env(safe-area-inset-bottom)]">
           <div className="px-2 sm:px-3 pt-2 flex items-center gap-1 overflow-x-auto whitespace-nowrap text-muted-foreground">
-            <ToolBtn label="رد" onClick={() => pickMessage("reply")}>
+            <ToolBtn tour="chat-reply" label="رد" onClick={() => pickMessage("reply")}>
               <Reply className="h-4 w-4" />
             </ToolBtn>
 
-            <ToolBtn label="تحويل" onClick={() => pickMessage("forward")}>
+            <ToolBtn tour="chat-forward" label="تحويل" onClick={() => pickMessage("forward")}>
               <Forward className="h-4 w-4" />
             </ToolBtn>
 
-            <ToolBtn label="قوالب" onClick={() => setToolbarPanel("templates")}>
+            <ToolBtn tour="chat-templates" label="قوالب" onClick={() => setToolbarPanel("templates")}>
               <FileText className="h-4 w-4" />
             </ToolBtn>
 
-            <ToolBtn label="ردود سريعة" onClick={() => setToolbarPanel("quick")}>
+            <ToolBtn tour="chat-quick" label="ردود سريعة" onClick={() => setToolbarPanel("quick")}>
               <Zap className="h-4 w-4" />
             </ToolBtn>
 
-            <ToolBtn label="Emoji" onClick={() => setToolbarPanel("emoji")}>
+            <ToolBtn tour="chat-emoji" label="Emoji" onClick={() => setToolbarPanel("emoji")}>
               <Smile className="h-4 w-4" />
             </ToolBtn>
 
@@ -898,6 +900,7 @@ function ChatView() {
               onChange={(event) => chooseFiles(event.target.files)}
             />
             <label
+              data-tour="chat-attach"
               htmlFor="chat-attachment-input"
               title="ملف"
               aria-label="إرفاق ملف أو صورة"
@@ -906,12 +909,12 @@ function ChatView() {
               <Paperclip className="h-4 w-4" />
             </label>
 
-            <ProductPickerDialog
+            <div data-tour="chat-product" className="inline-flex"><ProductPickerDialog
               chatId={chatId}
-            />
+            /></div>
 
             {opp?.contact?.id && (
-              <BookMeetingButton className="flex items-center gap-1" contactId={opp.contact.id} contactName={opp.contact.name} opportunityId={opp.opportunity?.id ?? null} ownerId={opp.owner?.id ?? null} onInsertText={(value) => setText((current) => (current ? `${current} ${value}` : value))} />
+              <div data-tour="chat-book" className="inline-flex"><BookMeetingButton className="flex items-center gap-1" contactId={opp.contact.id} contactName={opp.contact.name} opportunityId={opp.opportunity?.id ?? null} ownerId={opp.owner?.id ?? null} onInsertText={(value) => setText((current) => (current ? `${current} ${value}` : value))} /></div>
             )}
 
             {opp?.contact
@@ -919,7 +922,7 @@ function ChatView() {
               opp
                 ?.opportunity
                 ?.id && (
-                <ChatOrderDialog
+                <div data-tour="chat-order" className="inline-flex"><ChatOrderDialog
                   chatId={
                     chatId
                   }
@@ -938,7 +941,7 @@ function ChatView() {
                       .contact
                       .name
                   }
-                />
+                /></div>
               )}
           </div>
 
@@ -1004,6 +1007,7 @@ function ChatView() {
                 }}
                 rows={1}
                 autoFocus
+                data-tour="chat-input"
                 placeholder={igBlocked ? "لا يمكن الرد الآن" : "اكتب رسالة..."}
                 className="min-h-10 max-h-32 resize-none rounded-2xl"
               />
@@ -1014,11 +1018,11 @@ function ChatView() {
                 <Send className="h-4 w-4" />
               </Button>
             ) : text.trim() || igBlocked ? (
-              <Button type="submit" size="icon" disabled={!text.trim() || igBlocked} className="h-10 w-10 rounded-full shrink-0">
+              <Button data-tour="chat-send" type="submit" size="icon" disabled={!text.trim() || igBlocked} className="h-10 w-10 rounded-full shrink-0">
                 <Send className="h-4 w-4" />
               </Button>
             ) : (
-              <Button type="button" size="icon" variant="outline" disabled={sendingVoice} onClick={() => void voice.start()} aria-label="تسجيل رسالة صوتية" title="تسجيل رسالة صوتية" className="h-10 w-10 rounded-full shrink-0">
+              <Button type="button" size="icon" variant="outline" disabled={sendingVoice} onClick={() => void voice.start()} data-tour="chat-mic" aria-label="تسجيل رسالة صوتية" title="تسجيل رسالة صوتية" className="h-10 w-10 rounded-full shrink-0">
                 <Mic className="h-4 w-4" />
               </Button>
             )}
@@ -1027,7 +1031,7 @@ function ChatView() {
       </div>
 
       {/* Desktop customer panel */}
-      <aside className="hidden xl:flex w-[360px] shrink-0 border-r bg-background flex-col">
+      <aside data-tour="chat-customer-panel" className="hidden xl:flex w-[360px] shrink-0 border-r bg-background flex-col">
         {opp ? (
           <OpportunityPanel
             chatId={chatId}
@@ -1150,14 +1154,17 @@ function ToolBtn({
   children,
   label,
   onClick,
+  tour,
 }: {
   children: ReactNode;
   label: string;
   onClick: () => void;
+  tour?: string;
 }) {
   return (
     <button
       type="button"
+      data-tour={tour}
       onClick={onClick}
       title={label}
       aria-label={label}
