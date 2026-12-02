@@ -111,7 +111,7 @@ function ChannelsPage() {
           <Instagram className="h-5 w-5" />
           <h2 className="text-lg font-semibold">حسابات إنستغرام</h2>
         </div>
-        <Button onClick={() => start.mutate()} disabled={linking || setup.data?.configured === false}>
+        <Button data-tour="ig-link" onClick={() => start.mutate()} disabled={linking || setup.data?.configured === false}>
           <Link2 className="h-4 w-4 ml-1.5" />
           {linking ? "جارٍ الربط..." : "ربط حساب إنستغرام"}
         </Button>
@@ -141,7 +141,7 @@ function ChannelsPage() {
       ) : accounts.length === 0 ? (
         <p className="text-muted-foreground py-10 text-center">لم تربط أي حساب إنستغرام بعد.</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div data-tour="ig-accounts" className="grid gap-3 sm:grid-cols-2">
           {accounts.map((a) => {
             const status = STATUS[a.status] ?? STATUS.disconnected;
             return (
@@ -157,7 +157,7 @@ function ChannelsPage() {
                   {a.status === "needs_reconnect" && <p className="text-xs text-destructive">انتهى الربط. اضغط «ربط حساب إنستغرام» وسجّل الدخول من جديد.</p>}
                   <div className="flex justify-end">
                     {a.status !== "disconnected" && (
-                      <Button variant="outline" size="sm" disabled={disconnect.isPending} onClick={() => setToDisconnect(a.id)}>
+                      <Button data-tour="ig-disconnect" variant="outline" size="sm" disabled={disconnect.isPending} onClick={() => setToDisconnect(a.id)}>
                         <Unlink className="h-4 w-4 ml-1.5" />
                         فصل
                       </Button>

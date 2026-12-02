@@ -16,7 +16,7 @@ const TABS: Tab[] = [
 
 export function ChannelTabs({ active }: { active: "whatsapp" | "instagram" }) {
   return (
-    <nav aria-label="قنوات التواصل" className="mb-6 -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+    <nav data-tour="channel-tabs" aria-label="قنوات التواصل" className="mb-6 -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
       {TABS.map((tab) =>
         tab.to ? (
           <Link
