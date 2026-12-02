@@ -9,7 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { UserX, UserCheck, Trash2, Shield, KeyRound } from "lucide-react";
+import { UserX, UserCheck, Trash2, Shield, KeyRound, UserPlus } from "lucide-react";
+import { listDepartments } from "@/modules/organization/org.functions";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   listMembers,
   deactivateMember,
@@ -17,6 +19,7 @@ import {
   removeMember,
   setMemberRoles,
   updateMemberCredentials,
+  addMemberDirect,
   myMemberRole,
 } from "@/modules/members";
 import { listRoles } from "@/modules/rbac";
@@ -36,15 +39,21 @@ function MembersPage() {
   const listR = useServerFn(listRoles);
   const updCreds = useServerFn(updateMemberCredentials);
   const myRoleFn = useServerFn(myMemberRole);
+  const addFn = useServerFn(addMemberDirect);
+  const deptsFn = useServerFn(listDepartments);
 
   const membersQ = useQuery({ queryKey: ["org-members"], queryFn: () => listM() });
   const rolesQ = useQuery({ queryKey: ["org-roles"], queryFn: () => listR() });
   const myRoleQ = useQuery({ queryKey: ["my-member-role"], queryFn: () => myRoleFn() });
 
+  const deptsQ = useQuery({ queryKey: ["org-departments-for-members"], queryFn: () => deptsFn(), retry: false });
   const myRank = myRoleQ.data?.rank ?? 0;
   const canManageCreds = myRank >= 3;
 
   const [editUser, setEditUser] = useState<{ userId: string; roleId: string | null } | null>(null);
+  const emptyAdd = { fullName: "", email: "", password: "", roleId: "", departmentId: "" };
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState(emptyAdd);
   const [credUser, setCredUser] = useState<{ userId: string; username: string; password: string } | null>(null);
 
   const deactMut = useMutation({
@@ -55,6 +64,17 @@ function MembersPage() {
   const actMut = useMutation({
     mutationFn: (id: string) => act({ data: { membershipId: id } }),
     onSuccess: () => { toast.success("تم التفعيل"); qc.invalidateQueries({ queryKey: ["org-members"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const addMut = useMutation({
+    mutationFn: () =>
+      addFn({ data: { fullName: addForm.fullName, email: addForm.email, password: addForm.password, roleId: addForm.roleId, departmentId: addForm.departmentId || null } }),
+    onSuccess: (r) => {
+      toast.success(`تمت إضافة العضو. اسم الدخول: ${r.username}`);
+      setAddOpen(false);
+      setAddForm(emptyAdd);
+      qc.invalidateQueries({ queryKey: ["org-members"] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const rmMut = useMutation({
@@ -91,6 +111,11 @@ function MembersPage() {
     <Card className="p-6" dir="rtl">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-semibold">أعضاء المؤسسة</h2>
+        {canManageCreds && (
+          <Button data-tour="members-add" onClick={() => setAddOpen(true)}>
+            <UserPlus className="h-4 w-4 ml-1" /> إضافة مندوب
+          </Button>
+        )}
       </div>
       <div className="space-y-2">
         {(membersQ.data ?? []).map((m: any) => {
@@ -230,6 +255,59 @@ function MembersPage() {
               حفظ
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setAddForm(emptyAdd); }}>
+        <DialogContent dir="rtl">
+          <DialogHeader><DialogTitle>إضافة مندوب</DialogTitle></DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => { e.preventDefault(); addMut.mutate(); }}
+          >
+            <div className="space-y-1">
+              <Label htmlFor="add-name">الاسم</Label>
+              <Input id="add-name" required value={addForm.fullName} onChange={(e) => setAddForm({ ...addForm, fullName: e.target.value })} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="add-email">البريد الإلكتروني أو اسم المستخدم</Label>
+              <Input id="add-email" required dir="ltr" autoComplete="off" value={addForm.email} onChange={(e) => setAddForm({ ...addForm, email: e.target.value })} placeholder="user@example.com" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="add-password">كلمة المرور</Label>
+              <Input id="add-password" required dir="ltr" type="password" autoComplete="new-password" minLength={6} value={addForm.password} onChange={(e) => setAddForm({ ...addForm, password: e.target.value })} placeholder="6 أحرف على الأقل" />
+              <p className="text-xs text-muted-foreground">تكتبها أنت وتعطيها للمندوب، وهو يغيّرها بعد أول دخول من الملف الشخصي.</p>
+            </div>
+            <div className="space-y-1">
+              <Label>الدور</Label>
+              <Select value={addForm.roleId} onValueChange={(v) => setAddForm({ ...addForm, roleId: v })}>
+                <SelectTrigger><SelectValue placeholder="اختر دورًا" /></SelectTrigger>
+                <SelectContent>
+                  {assignableRoles.map((r: any) => (
+                    <SelectItem key={r.id} value={r.id}>{ROLE_LABELS[r.key]?.name ?? r.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {(deptsQ.data ?? []).length > 0 && (
+              <div className="space-y-1">
+                <Label>القسم (اختياري)</Label>
+                <Select value={addForm.departmentId || "none"} onValueChange={(v) => setAddForm({ ...addForm, departmentId: v === "none" ? "" : v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">— بدون —</SelectItem>
+                    {(deptsQ.data ?? []).map((d: any) => (
+                      <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="submit" disabled={addMut.isPending || !addForm.roleId || addForm.password.length < 6}>
+                {addMut.isPending ? "جارٍ الإضافة..." : "إضافة"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </Card>
