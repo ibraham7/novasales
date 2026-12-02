@@ -50,6 +50,8 @@ const PAGE_RULES: { id: string; test: (path: string) => boolean }[] = [
   { id: "reports", test: (p) => p === "/reports" },
   { id: "performance", test: (p) => p === "/performance" },
   { id: "automation", test: (p) => p === "/automation" },
+  { id: "automation-edit", test: (p) => /^\/automation\/[^/]+$/.test(p) },
+  { id: "automation-runs", test: (p) => /^\/automation\/[^/]+\/runs$/.test(p) },
   { id: "campaigns", test: (p) => p === "/campaigns" },
   { id: "marketing", test: (p) => p === "/marketing" },
   { id: "channels", test: (p) => p === "/channels" || p === "/instances" },

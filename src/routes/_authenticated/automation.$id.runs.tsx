@@ -69,7 +69,7 @@ function RunsPage() {
         </div>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
-        <div className="min-w-0 lg:col-span-1 space-y-2">
+        <div data-tour="runs-list" className="min-w-0 lg:col-span-1 space-y-2">
           {(q.data?.runs ?? []).map((r: any) => {
             const Icon = STATUS_ICON[r.status] ?? Clock;
             return (
@@ -94,7 +94,7 @@ function RunsPage() {
             <Card className="p-6 text-center text-muted-foreground">لا توجد تشغيلات بعد.</Card>
           )}
         </div>
-        <div className="min-w-0 lg:col-span-2">
+        <div data-tour="runs-detail" className="min-w-0 lg:col-span-2">
           {selected ? (
             <Card className="p-4">
               <h3 className="font-semibold mb-3">تفاصيل الخطوات</h3>
