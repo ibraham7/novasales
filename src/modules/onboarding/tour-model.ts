@@ -86,3 +86,28 @@ export function markCompleted(progress: TourProgress, tourId: string): TourProgr
 }
 
 export const clampStep = (index: number, steps: number) => Math.max(0, Math.min(index, Math.max(0, steps - 1)));
+
+export type Rect = { top: number; left: number; width: number; height: number };
+
+/**
+ * Where the explanation card goes. It never covers the element being explained: below it when there is room, otherwise above, or
+ * beside it (a tall element such as the side menu gets the card beside it first). With no element, or no room anywhere, the card
+ * is centered. Returns the top/left of the card inside a viewport of vw × vh.
+ */
+export function placeCard(box: Rect | null, vw: number, vh: number, cw: number, ch: number, gap = 14, margin = 12): { top: number; left: number } {
+  const clampX = (x: number) => Math.max(margin, Math.min(vw - cw - margin, x));
+  const clampY = (y: number) => Math.max(margin, Math.min(vh - ch - margin, y));
+  const center = { top: clampY(vh / 2 - ch / 2), left: clampX(vw / 2 - cw / 2) };
+  if (!box) return center;
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const options = {
+    below: { top: box.top + box.height + gap, left: clampX(cx - cw / 2), fits: box.top + box.height + gap + ch <= vh - margin },
+    above: { top: box.top - gap - ch, left: clampX(cx - cw / 2), fits: box.top - gap - ch >= margin },
+    left: { top: clampY(cy - ch / 2), left: box.left - gap - cw, fits: box.left - gap - cw >= margin },
+    right: { top: clampY(cy - ch / 2), left: box.left + box.width + gap, fits: box.left + box.width + gap + cw <= vw - margin },
+  };
+  const order: (keyof typeof options)[] = box.height > vh * 0.5 ? ["left", "right", "below", "above"] : ["below", "above", "left", "right"];
+  for (const name of order) if (options[name].fits) return { top: options[name].top, left: options[name].left };
+  return center;
+}

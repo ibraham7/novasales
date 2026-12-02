@@ -101,10 +101,10 @@ function CalendarPage() {
           <CalendarDays className="h-7 w-7 text-primary" />
           <div><h1 className="text-2xl font-bold">التقويم</h1><p className="text-xs text-muted-foreground">بتوقيت {tz}</p></div>
         </div>
-        {s.canBook && <Button onClick={() => setDialog({ open: true, draft: { ownerId: owner || undefined } })}><Plus className="ml-1 h-4 w-4" />موعد جديد</Button>}
+        {s.canBook && <Button data-tour="cal-new" onClick={() => setDialog({ open: true, draft: { ownerId: owner || undefined } })}><Plus className="ml-1 h-4 w-4" />موعد جديد</Button>}
       </div>
       <Card className="flex flex-wrap items-center gap-2 p-3">
-        <div className="flex items-center gap-1">
+        <div data-tour="cal-nav" className="flex items-center gap-1">
           <Button size="icon" variant="ghost" aria-label="السابق" onClick={() => setAnchor(moveAnchor(view, cur, -1))}><ChevronRight className="h-4 w-4" /></Button>
           <Button size="sm" variant="outline" onClick={() => setAnchor(null)}>اليوم</Button>
           <Button size="icon" variant="ghost" aria-label="التالي" onClick={() => setAnchor(moveAnchor(view, cur, 1))}><ChevronLeft className="h-4 w-4" /></Button>
@@ -112,12 +112,12 @@ function CalendarPage() {
         <strong>{title}</strong>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           {s.canViewAll && (
-            <select aria-label="المندوب" value={owner} onChange={(e) => setOwner(e.target.value)} className="h-9 rounded-md border bg-transparent px-2 text-sm">
+            <select data-tour="cal-owner" aria-label="المندوب" value={owner} onChange={(e) => setOwner(e.target.value)} className="h-9 rounded-md border bg-transparent px-2 text-sm">
               <option value="">كل المندوبين</option>
               {(owners.data ?? []).map((o: any) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           )}
-          <div className="flex rounded-md border p-0.5">
+          <div data-tour="cal-views" className="flex rounded-md border p-0.5">
             {VIEWS.map((v) => <button key={v.value} type="button" onClick={() => setView(v.value)} className={`rounded px-3 py-1 text-sm ${view === v.value ? "bg-primary text-primary-foreground" : ""}`}>{v.label}</button>)}
           </div>
         </div>
@@ -125,7 +125,7 @@ function CalendarPage() {
       {meetings.isError ? (
         <Card role="alert" className="space-y-2 p-6 text-center"><p>{(meetings.error as Error).message || "تعذر تحميل المواعيد"}</p><Button onClick={() => meetings.refetch()}>إعادة المحاولة</Button></Card>
       ) : (
-        <Card className="relative overflow-hidden p-0">
+        <Card data-tour="cal-grid" className="relative overflow-hidden p-0">
           {meetings.isFetching && <div className="absolute inset-x-0 top-0 z-20 h-0.5 animate-pulse bg-primary" />}
           <CalendarGrid view={view} anchor={cur} today={today} tz={tz} workStart={s.workStart} workEnd={s.workEnd} meetings={rows} showOwner={s.canViewAll}
             onPick={(m) => setSelected(m.id)} onDay={(d) => { setAnchor(d); setView("day"); }}
@@ -134,8 +134,8 @@ function CalendarPage() {
         </Card>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => setShowInactive((v) => !v)} className="rounded-full border px-3 py-0.5 text-xs font-semibold text-muted-foreground">{showInactive ? "إخفاء الملغاة" : "إظهار الملغاة"}</button>
-        <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={download.isPending} onClick={() => download.mutate()}>تصدير ICS</Button>
+        <button data-tour="cal-inactive" type="button" onClick={() => setShowInactive((v) => !v)} className="rounded-full border px-3 py-0.5 text-xs font-semibold text-muted-foreground">{showInactive ? "إخفاء الملغاة" : "إظهار الملغاة"}</button>
+        <Button data-tour="cal-export" size="sm" variant="ghost" className="text-muted-foreground" disabled={download.isPending} onClick={() => download.mutate()}>تصدير ICS</Button>
         {s.canManage && <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={toggle.isPending} onClick={() => { if (confirm("إيقاف التقويم لهذه المؤسسة؟ لن يستطيع أحد حجز مواعيد جديدة. المواعيد الحالية تبقى محفوظة.")) toggle.mutate(false); }}>إيقاف التقويم</Button>}
       </div>
       <MeetingDialog open={dialog.open} onOpenChange={(o) => setDialog((p) => ({ ...p, open: o }))} tz={tz} today={today} canViewAll={s.canViewAll} meeting={dialog.meeting} draft={dialog.draft} />
