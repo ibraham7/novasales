@@ -64,16 +64,21 @@ export function OnboardingTour() {
     setOpen(applicable.length > 0);
   }, []);
 
-  // A new page, or a new tour: start from the first step after the page has had a moment to draw itself.
+  // A new page closes whatever was open (and any replay).
   useEffect(() => {
     setReplay(null);
     setIndex(0);
     setOpen(false);
-    if (!tour) return;
+  }, [path]);
+
+  // A tour that is due on this page opens after the page has had a moment to draw itself. A replay started with the «?» button
+  // opens itself, so this must not touch it (it used to reset the replay the moment it was started, and the button did nothing).
+  useEffect(() => {
+    if (!tour || replay) return;
     const timer = window.setTimeout(() => openTour(tour), 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, enabled, tour?.id]);
+  }, [enabled, tour?.id, replay === null]);
 
   const step = tour && open ? steps[clampStep(index, steps.length)] ?? null : null;
 
