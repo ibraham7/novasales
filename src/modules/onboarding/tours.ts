@@ -601,4 +601,25 @@ export const TOURS: Record<string, Tour> = {
       { target: "int-tab-docs", optional: true, title: "توثيق المطورين", body: "شرح الواجهة البرمجية للمطوّرين." },
     ],
   },
+
+  ticket: {
+    id: "ticket",
+    title: "صفحة التذكرة",
+    steps: [
+      { title: "ما هذه الصفحة؟", body: "تذكرة واحدة بكل تفاصيلها: محادثة العميل في الوسط، وعلى الجانب بياناته وفريقه وملاحظاتك. من هنا تتابع العميل وتردّ عليه دون مغادرة الصفحة." },
+      { target: "tk-search", optional: true, title: "البحث في الرسائل", body: "ابحث عن كلمة داخل محادثة هذا العميل." },
+      { target: "tk-sync", optional: true, title: "مزامنة", body: "يجلب سجل الرسائل القديم من واتساب إن كان ناقصًا." },
+      { target: "tk-attach", optional: true, title: "إرفاق ملف", body: "أرسل صورة أو فيديو أو ملفًا للعميل." },
+      { target: "tk-emoji", optional: true, title: "الإيموجي", body: "أدخل وجهًا تعبيريًا في رسالتك." },
+      { target: "tk-send", optional: true, title: "إرسال", body: "يرسل رسالتك للعميل. يظهر بعد أن تكتب نصًا." },
+      { target: "tk-mic", optional: true, title: "رسالة صوتية", body: "اضغطه وتحدث، ثم أرسل التسجيل." },
+      { target: "tk-panel", optional: true, title: "لوحة التذكرة", body: "على الجانب: أزرار الإسناد والمرحلة والقسم، وبيانات العميل (الهاتف والبريد والموقع)، وبيانات الفرصة (المصدر والقيمة وتاريخ الفتح والقناة)، والفريق، والتاغز، والملفات، والملاحظات." },
+      { target: "tk-assign", optional: true, title: "إسناد", body: "اختر المندوب الذي تنتقل إليه التذكرة." },
+      { target: "tk-stage", optional: true, title: "المرحلة", body: "انقل التذكرة إلى مرحلة أخرى من مراحل البيع." },
+      { target: "tk-dept", optional: true, title: "القسم", body: "غيّر قسم التذكرة أو أزله." },
+      { target: "tk-tags", optional: true, title: "التاغز", body: "وسوم قصيرة تصنّف بها العميل (مثل: مهتم، VIP). اكتب اسمًا واضغط + لإضافته." },
+      { target: "tk-notes", optional: true, title: "الملاحظات", body: "اكتب ملاحظة عن العميل أو المحادثة واضغط «حفظ». يراها زملاؤك الذين يفتحون التذكرة." },
+      { target: "tk-full", optional: true, title: "عرض الفرصة الكاملة", body: "يفتح صفحة الفرصة بكل تفاصيلها وتعديلاتها." },
+    ],
+  },
 };

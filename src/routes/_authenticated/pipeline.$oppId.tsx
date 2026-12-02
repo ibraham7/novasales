@@ -261,12 +261,12 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
   });
 
   return (
-    <aside className="w-[340px] shrink-0 overflow-y-auto bg-background p-4 space-y-4 border-r">
+    <aside data-tour="tk-panel" className="w-[340px] shrink-0 overflow-y-auto bg-background p-4 space-y-4 border-r">
       {/* Quick actions bar */}
       <div className="grid grid-cols-2 gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="default" className="gap-1">
+            <Button data-tour="tk-assign" size="sm" variant="default" className="gap-1">
               <UserPlus className="h-3.5 w-3.5" /> إسناد
             </Button>
           </DropdownMenuTrigger>
@@ -286,7 +286,7 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="gap-1">
+            <Button data-tour="tk-stage" size="sm" variant="outline" className="gap-1">
               <Layers className="h-3.5 w-3.5" /> المرحلة
             </Button>
           </DropdownMenuTrigger>
@@ -304,7 +304,7 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="gap-1">
+            <Button data-tour="tk-dept" size="sm" variant="outline" className="gap-1">
               <Building2 className="h-3.5 w-3.5" /> القسم
             </Button>
           </DropdownMenuTrigger>
@@ -412,6 +412,7 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
           <Input
             value={tagName}
             onChange={(e) => setTagName(e.target.value)}
+            data-tour="tk-tags"
             placeholder="اسم التاغ"
             className="h-7 text-xs"
           />
@@ -433,7 +434,7 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
           )}
         </div>
         <Textarea
-          required aria-label="الملاحظة" id="note-input"
+          data-tour="tk-notes" required aria-label="الملاحظة" id="note-input"
           value={noteBody}
           onChange={(e) => setNoteBody(e.target.value)}
           placeholder="أضف ملاحظة..."
@@ -450,7 +451,7 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
         </Button>
       </Section>
 
-      <Button asChild variant="outline" size="sm" className="w-full">
+      <Button data-tour="tk-full" asChild variant="outline" size="sm" className="w-full">
         <Link to="/opportunities/$oppId" params={{ oppId: o.id }}>
           عرض الفرصة الكاملة
         </Link>
@@ -752,7 +753,7 @@ function MergedChatPane({
             <span className="text-[11px] font-medium max-w-[80px] truncate">{owner.name}</span>
           </div>
         )}
-        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSearchOpen((v) => !v)}>
+        <Button data-tour="tk-search" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSearchOpen((v) => !v)}>
           <Search className="h-4 w-4" />
         </Button>
       </div>
@@ -1356,7 +1357,7 @@ function ChatComposer({
 
       <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="إيموجي">
+          <Button data-tour="tk-emoji" type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="إيموجي">
             <Smile className="h-4 w-4" />
           </Button>
         </PopoverTrigger>
@@ -1386,6 +1387,7 @@ function ChatComposer({
         className="h-9 w-9 shrink-0"
         onClick={() => fileInputRef.current?.click()}
         disabled={mediaMut.isPending || isInternal}
+        data-tour="tk-attach"
         title="إرفاق ملف/صورة/فيديو"
       >
         <Paperclip className="h-4 w-4" />
@@ -1414,6 +1416,7 @@ function ChatComposer({
             size="icon"
             className="h-9 w-9 bg-red-500 hover:bg-red-600"
             onClick={() => stopRecording(true)}
+            data-tour="tk-send"
             title="إرسال"
           >
             <Send className="h-4 w-4" />
@@ -1427,6 +1430,7 @@ function ChatComposer({
           className="h-9 w-9 shrink-0"
           onClick={startRecording}
           disabled={mediaMut.isPending || isInternal}
+          data-tour="tk-mic"
           title="تسجيل رسالة صوتية"
         >
           <Mic className="h-4 w-4" />
@@ -1854,6 +1858,7 @@ function SyncHistoryButton({ oppId }: { oppId: string }) {
       className="gap-1"
       disabled={mut.isPending}
       onClick={() => mut.mutate()}
+      data-tour="tk-sync"
       title="جلب سجل الرسائل من واتساب"
     >
       <RefreshCw className={cn("h-4 w-4", mut.isPending && "animate-spin")} /> مزامنة
