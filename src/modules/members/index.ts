@@ -2,6 +2,7 @@ export {
   listMembers,
   activateMember,
   deactivateMember,
+  addMemberDirect,
   removeMember,
   setMemberRoles,
   updateMemberCredentials,

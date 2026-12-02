@@ -213,3 +213,72 @@ export const myMemberRole = createServerFn({ method: "GET" }).handler(async () =
     return { roleKeys: [] as string[], rank: 0, isSuperAdmin: false };
   }
 });
+
+/**
+ * Adds a member directly: creates the sign-in account (the manager types the password), puts it in this organization with the
+ * chosen role and, optionally, a department. No invitation link. The caller can only give roles below their own, like the
+ * role list on the members page. The account is new, so it is not in any other organization (a database trigger that adds new
+ * accounts to the default organization is undone, as when a platform admin creates a user).
+ */
+export const addMemberDirect = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        fullName: z.string().trim().min(2).max(120),
+        email: z.string().trim().min(3).max(255),
+        password: z.string().min(6).max(72),
+        roleId: z.string().uuid(),
+        departmentId: z.string().uuid().optional().nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { requirePermission, getWorkspaceAccess } = await import("@/platform/rbac/rbac.server");
+    const { supabaseAdmin, DEFAULT_ORG_ID } = await import("@/platform/workspace/workspace.server");
+    const { organizationId, userId: callerId } = await requirePermission("members:invite");
+    const db = supabaseAdmin as any;
+
+    const access = await getWorkspaceAccess();
+    const callerRank = access.isSuperAdmin ? 5 : Math.max(0, ...access.roleKeys.map((k) => ROLE_RANK[k] ?? 0));
+    if (callerRank < 3) throw new Error("لا تملك صلاحية إضافة أعضاء");
+
+    const { data: role } = await db.from("rbac_roles").select("id, key, organization_id").eq("id", data.roleId).maybeSingle();
+    if (!role || (role.organization_id && role.organization_id !== organizationId)) throw new Error("الدور غير موجود في هذه المؤسسة");
+    const roleRank = ROLE_RANK[role.key] ?? 0;
+    if (roleRank <= 0 || roleRank >= callerRank) throw new Error("لا يمكنك إعطاء هذا الدور؛ اختر دورًا أقل من دورك");
+
+    if (data.departmentId) {
+      const { data: dept } = await db.from("org_departments").select("id").eq("id", data.departmentId).eq("organization_id", organizationId).maybeSingle();
+      if (!dept) throw new Error("القسم غير موجود في هذه المؤسسة");
+    }
+
+    const raw = toLatinDigits(data.email).trim();
+    const email = raw.includes("@") ? raw.toLowerCase() : `${raw.replace(/\s+/g, "").toLowerCase()}@demo.app`;
+    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: { full_name: data.fullName },
+    });
+    if (error) {
+      if (/already|registered|exists/i.test(error.message)) throw new Error("هذا الإيميل أو اسم المستخدم مسجّل مسبقًا. استخدم غيره أو ادعُه من «الدعوات»");
+      throw new Error(error.message);
+    }
+    const uid = created.user!.id;
+
+    await db.from("profiles").upsert({ id: uid, full_name: data.fullName, active_organization_id: organizationId });
+    const { error: memberError } = await db.from("org_memberships").upsert({ user_id: uid, organization_id: organizationId, is_active: true }, { onConflict: "user_id,organization_id" });
+    if (memberError) throw new Error(memberError.message);
+    if (organizationId !== DEFAULT_ORG_ID) await db.from("org_memberships").delete().eq("user_id", uid).eq("organization_id", DEFAULT_ORG_ID);
+    await db.from("rbac_user_roles").delete().eq("user_id", uid).eq("organization_id", organizationId);
+    const { error: roleError } = await db.from("rbac_user_roles").insert({ user_id: uid, organization_id: organizationId, role_id: role.id });
+    if (roleError) throw new Error(roleError.message);
+    if (data.departmentId) {
+      await db.from("org_department_members").upsert(
+        { organization_id: organizationId, department_id: data.departmentId, user_id: uid, display_name: data.fullName, is_supervisor: false, is_active: true },
+        { onConflict: "department_id,user_id" },
+      );
+    }
+    await db.from("platform_audit_log").insert({ action: "member.added_directly", actor_user_id: callerId, target_type: "user", target_id: uid, organization_id: organizationId, metadata: { role: role.key } }).then(() => {}, () => {});
+    return { ok: true, userId: uid, username: email.split("@")[0] };
+  });
