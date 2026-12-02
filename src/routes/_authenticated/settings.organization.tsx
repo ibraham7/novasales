@@ -39,7 +39,7 @@ function OrgSettingsPage() {
   });
 
   return (
-    <Card className="p-6" dir="rtl">
+    <Card data-tour="org-card" className="p-6" dir="rtl">
       <h2 className="text-lg font-semibold mb-4">معلومات المؤسسة</h2>
       <div className="space-y-4 max-w-md">
         <div>
@@ -51,7 +51,7 @@ function OrgSettingsPage() {
           <Input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
           <p className="text-xs text-muted-foreground mt-1">أحرف صغيرة، أرقام، وشرطات فقط.</p>
         </div>
-        <Button validate onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
+        <Button data-tour="org-save" validate onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
           حفظ التغييرات
         </Button>
       </div>

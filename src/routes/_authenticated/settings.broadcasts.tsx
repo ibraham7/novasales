@@ -95,7 +95,7 @@ function BroadcastsPage() {
         </Alert>
       )}
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card data-tour="bc-form" className="space-y-4 p-4 sm:p-5">
         <div className="space-y-1">
           <Label htmlFor="bc-title">عنوان الإشعار</Label>
           <Input id="bc-title" maxLength={120} placeholder="مثال: اجتماع الفريق" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -124,7 +124,7 @@ function BroadcastsPage() {
         </div>
 
         <div className="space-y-2">
-          <Label>المستلمون</Label>
+          <Label data-tour="bc-recipients">المستلمون</Label>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="المستلمون">
             {KINDS.map(([value, label]) => (
               <button
@@ -183,7 +183,7 @@ function BroadcastsPage() {
         </Button>
       </Card>
 
-      <Card className="space-y-3 p-4 sm:p-5">
+      <Card data-tour="bc-log" className="space-y-3 p-4 sm:p-5">
         <div className="flex items-center gap-2">
           <Megaphone className="h-5 w-5 text-muted-foreground" />
           <h3 className="font-semibold">سجل الإشعارات المرسلة</h3>

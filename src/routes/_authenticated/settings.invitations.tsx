@@ -69,7 +69,7 @@ function InvitationsPage() {
     <Card className="p-6" dir="rtl">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-semibold">الدعوات</h2>
-        <Button onClick={() => { setOpen(true); setLastLink(null); }}>
+        <Button data-tour="inv-new" onClick={() => { setOpen(true); setLastLink(null); }}>
           <Plus className="h-4 w-4 ml-1" /> دعوة جديدة
         </Button>
       </div>
@@ -83,7 +83,7 @@ function InvitationsPage() {
         </div>
       )}
 
-      <div className="space-y-2">
+      <div data-tour="inv-list" className="space-y-2">
         {(invQ.data ?? []).map((i: any) => {
           const expired = new Date(i.expires_at) < new Date();
           const status = i.accepted_at ? "مقبولة" : i.revoked_at ? "ملغاة" : expired ? "منتهية" : "معلقة";

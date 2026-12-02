@@ -117,7 +117,7 @@ function MembersPage() {
           </Button>
         )}
       </div>
-      <div className="space-y-2">
+      <div data-tour="members-list" className="space-y-2">
         {(membersQ.data ?? []).map((m: any) => {
           const canEdit = memberRank(m) < myRank;
           return (
@@ -138,6 +138,7 @@ function MembersPage() {
               </div>
               {canEdit && (
                 <Button
+                  data-tour="members-role"
                   size="sm"
                   variant="outline"
                   onClick={() => setEditUser({ userId: m.user_id, roleId: (m.roles ?? [])[0]?.id ?? null })}
@@ -147,6 +148,7 @@ function MembersPage() {
               )}
               {canManageCreds && canEdit && (
                 <Button
+                  data-tour="members-creds"
                   size="sm"
                   variant="outline"
                   onClick={() => setCredUser({ userId: m.user_id, username: m.username ?? "", password: "" })}
@@ -155,7 +157,7 @@ function MembersPage() {
                 </Button>
               )}
               {canEdit && (m.is_active ? (
-                <Button validate size="icon" variant="ghost" onClick={() => deactMut.mutate(m.id)}>
+                <Button data-tour="members-toggle" validate size="icon" variant="ghost" onClick={() => deactMut.mutate(m.id)}>
                   <UserX className="h-4 w-4" />
                 </Button>
               ) : (
