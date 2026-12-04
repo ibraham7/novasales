@@ -1,4 +1,5 @@
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -57,12 +58,11 @@ export function CustomFieldInput({ def, value, onChange, disabled }: Props) {
       return (
         <div className="space-y-1">
           {label}
-          <Input
-            id={commonId}
-            type="date"
+          <DatePicker
             value={typeof value === "string" ? value.slice(0, 10) : ""}
-            onChange={(e) => onChange(e.target.value || null)}
+            onChange={(v) => onChange(v || null)}
             disabled={readOnly}
+            clearable
           />
         </div>
       );
