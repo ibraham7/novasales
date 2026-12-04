@@ -90,3 +90,4 @@ export {
 } from "./custom-fields.functions";
 
 export { updateEntityCustomFields, getEntityCustomFields } from "./custom-fields-values.functions";
+export { importTicketsFromRows } from "./ticket-import.functions";
