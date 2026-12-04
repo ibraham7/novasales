@@ -335,6 +335,33 @@ export const moveOpportunityStage = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Before adding a number: is it already a customer with an open ticket? Someone else's ticket is reported without details. */
+export const lookupPhoneNumber = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ phone: z.string().regex(/^\d{5,15}$/) }).parse(d))
+  .handler(async ({ data }) => {
+    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { canAccessOpportunityRow } = await import("@/platform/rbac/data-scope.server");
+    const { findContactByPhone } = await import("./phone-match.server");
+    const db = supabaseAdmin as any;
+    const { organizationId } = await getWorkspace();
+    const access = await requireAnyPermission(["crm.opportunities.create", "crm.opportunities.update", "opportunities.manage"]);
+    const none = { hasOpenTicket: false, oppId: null as string | null, name: null as string | null };
+    const known = await findContactByPhone(db, organizationId, "whatsapp", data.phone);
+    if (!known) return none;
+    const tickets = await checkedRows(
+      db.from("opp_opportunities").select("id,owner_agent_id,department_id")
+        .eq("organization_id", organizationId).eq("contact_id", known.contactId)
+        .is("deleted_at", null).is("outcome", null).order("created_at", { ascending: false }),
+    );
+    const mine = tickets.find((t: any) => canAccessOpportunityRow(access, t));
+    // Another member's customer: not even the name is shown.
+    if (tickets.length && !mine) return { ...none, hasOpenTicket: true };
+    if (!mine) return none;
+    const { data: contact } = await db.from("crm_contacts").select("display_name,full_name").eq("id", known.contactId).eq("organization_id", organizationId).maybeSingle();
+    return { hasOpenTicket: true, oppId: mine.id as string, name: (contact?.display_name || contact?.full_name || data.phone) as string };
+  });
+
 /**
  * Adds a ticket straight into a chosen stage — for the case where the agent contacted the customer
  * first. Reuses the contact when the WhatsApp number is already known, so no duplicate is made.

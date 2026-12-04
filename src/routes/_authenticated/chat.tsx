@@ -76,6 +76,9 @@ import {
   cn,
 } from "@/lib/utils";
 
+import { UserPlus } from "lucide-react";
+import { AddNumberDialog } from "@/components/crm/add-number-dialog";
+import { useMyPermissions } from "@/platform/rbac/use-permission";
 export const Route =
   createFileRoute(
     "/_authenticated/chat",
@@ -124,6 +127,9 @@ type Filter =
   | `label:${string}`;
 
 function ChatLayout() {
+  const myPerms = useMyPermissions();
+  const canAddNumber = ["crm.opportunities.create", "crm.opportunities.update", "opportunities.manage", "org.manage"].some((p) => (myPerms.data ?? []).includes(p));
+  const [addNumberOpen, setAddNumberOpen] = useState(false);
   const qc =
     useQueryClient();
 
@@ -420,6 +426,14 @@ function ChatLayout() {
                 </span>
               )}
           </div>
+
+          {canAddNumber && (
+            <button type="button" data-tour="chat-add-number" onClick={() => setAddNumberOpen(true)} className="h-9 w-full rounded-lg border border-primary/40 text-primary text-sm font-semibold hover:bg-primary/10 flex items-center justify-center gap-1.5">
+              <UserPlus className="h-4 w-4" />
+              إضافة رقم
+            </button>
+          )}
+          <AddNumberDialog open={addNumberOpen} onClose={() => setAddNumberOpen(false)} />
 
           {/* Search */}
           <div className="relative">
