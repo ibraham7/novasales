@@ -12,9 +12,11 @@ export const Route = createFileRoute("/api/public/cmp-tick")({
           const r = await tickCampaigns();
           const { tickEmailCampaigns } = await import("@/modules/marketing/email-send.server");
           const email = await tickEmailCampaigns();
+          const { tickAutoAssign } = await import("@/modules/assignments/auto-assign.server");
+          const autoAssign = await tickAutoAssign();
           const { tickRedistributionSends } = await import("@/modules/assignments/redistribute-send.server");
           const redistribute = await tickRedistributionSends();
-          return Response.json({ ...r, email: email.processed, redistribute: redistribute.processed });
+          return Response.json({ ...r, email: email.processed, redistribute: redistribute.processed, autoAssign: autoAssign.assigned });
         } catch (e) {
           console.error("[cmp-tick] failed", e);
           return Response.json({ error: (e as Error).message }, { status: 500 });

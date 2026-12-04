@@ -35,6 +35,7 @@ import { RedistributeDialog, type RedistributeMessage } from "@/components/crm/r
 import { LabelChip, LabelPicker } from "@/components/crm/ticket-labels";
 import { TicketEditDialog } from "@/components/crm/ticket-edit-dialog";
 import { TicketValueField } from "@/components/crm/ticket-value-field";
+import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-dialog";
 import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
 import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
@@ -395,6 +396,7 @@ function PipelinePage() {
   });
 
   const [newStageOpen, setNewStageOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [newStageName, setNewStageName] = useState("");
   const addStageMut = useMutation({
@@ -703,14 +705,15 @@ function PipelinePage() {
             </Button>
             {/* The page behind this button needs the same permission as adding a stage; without it the button is not shown. */}
             {canManageStages && (
-              <Button data-tour="pipeline-manage" variant="outline" size="sm" asChild>
-                <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
+              <Button data-tour="pipeline-manage" variant="outline" size="sm" onClick={() => setAdminOpen(true)}>
+                <Settings2 className="h-4 w-4 ml-1" /> إدارة
               </Button>
             )}
           </div>
         </div>
       </div>
 
+      <PipelineAdminDialog open={adminOpen} onOpenChange={setAdminOpen} />
       <ImportTicketsDialog open={importOpen} onOpenChange={setImportOpen} stageId={firstOpenStage?.id ?? null} stageName={firstOpenStage?.name ?? ""} members={(metaQ.data?.members ?? []) as any[]} onDone={() => { qc.invalidateQueries({ queryKey: ["pipeline-board"] }); void boardQ.refetch(); }} />
       <Dialog open={newStageOpen} onOpenChange={setNewStageOpen}>
         <DialogContent dir="rtl">
@@ -916,7 +919,7 @@ function PipelinePage() {
           </div>
         ) : (
           <div className="text-center text-muted-foreground py-16">
-            لا توجد مراحل. {canManageStages ? <Link to="/settings/pipelines" className="text-primary underline">أنشئ مراحل</Link> : "اطلب من مدير المؤسسة إنشاء المراحل"}.
+            لا توجد مراحل. {canManageStages ? <button type="button" className="text-primary underline" onClick={() => setAdminOpen(true)}>أنشئ مراحل</button> : "اطلب من مدير المؤسسة إنشاء المراحل"}.
           </div>
         )
       ) : (
