@@ -429,8 +429,6 @@ export const TOURS: Record<string, Tour> = {
       { target: "snav-broadcasts", optional: true, title: "إرسال إشعارات", body: "إرسال تنبيه لأجهزة زملائك." },
       { target: "snav-members", optional: true, title: "الأعضاء", body: "من في المؤسسة، وأدوارهم، وإضافة مندوب جديد." },
       { target: "snav-invitations", optional: true, title: "الدعوات", body: "دعوة أشخاص بالرابط، ومتابعة حالة الدعوات." },
-      { target: "snav-pipelines", optional: true, title: "قنوات المبيعات", body: "مراحل البيع: إنشاؤها وتسميتها وترتيبها." },
-      { target: "snav-conversions", optional: true, title: "تحويلات الإعلانات", body: "تصنيف مراحل البيع لإرسال نتائج الإعلانات إلى المنصات الإعلانية." },
       { target: "snav-social", optional: true, title: "ربط وسائل التواصل", body: "ربط بكسلات وحسابات الإعلانات (ميتا، جوجل، تيك توك، سناب) لإرسال نتائج مبيعاتك لها." },
       { target: "snav-calendar", optional: true, title: "التقويم", body: "ساعات الدوام وأنواع المواعيد وجدولك الخاص وإجازاتك." },
       { target: "snav-custom-fields", optional: true, title: "الحقول المخصصة", body: "حقول إضافية تضيفها لبيانات العملاء." },
