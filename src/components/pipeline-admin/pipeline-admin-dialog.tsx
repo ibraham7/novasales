@@ -10,7 +10,7 @@ export function PipelineAdminDialog({ open, onOpenChange }: { open: boolean; onO
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent dir="rtl" className="max-h-[92vh] max-w-4xl overflow-y-auto">
         <DialogHeader><DialogTitle>إدارة المراحل</DialogTitle></DialogHeader>
-        <Tabs defaultValue="stages" dir="rtl">
+        <Tabs defaultValue="stages" dir="rtl" className="pt-6">
           <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="stages">المراحل والقمع</TabsTrigger>
             <TabsTrigger value="assign">الإسناد التلقائي</TabsTrigger>
