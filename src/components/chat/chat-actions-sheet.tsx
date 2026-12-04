@@ -18,10 +18,11 @@ function Item({ icon, label, onClick, tone }: { icon: ReactNode; label: string; 
  * The options of one chat. «more» (opened from the swipe) has: mute, info, add to list, clear. «all» (the ⋯ button on a computer,
  * where there is no swiping) also has pin, mark as unread and move to the trash.
  */
-export function ChatActionsSheet({ open, onOpenChange, title, opportunityId, flags, mode, canTrash, onFlag, onAddToList, onClear, onTrash }: {
+export function ChatActionsSheet({ open, onOpenChange, title, chatId, opportunityId, flags, mode, canTrash, onFlag, onAddToList, onClear, onTrash }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   title: string;
+  chatId: string | null;
   opportunityId: string | null;
   flags: ChatFlags;
   mode: "more" | "all";
@@ -40,8 +41,8 @@ export function ChatActionsSheet({ open, onOpenChange, title, opportunityId, fla
           {mode === "all" && <Item icon={flags.pinned ? <PinOff /> : <Pin />} label={flags.pinned ? "إلغاء التثبيت" : "تثبيت المحادثة"} onClick={close(() => onFlag({ pinned: !flags.pinned }))} />}
           {mode === "all" && <Item icon={flags.markedUnread ? <MailOpen /> : <Mail />} label={flags.markedUnread ? "تعليم كمقروءة" : "تعليم كغير مقروءة"} onClick={close(() => onFlag({ markedUnread: !flags.markedUnread }))} />}
           <Item icon={flags.muted ? <Bell /> : <BellOff />} label={flags.muted ? "إلغاء الكتم" : "كتم المحادثة"} onClick={close(() => onFlag({ muted: !flags.muted }))} />
-          {opportunityId ? (
-            <Link to="/pipeline/$oppId" params={{ oppId: opportunityId }} onClick={() => onOpenChange(false)} className="flex w-full items-center gap-3 border-b p-3 text-right text-sm hover:bg-accent">
+          {opportunityId && chatId ? (
+            <Link to="/chat/$chatId" params={{ chatId: chatId ?? "" }} search={{ info: 1 }} onClick={() => onOpenChange(false)} className="flex w-full items-center gap-3 border-b p-3 text-right text-sm hover:bg-accent">
               <Info className="h-4 w-4" /> معلومات العميل والتذكرة
             </Link>
           ) : (

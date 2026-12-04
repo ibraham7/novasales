@@ -318,6 +318,7 @@ function ChatLayout() {
         open={!!sheet}
         onOpenChange={(o) => { if (!o) setSheet(null); }}
         title={sheet?.chat?.title ?? ""}
+        chatId={sheet?.chat?.id ?? null}
         opportunityId={sheet?.chat?.opportunity_id ?? null}
         flags={{ pinned: !!metaOf(sheet?.chat?.id ?? "")?.pinned, muted: !!metaOf(sheet?.chat?.id ?? "")?.muted, markedUnread: !!metaOf(sheet?.chat?.id ?? "")?.markedUnread }}
         mode={sheet?.mode ?? "more"}
