@@ -112,6 +112,7 @@ export const Route =
   createFileRoute(
     "/_authenticated/chat/$chatId",
   )({
+    validateSearch: (s: Record<string, unknown>) => ({ info: s.info ? 1 : undefined }) as { info?: 1 },
     component: ChatView,
   });
 
@@ -263,7 +264,7 @@ function ChatView() {
   const [
     mobileDetailsOpen,
     setMobileDetailsOpen,
-  ] = useState(false);
+  ] = useState(!!Route.useSearch().info);
 
   const {
     data,
