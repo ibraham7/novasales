@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/pipeline/trash")({
   head: () => ({
     meta: [
       { title: "الأرشيف - المراحل" },
-      { name: "description", content: "التذاكر المحذوفة والقابلة للاستعادة." },
+      { name: "description", content: "التذاكر المؤرشفة والقابلة للاستعادة." },
     ],
   }),
   component: TrashPage,
@@ -60,11 +60,19 @@ function TrashPage() {
 
 
 
+  // Back to wherever the archive was opened from (usually the chats); opened directly, back goes to the chats.
+  const router = useRouter();
+  const navigate = useNavigate();
+  const goBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) router.history.back();
+    else void navigate({ to: "/chat" });
+  };
+
   return (
     <div className="min-w-0 p-3 sm:p-6 space-y-4" dir="rtl">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/pipeline"><ArrowRight className="h-4 w-4 ml-1" /> القمع</Link>
+        <Button variant="ghost" size="sm" onClick={goBack}>
+          <ArrowRight className="h-4 w-4 ml-1" /> رجوع
         </Button>
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Archive className="h-6 w-6" /> الأرشيف
