@@ -711,7 +711,7 @@ function PipelinePage() {
               </Button>
             )}
             <Button data-tour="pipeline-trash" variant="outline" size="sm" asChild>
-              <Link to="/pipeline/trash">🗑️ المهملات</Link>
+              <Link to="/pipeline/trash">🗄️ الأرشيف</Link>
             </Button>
             {/* The page behind this button needs the same permission as adding a stage; without it the button is not shown. */}
             {canManageStages && (

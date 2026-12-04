@@ -1582,7 +1582,7 @@ function FilesPopover({ oppId }: { oppId: string }) {
       toast.success("تم الحذف");
       qc.invalidateQueries({ queryKey: ["opp-files", oppId] });
     },
-    onError: (e: any) => toast.error(e?.message ?? "فشل الحذف"),
+    onError: (e: any) => toast.error(e?.message ?? "فشلت الأرشفة"),
   });
 
   return (
@@ -1797,7 +1797,7 @@ function DeleteOpportunityButton({
   const mut = useMutation({
     mutationFn: () => doDelete({ data: { opportunityId: oppId } }),
     onSuccess: () => {
-      toast.success("تم نقل التذكرة إلى المهملات");
+      toast.success("تمت أرشفة التذكرة");
       qc.invalidateQueries({ queryKey: ["pipeline-board"] });
       setOpen(false);
       onDeleted();
@@ -1809,14 +1809,14 @@ function DeleteOpportunityButton({
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
         <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 gap-1">
-          <Trash2 className="h-4 w-4" /> حذف
+          <Trash2 className="h-4 w-4" /> أرشفة
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent dir="rtl">
         <AlertDialogHeader>
-          <AlertDialogTitle>حذف التذكرة؟</AlertDialogTitle>
+          <AlertDialogTitle>أرشفة التذكرة؟</AlertDialogTitle>
           <AlertDialogDescription>
-            سيتم نقل تذكرة {contactName ? `"${contactName}"` : "هذه"} إلى المهملات ويمكن استعادتها لاحقًا.
+            ستُنقل تذكرة {contactName ? `"${contactName}"` : "هذه"} إلى الأرشيف ويمكن استعادتها لاحقًا.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -1828,7 +1828,7 @@ function DeleteOpportunityButton({
             }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            تأكيد الحذف
+            تأكيد الأرشفة
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

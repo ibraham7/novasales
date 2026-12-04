@@ -14,22 +14,22 @@ export function TrashChatsDialog({ open, onOpenChange, opportunityIds, onDone }:
   const mut = useMutation({
     mutationFn: () => trash({ data: { opportunityIds } }),
     onSuccess: (result) => {
-      toast.success(result.skipped > 0 ? `نُقلت ${result.deleted} إلى المهملات، وتخطّيت ${result.skipped} لا تملك صلاحيتها` : result.deleted === 1 ? "نُقلت المحادثة إلى المهملات" : `نُقلت ${result.deleted} محادثات إلى المهملات`);
+      toast.success(result.skipped > 0 ? `أُرشفت ${result.deleted}، وتخطّيت ${result.skipped} لا تملك صلاحيتها` : result.deleted === 1 ? "أُرشفت المحادثة" : `أُرشفت ${result.deleted} محادثات`);
       void qc.invalidateQueries({ queryKey: ["chats-enriched"] });
       void qc.invalidateQueries({ queryKey: ["pipeline-board"] });
       onOpenChange(false);
       onDone?.();
     },
-    onError: (e: Error) => toast.error(e.message || "تعذر نقل المحادثات إلى المهملات"),
+    onError: (e: Error) => toast.error(e.message || "تعذرت الأرشفة"),
   });
   const many = opportunityIds.length > 1;
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent dir="rtl">
         <AlertDialogHeader>
-          <AlertDialogTitle>{many ? `نقل ${opportunityIds.length} محادثات إلى المهملات؟` : "نقل المحادثة إلى المهملات؟"}</AlertDialogTitle>
+          <AlertDialogTitle>{many ? `أرشفة ${opportunityIds.length} محادثات؟` : "أرشفة المحادثة؟"}</AlertDialogTitle>
           <AlertDialogDescription>
-            {many ? "ستختفي هذه المحادثات وتذاكرها من القائمة ومن القمع" : "ستختفي هذه المحادثة وتذكرتها من القائمة ومن القمع"}، ويمكن استعادتها من صفحة المهملات. إن راسلنا العميل من جديد تعود تذكرته تلقائياً.
+            {many ? "ستختفي هذه المحادثات وتذاكرها من القائمة ومن القمع" : "ستختفي هذه المحادثة وتذكرتها من القائمة ومن القمع"}، ويمكن استعادتها من صفحة الأرشيف. إن راسلنا العميل من جديد تعود تذكرته تلقائياً.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -39,7 +39,7 @@ export function TrashChatsDialog({ open, onOpenChange, opportunityIds, onDone }:
             onClick={(e) => { e.preventDefault(); mut.mutate(); }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            {mut.isPending ? "جارٍ النقل..." : "نقل إلى المهملات"}
+            {mut.isPending ? "جارٍ الأرشفة..." : "أرشفة"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

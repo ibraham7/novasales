@@ -24,7 +24,7 @@ import {
 export const Route = createFileRoute("/_authenticated/pipeline/trash")({
   head: () => ({
     meta: [
-      { title: "المهملات - المراحل" },
+      { title: "الأرشيف - المراحل" },
       { name: "description", content: "التذاكر المحذوفة والقابلة للاستعادة." },
     ],
   }),
@@ -67,13 +67,13 @@ function TrashPage() {
           <Link to="/pipeline"><ArrowRight className="h-4 w-4 ml-1" /> القمع</Link>
         </Button>
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Trash2 className="h-6 w-6" /> المهملات
+          <Trash2 className="h-6 w-6" /> الأرشيف
         </h1>
       </div>
       {q.isLoading ? (
         <div className="text-muted-foreground">جارٍ التحميل...</div>
       ) : (q.data ?? []).length === 0 ? (
-        <div className="text-muted-foreground text-center py-16">لا توجد تذاكر محذوفة.</div>
+        <div className="text-muted-foreground text-center py-16">لا توجد تذاكر مؤرشفة.</div>
       ) : (
         <div className="grid gap-2">
           {(q.data ?? []).map((o: any) => (
@@ -85,7 +85,7 @@ function TrashPage() {
               <div className="flex-1 min-w-0">
                 <div className="font-medium text-sm">{o.contact_name}</div>
                 <div className="text-[11px] text-muted-foreground truncate">
-                  حُذفت {formatDateTime(o.deleted_at)} {o.deleted_by_name ? `· بواسطة ${o.deleted_by_name}` : ""}
+                  أُرشفت {formatDateTime(o.deleted_at)} {o.deleted_by_name ? `· بواسطة ${o.deleted_by_name}` : ""}
                 </div>
               </div>
               {o.source && <Badge variant="outline" className="text-[10px]">{o.source}</Badge>}

@@ -49,7 +49,7 @@ export function ChatActionsSheet({ open, onOpenChange, title, opportunityId, fla
           )}
           <Item icon={<ListPlus />} label="إضافة إلى قائمة" onClick={close(onAddToList)} />
           <Item icon={<Eraser />} label="مسح المحادثة" tone="danger" onClick={close(onClear)} />
-          {mode === "all" && canTrash && opportunityId && <Item icon={<Archive />} label="نقل إلى المهملات" tone="danger" onClick={close(onTrash)} />}
+          {mode === "all" && canTrash && opportunityId && <Item icon={<Archive />} label="أرشفة المحادثة" tone="danger" onClick={close(onTrash)} />}
         </div>
       </DialogContent>
     </Dialog>
