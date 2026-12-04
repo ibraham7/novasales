@@ -17,6 +17,8 @@ import { toast } from "@/lib/toast";
 import { matchesSearch } from "@/lib/fuzzy-search";
 import { Plus, Trash2, MessageSquare, User } from "lucide-react";
 
+import { SmartPhoneInput, usePhoneCountry } from "@/components/crm/smart-phone-input";
+import { readPhone } from "@/modules/crm/smart-phone";
 export const Route = createFileRoute("/_authenticated/contacts")({
   head: () => ({
     meta: [
@@ -47,6 +49,7 @@ function Contacts() {
   const createChat = useServerFn(createChatFromContact);
 
   const [open, setOpen] = useState(false);
+  const [phoneCountry, setPhoneCountry] = usePhoneCountry();
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
@@ -67,11 +70,18 @@ function Contacts() {
 
   const [form, setForm] = useState({ id: "", phone: "", name: "", funnel_stage: "lead", notes: "" });
 
+  const newPhone = () => {
+    const read = readPhone(form.phone, phoneCountry);
+    if (!read.ok) throw new Error(read.error);
+    return read.digits;
+  };
+
   const saveMut = useMutation({
     mutationFn: () => save({
       data: {
         id: form.id || undefined,
-        phone: form.phone,
+        // A new number is cleaned up; the saved identifier of an existing contact is left exactly as it is.
+        phone: form.id ? form.phone : newPhone(),
         name: form.name || null,
         funnel_stage: form.funnel_stage as typeof funnelStages[number],
         notes: form.notes || null,
@@ -133,8 +143,12 @@ function Contacts() {
             <DialogHeader><DialogTitle>{form.id ? "تعديل جهة اتصال" : "جهة اتصال جديدة"}</DialogTitle></DialogHeader>
             <div className="space-y-3">
               <div>
-                <Label>رقم الهاتف (مع الرمز الدولي)</Label>
-                <Input required aria-label="رقم الهاتف" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} dir="ltr" placeholder="9665xxxxxxxx" />
+                <Label>رقم الهاتف</Label>
+                {form.id ? (
+                  <Input required aria-label="رقم الهاتف" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} dir="ltr" />
+                ) : (
+                  <SmartPhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} country={phoneCountry} onCountry={setPhoneCountry} />
+                )}
               </div>
               <div>
                 <Label>الاسم</Label>

@@ -27,6 +27,8 @@ import { setStageQualityLevel } from "@/modules/integrations/conversions.functio
 import { QUALITY_LEVELS, QUALITY_LEVEL_KEYS, type QualityLevel } from "@/modules/integrations/conversion-model";
 
 import { useMyPermissions } from "@/platform/rbac/use-permission";
+import { SmartPhoneInput, usePhoneCountry } from "@/components/crm/smart-phone-input";
+import { readPhone } from "@/modules/crm/smart-phone";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { quickAssignOpportunity } from "@/modules/assignments/lead-assignments.functions";
@@ -504,14 +506,16 @@ function PipelinePage() {
   const [addCurrency, setAddCurrency] = useState("");
   const currencyNow = addCurrency || (metaQ.data?.defaultCurrency ?? "USD");
   const addAmount = parseAmount(addForm.value);
-  const addReady = !!addForm.name.trim() && (!addForm.phone.trim() || addForm.phone.replace(/\D/g, "").length >= 5) && addAmount !== null;
+  const [phoneCountry, setPhoneCountry] = usePhoneCountry();
+  const addPhone = addForm.phone.trim() ? readPhone(addForm.phone, phoneCountry) : null;
+  const addReady = !!addForm.name.trim() && (!addPhone || addPhone.ok) && addAmount !== null;
   const addTicketMut = useMutation({
     mutationFn: () =>
       createTicket({
         data: {
           stageId: addStage.id,
           name: addForm.name,
-          ...(addForm.phone.trim() ? { phone: addForm.phone } : {}),
+          ...(addPhone?.ok ? { phone: addPhone.digits } : {}),
           ...(addAmount ? { value: addAmount, currency: currencyNow } : {}),
           ...(addForm.notes.trim() ? { notes: addForm.notes } : {}),
           ...(addForm.labelIds.length ? { labelIds: addForm.labelIds } : {}),
@@ -787,7 +791,7 @@ function PipelinePage() {
             onSubmit={(e) => { e.preventDefault(); if (addReady && !addTicketMut.isPending) addTicketMut.mutate(); }}
           >
             <Input aria-label="اسم العميل" placeholder="اسم العميل" autoFocus value={addForm.name} onChange={(e) => setAddForm((f) => ({ ...f, name: e.target.value }))} />
-            <Input aria-label="رقم الواتساب" placeholder="رقم الواتساب مع رمز الدولة (اختياري)" dir="ltr" className="text-right" inputMode="tel" value={addForm.phone} onChange={(e) => setAddForm((f) => ({ ...f, phone: e.target.value }))} />
+            <SmartPhoneInput optional value={addForm.phone} onChange={(phone) => setAddForm((f) => ({ ...f, phone }))} country={phoneCountry} onCountry={setPhoneCountry} />
             <TicketValueField currency={currencyNow} onCurrency={setAddCurrency} amount={addForm.value} onAmount={(value) => setAddForm((f) => ({ ...f, value }))} invalid={addAmount === null} />
             <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">الليبلز</Label>
