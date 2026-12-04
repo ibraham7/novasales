@@ -70,6 +70,13 @@ export function startCampaignTicker() {
       console.error("[auto-assign] run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { tickAgentConflicts } = await import("@/modules/assignments/dual-owner.server");
+      const { created } = await tickAgentConflicts();
+      if (created) console.log(`[conflicts] ${created} new`);
+    } catch (error) {
+      console.error("[conflicts] run failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { tickRedistributionSends } = await import("@/modules/assignments/redistribute-send.server");
       const { processed } = await tickRedistributionSends();
       if (processed) console.log(`[redistribute] sent ${processed}`);
