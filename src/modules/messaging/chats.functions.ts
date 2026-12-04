@@ -68,7 +68,7 @@ export const getChatWithMessages = createServerFn({ method: "GET" })
       import("@/platform/rbac/data-scope.server"),
     ]);
     const db = supabaseAdmin as any;
-    const { organizationId } = await getWorkspace();
+    const { organizationId, userId } = await getWorkspace();
     // Permissions, session, link and the message page are independent reads.
     const [access, sessRes, linkRes, msgsRes] = await Promise.all([
       requireAnyPermission([
@@ -105,7 +105,13 @@ export const getChatWithMessages = createServerFn({ method: "GET" })
     if (!sess) return null;
     if (!link?.opportunity_id && getOpportunityVisibility(access) !== "all") return null;
 
-    const rawMessages = [...(msgsRes?.data ?? [])].reverse();
+    let rawMessages = [...(msgsRes?.data ?? [])].reverse();
+    // «Clear chat» hides the earlier messages from this person only (nothing is deleted). Without the SQL there is simply no filter.
+    {
+      const { data: mine } = await db.from("chat_user_state").select("cleared_at").eq("user_id", userId).eq("session_id", data.chatId).maybeSingle();
+      const clearedAt: string | null = mine?.cleared_at ?? null;
+      if (clearedAt) rawMessages = rawMessages.filter((m: any) => String(m.created_at) > clearedAt);
+    }
     const mediaPaths = Array.from(
       new Set(
         rawMessages

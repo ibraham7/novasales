@@ -47,6 +47,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { getMyChatMeta, setChatFlags } from "@/modules/messaging/chat-lists.functions";
 import { formatMoney } from "@/modules/crm/board-money";
 
 import { toast } from "@/lib/toast";
@@ -310,6 +311,16 @@ function ChatView() {
       el.style.bottom = "";
     };
   }, [chatReady]);
+
+  // Opening a chat I marked as unread makes it read again.
+  const metaFn = useServerFn(getMyChatMeta);
+  const flagsFn = useServerFn(setChatFlags);
+  const meta = useQuery({ queryKey: ["my-chat-meta"], queryFn: () => metaFn(), staleTime: 30_000, retry: false });
+  const markedUnread = !!meta.data?.chats?.[chatId]?.markedUnread;
+  useEffect(() => {
+    if (!markedUnread) return;
+    void flagsFn({ data: { sessionId: chatId, markedUnread: false } }).then(() => qc.invalidateQueries({ queryKey: ["my-chat-meta"] })).catch(() => {});
+  }, [markedUnread, chatId]);
 
   // The keyboard opens by itself only on a computer; on a phone entering a chat must not pop it up.
   useEffect(() => {
