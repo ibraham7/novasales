@@ -951,7 +951,7 @@ function ChatView() {
         </div>
 
         {/* Composer */}
-        <div data-tour="chat-composer" className="border-t bg-card shrink-0 pb-[env(safe-area-inset-bottom)]">
+        <div data-tour="chat-composer" className="border-t bg-card shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)] lg:pb-2">
           <div className={cn("px-2 sm:px-3 pt-2 items-center gap-1 overflow-x-auto whitespace-nowrap text-muted-foreground animate-in fade-in-0 slide-in-from-bottom-1 duration-150", toolsOpen ? "flex" : "hidden lg:flex")}>
             <ToolBtn tour="chat-reply" label="رد" onClick={() => pickMessage("reply")}>
               <Reply className="h-4 w-4" />
