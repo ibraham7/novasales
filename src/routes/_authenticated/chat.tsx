@@ -21,12 +21,28 @@ import {
 } from "react";
 
 import {
+  Archive,
+  BellOff,
   Check,
   Flame,
+  Mail,
+  MailOpen,
   MessagesSquare,
+  MoreHorizontal,
+  Pin,
+  PinOff,
   Search,
   Trash2,
 } from "lucide-react";
+
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "@/lib/toast";
+import { SwipeAction, SwipeRow } from "@/components/chat/swipe-row";
+import { ChatActionsSheet } from "@/components/chat/chat-actions-sheet";
+import { ChatListsDialog } from "@/components/chat/chat-lists-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { passesFilter, pinnedFirst } from "@/modules/messaging/chat-list-model";
+import { clearChatForMe, getMyChatMeta, setChatFlags } from "@/modules/messaging/chat-lists.functions";
 
 import { useCanDeleteTickets } from "@/components/chat/use-can-delete";
 import { TrashChatsDialog } from "@/components/chat/trash-chats-dialog";
@@ -103,7 +119,8 @@ type Row =
 
 type Filter =
   | "all"
-  | "unread";
+  | "unread"
+  | `label:${string}`;
 
 function ChatLayout() {
   const qc =
@@ -154,6 +171,32 @@ function ChatLayout() {
   const [trashOpen, setTrashOpen] = useState(false);
   const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
 
+  // My own lists and settings for each chat (pin, mute, marked unread, lists). Each person has their own.
+  const metaFn = useServerFn(getMyChatMeta);
+  const flagsFn = useServerFn(setChatFlags);
+  const clearFn = useServerFn(clearChatForMe);
+  const metaQ = useQuery({ queryKey: ["my-chat-meta"], queryFn: () => metaFn(), staleTime: 30_000, retry: false });
+  const myLabels = metaQ.data?.labels ?? [];
+  const metaOf = (id: string) => metaQ.data?.chats?.[id];
+  const [sheet, setSheet] = useState<{ chat: any; mode: "more" | "all" } | null>(null);
+  const [listsFor, setListsFor] = useState<any | null>(null);
+  const [clearFor, setClearFor] = useState<any | null>(null);
+  const [trashOne, setTrashOne] = useState<string | null>(null);
+  const flagMut = useMutation({
+    mutationFn: (v: { sessionId: string; pinned?: boolean; muted?: boolean; markedUnread?: boolean }) => flagsFn({ data: v }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["my-chat-meta"] }),
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const clearMut = useMutation({
+    mutationFn: (sessionId: string) => clearFn({ data: { sessionId } }),
+    onSuccess: (_r, sessionId) => {
+      toast.success("تم مسح المحادثة من عندك فقط");
+      setClearFor(null);
+      void qc.invalidateQueries({ queryKey: ["chat", sessionId] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const {
     data: chats = [],
   } =
@@ -194,16 +237,9 @@ function ChatLayout() {
       const value =
         search.trim();
 
-      return chats.filter(
+      const list = chats.filter(
         (chat) => {
-          if (
-            filter ===
-            "unread" &&
-            (
-              chat.unread_count ??
-              0
-            ) === 0
-          ) {
+          if (!passesFilter(chat, metaQ.data?.chats ?? {}, filter)) {
             return false;
           }
 
@@ -227,10 +263,13 @@ function ChatLayout() {
           );
         },
       );
+      // Pinned chats stay on top (the order of the rest is kept).
+      return pinnedFirst(list, metaQ.data?.chats ?? {});
     }, [
       chats,
       search,
       filter,
+      metaQ.data,
     ]);
 
   const unreadTotal =
@@ -272,6 +311,40 @@ function ChatLayout() {
       dir="rtl"
     >
       <TrashChatsDialog open={trashOpen} onOpenChange={setTrashOpen} opportunityIds={[...picked].map((id) => chats.find((c) => c.id === id)?.opportunity_id).filter(Boolean) as string[]} onDone={stopSelecting} />
+      <TrashChatsDialog open={!!trashOne} onOpenChange={(o) => { if (!o) setTrashOne(null); }} opportunityIds={trashOne ? [trashOne] : []} />
+      <ChatActionsSheet
+        open={!!sheet}
+        onOpenChange={(o) => { if (!o) setSheet(null); }}
+        title={sheet?.chat?.title ?? ""}
+        opportunityId={sheet?.chat?.opportunity_id ?? null}
+        flags={{ pinned: !!metaOf(sheet?.chat?.id ?? "")?.pinned, muted: !!metaOf(sheet?.chat?.id ?? "")?.muted, markedUnread: !!metaOf(sheet?.chat?.id ?? "")?.markedUnread }}
+        mode={sheet?.mode ?? "more"}
+        canTrash={canDelete}
+        onFlag={(patch) => sheet && flagMut.mutate({ sessionId: sheet.chat.id, ...patch })}
+        onAddToList={() => setListsFor(sheet?.chat ?? null)}
+        onClear={() => setClearFor(sheet?.chat ?? null)}
+        onTrash={() => setTrashOne(sheet?.chat?.opportunity_id ?? null)}
+      />
+      <ChatListsDialog
+        open={!!listsFor}
+        onOpenChange={(o) => { if (!o) setListsFor(null); }}
+        sessionId={listsFor?.id ?? null}
+        title={listsFor?.title ?? ""}
+        labels={myLabels}
+        selected={metaOf(listsFor?.id ?? "")?.labelIds ?? []}
+      />
+      <AlertDialog open={!!clearFor} onOpenChange={(o) => { if (!o) setClearFor(null); }}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>مسح المحادثة؟</AlertDialogTitle>
+            <AlertDialogDescription>ستختفي رسائل هذه المحادثة من عندك فقط. زملاؤك والسجلات يحتفظون بها، ولا يُحذف شيء من واتساب. الرسائل الجديدة ستظهر عادي.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={clearMut.isPending}>إلغاء</AlertDialogCancel>
+            <AlertDialogAction disabled={clearMut.isPending} onClick={(e) => { e.preventDefault(); if (clearFor) clearMut.mutate(clearFor.id); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">مسح</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Chat list */}
       <aside
         className={cn(
@@ -423,6 +496,26 @@ function ChatLayout() {
                 );
               },
             )}
+            {myLabels.map((label) => {
+              const key = `label:${label.id}` as Filter;
+              const active = filter === key;
+              const count = chats.filter((chat) => metaOf(chat.id)?.labelIds.includes(label.id)).length;
+              return (
+                <button
+                  key={label.id}
+                  type="button"
+                  onClick={() => setFilter(active ? "all" : key)}
+                  className={cn(
+                    "h-7 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1.5",
+                    active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-accent",
+                  )}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ background: label.color }} />
+                  <span>{label.name}</span>
+                  <span className={cn("text-[10px]", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{count}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -496,11 +589,30 @@ function ChatLayout() {
                     )
                     .toUpperCase();
 
+                const meta = metaOf(chat.id);
+                const rowLabels = myLabels.filter((l) => meta?.labelIds.includes(l.id));
+                const canArchive = canDelete && !!chat.opportunity_id;
+
                 return (
-                  <Link
-                    key={
-                      chat.id
+                  <SwipeRow
+                    key={chat.id}
+                    disabled={selecting}
+                    leftWidth={144}
+                    rightWidth={canArchive ? 144 : 72}
+                    left={
+                      <>
+                        <SwipeAction tone="blue" label={meta?.markedUnread ? "مقروءة" : "غير مقروءة"} icon={meta?.markedUnread ? <MailOpen /> : <Mail />} onClick={() => flagMut.mutate({ sessionId: chat.id, markedUnread: !meta?.markedUnread })} />
+                        <SwipeAction tone="muted" label={meta?.pinned ? "إلغاء التثبيت" : "تثبيت"} icon={meta?.pinned ? <PinOff /> : <Pin />} onClick={() => flagMut.mutate({ sessionId: chat.id, pinned: !meta?.pinned })} />
+                      </>
                     }
+                    right={
+                      <>
+                        <SwipeAction tone="muted" label="المزيد" icon={<MoreHorizontal />} onClick={() => setSheet({ chat, mode: "more" })} />
+                        {canArchive && <SwipeAction tone="green" label="أرشفة" icon={<Archive />} onClick={() => setTrashOne(chat.opportunity_id)} />}
+                      </>
+                    }
+                  >
+                  <Link
                     to="/chat/$chatId"
                     params={{
                       chatId:
@@ -586,6 +698,9 @@ function ChatLayout() {
                             }
                           </div>
 
+                          {meta?.pinned && <Pin className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="مثبّتة" />}
+                          {meta?.muted && <BellOff className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="مكتومة" />}
+
                           <div
                             className={cn(
                               "text-[10px] shrink-0 pt-0.5",
@@ -625,9 +740,13 @@ function ChatLayout() {
                               />
                             )}
 
+                          {unread === 0 && meta?.markedUnread && (
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" aria-label="غير مقروءة" />
+                          )}
+
                           {unread >
                             0 && (
-                              <span className="bg-primary text-primary-foreground text-[10px] font-bold rounded-full h-5 min-w-5 px-1.5 flex items-center justify-center shrink-0">
+                              <span className={cn("text-primary-foreground text-[10px] font-bold rounded-full h-5 min-w-5 px-1.5 flex items-center justify-center shrink-0", meta?.muted ? "bg-muted-foreground/60" : "bg-primary")}>
                                 {unread >
                                   99
                                   ? "99+"
@@ -635,6 +754,14 @@ function ChatLayout() {
                               </span>
                             )}
                         </div>
+
+                        {rowLabels.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {rowLabels.map((l) => (
+                              <span key={l.id} className="rounded px-1.5 py-px text-[10px] font-medium text-white" style={{ background: l.color }}>{l.name}</span>
+                            ))}
+                          </div>
+                        )}
 
                         {chat.owner_name && (
                           <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
@@ -645,6 +772,17 @@ function ChatLayout() {
                       </div>
                     </div>
                   </Link>
+                  {!selecting && (
+                    <button
+                      type="button"
+                      aria-label="خيارات المحادثة"
+                      onClick={() => setSheet({ chat, mode: "all" })}
+                      className="absolute left-1.5 top-1.5 hidden h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-accent lg:flex"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </button>
+                  )}
+                  </SwipeRow>
                 );
               },
             )

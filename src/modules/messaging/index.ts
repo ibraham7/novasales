@@ -17,3 +17,4 @@ export {
 
 export { syncOpportunityHistory } from "./sync.functions";
 export { getChatRealtimeTopic } from "./realtime.functions";
+export * from "./chat-lists.functions";
