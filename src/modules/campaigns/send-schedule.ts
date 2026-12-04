@@ -12,6 +12,8 @@ export type SendSchedule = {
   windowEnd: string;
   timezone: string;
   ramp: Ramp | null;
+  /** Optional fixed wait between two messages of the same sender (minutes), instead of the one worked out from the window and the limit. */
+  gapMinutes?: number;
 };
 
 export const DEFAULT_SCHEDULE: SendSchedule = { dailyLimit: 30, windowStart: "10:00", windowEnd: "17:00", timezone: "Europe/Istanbul", ramp: { start: 10, step: 5 } };
@@ -118,6 +120,7 @@ export function parseSchedule(value: unknown): SendSchedule | null {
     windowEnd: String(v.windowEnd ?? ""),
     timezone: String(v.timezone ?? ""),
     ramp: v.ramp && typeof v.ramp === "object" ? { start: Number(v.ramp.start), step: Number(v.ramp.step) } : null,
+    ...(Number.isFinite(Number(v.gapMinutes)) && Number(v.gapMinutes) >= 1 && Number(v.gapMinutes) <= 240 ? { gapMinutes: Number(v.gapMinutes) } : {}),
   };
   return scheduleProblem(schedule) ? null : schedule;
 }
