@@ -77,6 +77,7 @@ import {
 import { ContactInfoPage } from "@/components/chat/contact-info-page";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
 import { VoicePlayer } from "@/components/chat/voice-player";
+import { HoldMicButton, IDLE_HOLD, type HoldState } from "@/components/chat/hold-mic-button";
 import { useVoiceRecorder } from "@/components/chat/use-voice-recorder";
 import { clock, recordingFileName } from "@/lib/voice-recording";
 
@@ -223,6 +224,7 @@ function ChatView() {
 
   // Voice notes: record in the browser and send as an audio message.
   const [sendingVoice, setSendingVoice] = useState(false);
+  const [hold, setHold] = useState<HoldState>(IDLE_HOLD);
   const voice = useVoiceRecorder(async (blob, mime) => {
     setSendingVoice(true);
     try {
@@ -251,6 +253,13 @@ function ChatView() {
       qc.invalidateQueries({ queryKey: ["chats-enriched"] });
     }
   });
+  // A recording that ends by itself (the time limit, leaving the chat) clears the hold state.
+  const wasRecording = useRef(false);
+  useEffect(() => {
+    if (wasRecording.current && !voice.recording) setHold(IDLE_HOLD);
+    wasRecording.current = voice.recording;
+  }, [voice.recording]);
+
   // Changing chat drops a recording in progress.
   useEffect(() => {
     voice.stop(false);
@@ -1067,8 +1076,16 @@ function ChatView() {
               <div className="flex flex-1 items-center gap-3 rounded-2xl border bg-muted/40 px-3 h-10" role="status" aria-live="polite">
                 <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse" />
                 <span className="text-sm font-semibold tabular-nums">{clock(voice.seconds)}</span>
-                <span className="text-xs text-muted-foreground">جارٍ التسجيل...</span>
-                <button type="button" onClick={() => voice.stop(false)} className="ms-auto text-xs text-destructive underline">إلغاء</button>
+                {hold.holding && !hold.locked ? (
+                  <span className={cn("text-xs", hold.dx >= 90 ? "text-destructive font-semibold" : "text-muted-foreground")}>
+                    {hold.dx >= 90 ? "أفلت للإلغاء" : "اسحب يميناً للإلغاء • لأعلى للقفل"}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-xs text-muted-foreground">جارٍ التسجيل...</span>
+                    <button type="button" onClick={() => { voice.stop(false); setHold(IDLE_HOLD); }} className="ms-auto text-xs text-destructive underline">إلغاء</button>
+                  </>
+                )}
               </div>
             ) : (
               <Textarea
@@ -1103,8 +1120,8 @@ function ChatView() {
               />
             )}
 
-            {voice.recording ? (
-              <Button type="button" size="icon" onClick={() => voice.stop(true)} aria-label="إرسال الرسالة الصوتية" className="h-10 w-10 rounded-full shrink-0">
+            {voice.recording && hold.locked ? (
+              <Button type="button" size="icon" onClick={() => { voice.stop(true); setHold(IDLE_HOLD); }} aria-label="إرسال الرسالة الصوتية" className="h-10 w-10 rounded-full shrink-0">
                 <Send className="h-4 w-4" />
               </Button>
             ) : text.trim() || igBlocked ? (
@@ -1112,9 +1129,7 @@ function ChatView() {
                 <Send className="h-4 w-4" />
               </Button>
             ) : (
-              <Button type="button" size="icon" variant="outline" disabled={sendingVoice} onClick={() => void voice.start()} data-tour="chat-mic" aria-label="تسجيل رسالة صوتية" title="تسجيل رسالة صوتية" className="h-10 w-10 rounded-full shrink-0">
-                <Mic className="h-4 w-4" />
-              </Button>
+              <HoldMicButton voice={voice} state={hold} onState={setHold} disabled={sendingVoice} />
             )}
           </form>
         </div>
