@@ -31,6 +31,7 @@ import {
   MessagesSquare,
   MoreHorizontal,
   Pin,
+  Plus,
   PinOff,
   Search,
 } from "lucide-react";
@@ -180,6 +181,7 @@ function ChatLayout() {
   const metaOf = (id: string) => metaQ.data?.chats?.[id];
   const [sheet, setSheet] = useState<{ chat: any; mode: "more" | "all" } | null>(null);
   const [listsFor, setListsFor] = useState<any | null>(null);
+  const [manageLists, setManageLists] = useState(false);
   const [clearFor, setClearFor] = useState<any | null>(null);
   const [trashOne, setTrashOne] = useState<string | null>(null);
   const flagMut = useMutation({
@@ -324,6 +326,14 @@ function ChatLayout() {
         onAddToList={() => setListsFor(sheet?.chat ?? null)}
         onClear={() => setClearFor(sheet?.chat ?? null)}
         onTrash={() => setTrashOne(sheet?.chat?.opportunity_id ?? null)}
+      />
+      <ChatListsDialog
+        open={manageLists}
+        onOpenChange={setManageLists}
+        sessionId={null}
+        title=""
+        labels={myLabels}
+        selected={[]}
       />
       <ChatListsDialog
         open={!!listsFor}
@@ -516,6 +526,16 @@ function ChatLayout() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setManageLists(true)}
+              aria-label="إنشاء قائمة جديدة أو إدارة قوائمي"
+              title="قائمة جديدة"
+              className="h-7 shrink-0 rounded-full bg-muted px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent flex items-center gap-1"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {myLabels.length === 0 && <span>قائمة</span>}
+            </button>
           </div>
         </div>
 

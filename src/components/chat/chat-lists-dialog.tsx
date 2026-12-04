@@ -31,7 +31,7 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
       if (sessionId) await toggleFn({ data: { sessionId, labelId: label.id, on: true } });
       return label;
     },
-    onSuccess: () => { setName(""); refresh(); toast.success("أُنشئت القائمة وأُضيفت المحادثة إليها"); },
+    onSuccess: () => { setName(""); refresh(); toast.success(sessionId ? "أُنشئت القائمة وأُضيفت المحادثة إليها" : "أُنشئت القائمة"); },
     onError: (e: Error) => toast.error(e.message),
   });
   const remove = useMutation({
@@ -42,8 +42,8 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent dir="rtl" className="max-h-[85vh] max-w-md overflow-y-auto">
-        <DialogHeader><DialogTitle>اختر قائمة</DialogTitle></DialogHeader>
-        <p className="truncate text-xs text-muted-foreground">{title}</p>
+        <DialogHeader><DialogTitle>{sessionId ? "اختر قائمة" : "قوائمي"}</DialogTitle></DialogHeader>
+        <p className="truncate text-xs text-muted-foreground">{sessionId ? title : "أنشئ قوائم لتصنيف محادثاتك (مثل: وجه إعلامي، عميل جديد). تظهر كشرائح فوق المحادثات، وهي لك وحدك."}</p>
         <div className="space-y-2 rounded-lg border p-3">
           <p className="text-xs font-medium">قائمة جديدة</p>
           <div className="flex gap-2">
@@ -64,10 +64,10 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
             const on = selected.includes(l.id);
             return (
               <li key={l.id} className="flex items-center gap-3 p-2.5">
-                <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate({ labelId: l.id, on: !on })} className="flex flex-1 items-center gap-3 text-right text-sm">
+                <button type="button" disabled={toggle.isPending || !sessionId} onClick={() => toggle.mutate({ labelId: l.id, on: !on })} className="flex flex-1 items-center gap-3 text-right text-sm disabled:cursor-default">
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: l.color }} />
                   <span className="flex-1 truncate">{l.name}</span>
-                  <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>{on && <Check className="h-3.5 w-3.5" />}</span>
+                  {sessionId && <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>{on && <Check className="h-3.5 w-3.5" />}</span>}
                 </button>
                 <button type="button" aria-label={`حذف القائمة ${l.name}`} className="text-muted-foreground hover:text-destructive" onClick={() => { if (window.confirm(`حذف القائمة «${l.name}»؟ المحادثات نفسها لا تُحذف.`)) remove.mutate(l.id); }}><Trash2 className="h-4 w-4" /></button>
               </li>
