@@ -578,6 +578,13 @@ function ChatView() {
               <ArrowRight className="h-5 w-5" />
             </Link>
 
+            {/* Tapping the contact opens the info panel, like WhatsApp Business (below the desktop layout, where the panel is always visible). */}
+            <button
+              type="button"
+              className="flex flex-1 min-w-0 items-center gap-2 sm:gap-3 text-start xl:pointer-events-none"
+              onClick={() => opp && setMobileDetailsOpen(true)}
+              aria-label="معلومات المحادثة"
+            >
             <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold shrink-0">
               {String(
                 title,
@@ -614,6 +621,7 @@ function ChatView() {
                 +{phone}
               </div>
             </div>
+            </button>
 
             {/* Desktop actions */}
             <ChatHeaderActions
