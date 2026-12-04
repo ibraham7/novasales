@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ThemeChoice } from "@/components/theme-toggle";
 import { getMyProfile, updateMyProfile, listMyOrganizations, switchActiveOrganization } from "@/modules/identity";
 
 export const Route = createFileRoute("/_authenticated/settings/profile")({
@@ -60,6 +61,12 @@ function ProfilePage() {
             حفظ
           </Button>
         </div>
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="text-lg font-semibold mb-1">المظهر</h2>
+        <p className="text-xs text-muted-foreground mb-4">يغيّر ألوان النظام كله (المحادثات والقمع والتقويم وكل الصفحات). يُحفظ على هذا الجهاز.</p>
+        <ThemeChoice />
       </Card>
 
       <Card data-tour="prof-orgs" className="p-6">

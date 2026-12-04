@@ -633,7 +633,7 @@ function ChatLayout() {
                     data-tour="chat-item"
                     onTouchStart={() => { if (!selecting) prefetchChat(chat.id); }}
                     className={cn(
-                      "block transition-colors",
+                      "block transition-colors active:bg-accent/60",
                       active
                         ? "bg-accent/70"
                         : "hover:bg-accent/40",

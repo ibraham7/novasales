@@ -48,6 +48,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 import { Button } from "@/components/ui/button";
 import { AvailabilityWidget } from "@/components/availability-widget";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { NovaSalesLogo } from "@/components/novasales-logo";
 
 import { cn } from "@/lib/utils";
@@ -465,6 +466,8 @@ export function AppShell({
 
       <div className="p-3 border-t border-sidebar-border space-y-1 shrink-0">
         <div data-tour="availability"><AvailabilityWidget compact /></div>
+
+        <ThemeToggle showLabel className="w-full justify-start gap-2 text-sidebar-foreground/80 hover:bg-sidebar-accent" />
 
         <Button
           variant="ghost"

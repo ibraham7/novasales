@@ -134,7 +134,7 @@ export function ForwardDialog({
                     }
                     className={cn(
                       "w-full flex items-center gap-2.5 rounded-md px-2 py-1.5 text-right transition-colors",
-                      isSel ? "bg-emerald-50 ring-1 ring-emerald-300" : "hover:bg-muted",
+                      isSel ? "bg-emerald-50 ring-1 ring-emerald-300 dark:bg-emerald-950/30 dark:ring-emerald-700" : "hover:bg-muted",
                     )}
                   >
                     <Avatar className="h-8 w-8">
