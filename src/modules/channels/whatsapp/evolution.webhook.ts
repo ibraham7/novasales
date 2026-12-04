@@ -1,5 +1,6 @@
 // تطبيع أحداث Evolution API إلى الأحداث الموحّدة (NormalizedEvent).
 // كل ما هو خاص بشكل payload الخاص بـEvolution يبقى هنا فقط.
+import { readMessageText, unwrapMessage } from "./message-text";
 import type { MediaKind, NormalizedEvent, NormalizedMessage, NormalizedWebhook, ProviderStatus } from "./provider";
 
 const STATE_MAP: Record<string, ProviderStatus["state"]> = {
@@ -35,7 +36,7 @@ function buildMessage(data: any): NormalizedMessage | null {
   ) {
     return null;
   }
-  const message = (data?.message ?? {}) as Record<string, any>;
+  const message = unwrapMessage(data?.message);
   const imageMsg = message.imageMessage;
   const videoMsg = message.videoMessage;
   const audioMsg = message.audioMessage;
@@ -68,13 +69,10 @@ function buildMessage(data: any): NormalizedMessage | null {
     mediaFileName = `sticker-${externalId ?? Date.now()}.webp`;
   }
 
-  const text: string =
-    message.conversation ??
-    message.extendedTextMessage?.text ??
-    imageMsg?.caption ??
-    videoMsg?.caption ??
-    docMsg?.caption ??
-    "";
+  const read = readMessageText(message);
+  // Key exchange, deletes and the like are not chat messages: no empty bubble for them.
+  if (read.ignore && !mediaKind) return null;
+  const text: string = read.text;
 
   const profilePicUrl =
     data?.profilePicUrl ?? data?.profilePictureUrl ?? data?.contact?.profilePicUrl ?? data?.contact?.profilePictureUrl ?? null;
