@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
@@ -850,8 +851,8 @@ function PipelinePage() {
         </Select>
         {dateRange === "custom" && (
           <>
-            <Input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="w-32 h-8 text-xs" aria-label="من تاريخ" />
-            <Input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-32 h-8 text-xs" aria-label="إلى تاريخ" />
+            <DatePicker value={dateFrom} max={dateTo || undefined} onChange={setDateFrom} clearable placeholder="من تاريخ" className="w-40 h-8 text-xs" aria-label="من تاريخ" />
+            <DatePicker value={dateTo} min={dateFrom || undefined} onChange={setDateTo} clearable placeholder="إلى تاريخ" className="w-40 h-8 text-xs" aria-label="إلى تاريخ" />
           </>
         )}
         <Select value={sort} onValueChange={(v) => { if (isBoardSort(v)) changeSort(v); }}>
