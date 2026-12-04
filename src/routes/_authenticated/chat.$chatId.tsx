@@ -74,6 +74,7 @@ import {
   useChatSignals,
 } from "@/components/chat/use-chat-signals";
 
+import { ContactInfoPage } from "@/components/chat/contact-info-page";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
 import { VoicePlayer } from "@/components/chat/voice-player";
 import { useVoiceRecorder } from "@/components/chat/use-voice-recorder";
@@ -1129,52 +1130,17 @@ function ChatView() {
         )}
       </aside>
 
-      {/* Mobile / tablet customer panel */}
-      {mobileDetailsOpen &&
-        opp && (
-          <div className="xl:hidden fixed inset-0 z-[70]">
-            <button
-              type="button"
-              aria-label="إغلاق بيانات العميل"
-              className="absolute inset-0 bg-black/45"
-              onClick={() =>
-                setMobileDetailsOpen(
-                  false,
-                )
-              }
-            />
-
-            <aside className="absolute inset-y-0 right-0 w-[92vw] sm:w-[420px] max-w-full bg-background shadow-2xl border-l flex flex-col">
-              <div className="h-14 px-3 border-b flex items-center justify-between shrink-0">
-                <span className="font-semibold">
-                  بيانات العميل
-                </span>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() =>
-                    setMobileDetailsOpen(
-                      false,
-                    )
-                  }
-                >
-                  <X className="h-5 w-5" />
-                </Button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto">
-                <OpportunityPanel
-                  chatId={
-                    chatId
-                  }
-                  data={opp}
-                />
-              </div>
-            </aside>
-          </div>
-        )}
+      {/* Mobile / tablet contact info page */}
+      {mobileDetailsOpen && opp && (
+        <ContactInfoPage
+          chatId={chatId}
+          data={opp}
+          title={String(title)}
+          phone={String(phone)}
+          avatarUrl={data.chat.contact?.avatar_url}
+          onClose={() => setMobileDetailsOpen(false)}
+        />
+      )}
     </div>
     </>
   );
