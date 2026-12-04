@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
 import { toast } from "@/lib/toast";
 import { dateFilterActive, inDateRange, DATE_PRESET_LABELS, type DatePreset } from "@/modules/crm/board-date";
-import { KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
+import { FileSpreadsheet, KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import { RedistributeDialog, type RedistributeMessage } from "@/components/crm/r
 import { LabelChip, LabelPicker } from "@/components/crm/ticket-labels";
 import { TicketEditDialog } from "@/components/crm/ticket-edit-dialog";
 import { TicketValueField } from "@/components/crm/ticket-value-field";
+import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
 import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
@@ -394,6 +395,7 @@ function PipelinePage() {
   });
 
   const [newStageOpen, setNewStageOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [newStageName, setNewStageName] = useState("");
   const addStageMut = useMutation({
     mutationFn: (v: { name: string }) =>
@@ -475,6 +477,8 @@ function PipelinePage() {
     (permsQ.data ?? []).includes("crm.pipelines.manage") || (permsQ.data ?? []).includes("org.manage");
 
   const canRedistribute = (permsQ.data ?? []).includes("crm.leads.assign");
+  // The first working stage (not won/lost) of the pipeline on screen: where imported tickets land.
+  const firstOpenStage = [...stages].filter((st: any) => !st.is_won && !st.is_lost).sort((a: any, b: any) => (a.ord ?? 0) - (b.ord ?? 0))[0];
   const canAddTicket = ["crm.opportunities.create", "crm.opportunities.update", "opportunities.manage", "org.manage"].some((p) => (permsQ.data ?? []).includes(p));
   const canEditTicket = ["crm.opportunities.update", "opportunities.manage", "org.manage"].some((p) => (permsQ.data ?? []).includes(p));
   const [editOpp, setEditOpp] = useState<{ id: string; name: string } | null>(null);
@@ -689,6 +693,11 @@ function PipelinePage() {
                 <Plus className="h-4 w-4 ml-1" /> مرحلة جديدة
               </Button>
             )}
+            {canAddTicket && pipelineId && firstOpenStage && (
+              <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                <FileSpreadsheet className="h-4 w-4 ml-1" /> استيراد من Excel
+              </Button>
+            )}
             <Button data-tour="pipeline-trash" variant="outline" size="sm" asChild>
               <Link to="/pipeline/trash">🗑️ المهملات</Link>
             </Button>
@@ -702,6 +711,7 @@ function PipelinePage() {
         </div>
       </div>
 
+      <ImportTicketsDialog open={importOpen} onOpenChange={setImportOpen} stageId={firstOpenStage?.id ?? null} stageName={firstOpenStage?.name ?? ""} members={(metaQ.data?.members ?? []) as any[]} onDone={() => { qc.invalidateQueries({ queryKey: ["pipeline-board"] }); void boardQ.refetch(); }} />
       <Dialog open={newStageOpen} onOpenChange={setNewStageOpen}>
         <DialogContent dir="rtl">
           <DialogHeader><DialogTitle>مرحلة جديدة</DialogTitle></DialogHeader>
