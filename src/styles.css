@@ -160,6 +160,119 @@
   --chat-meta: oklch(0.72 0.02 220);
 }
 
+/* A faint dotted pattern over the chat colour (like a messaging app's wallpaper), for both day and night. */
+@utility bg-chat-pattern {
+  background-image: radial-gradient(color-mix(in oklab, var(--chat-meta) 14%, transparent) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+/* Night theme for the fixed palette colours some pages use (pastel badges and boxes). They keep their hue, but become a soft tint on the dark
+ * surface with a light text. Any explicit `dark:` class on an element still wins: :where() keeps these rules at the lowest specificity. */
+@layer utilities {
+  .dark :where(.bg-emerald-50, .bg-emerald-100) { background-color: color-mix(in oklab, oklch(0.696 0.17 162.48) 16%, transparent); }
+  .dark :where(.bg-emerald-200) { background-color: color-mix(in oklab, oklch(0.696 0.17 162.48) 26%, transparent); }
+  .dark :where(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900) { color: color-mix(in oklab, oklch(0.696 0.17 162.48) 62%, white); }
+  .dark :where(.border-emerald-200, .border-emerald-300) { border-color: color-mix(in oklab, oklch(0.696 0.17 162.48) 38%, transparent); }
+  .dark :where(.ring-emerald-200, .ring-emerald-300) { --tw-ring-color: color-mix(in oklab, oklch(0.696 0.17 162.48) 45%, transparent); }
+  .dark :where(.bg-green-50, .bg-green-100) { background-color: color-mix(in oklab, oklch(0.723 0.219 149.579) 16%, transparent); }
+  .dark :where(.bg-green-200) { background-color: color-mix(in oklab, oklch(0.723 0.219 149.579) 26%, transparent); }
+  .dark :where(.text-green-600, .text-green-700, .text-green-800, .text-green-900) { color: color-mix(in oklab, oklch(0.723 0.219 149.579) 62%, white); }
+  .dark :where(.border-green-200, .border-green-300) { border-color: color-mix(in oklab, oklch(0.723 0.219 149.579) 38%, transparent); }
+  .dark :where(.ring-green-200, .ring-green-300) { --tw-ring-color: color-mix(in oklab, oklch(0.723 0.219 149.579) 45%, transparent); }
+  .dark :where(.bg-red-50, .bg-red-100) { background-color: color-mix(in oklab, oklch(0.637 0.237 25.331) 16%, transparent); }
+  .dark :where(.bg-red-200) { background-color: color-mix(in oklab, oklch(0.637 0.237 25.331) 26%, transparent); }
+  .dark :where(.text-red-600, .text-red-700, .text-red-800, .text-red-900) { color: color-mix(in oklab, oklch(0.637 0.237 25.331) 62%, white); }
+  .dark :where(.border-red-200, .border-red-300) { border-color: color-mix(in oklab, oklch(0.637 0.237 25.331) 38%, transparent); }
+  .dark :where(.ring-red-200, .ring-red-300) { --tw-ring-color: color-mix(in oklab, oklch(0.637 0.237 25.331) 45%, transparent); }
+  .dark :where(.bg-rose-50, .bg-rose-100) { background-color: color-mix(in oklab, oklch(0.645 0.246 16.439) 16%, transparent); }
+  .dark :where(.bg-rose-200) { background-color: color-mix(in oklab, oklch(0.645 0.246 16.439) 26%, transparent); }
+  .dark :where(.text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900) { color: color-mix(in oklab, oklch(0.645 0.246 16.439) 62%, white); }
+  .dark :where(.border-rose-200, .border-rose-300) { border-color: color-mix(in oklab, oklch(0.645 0.246 16.439) 38%, transparent); }
+  .dark :where(.ring-rose-200, .ring-rose-300) { --tw-ring-color: color-mix(in oklab, oklch(0.645 0.246 16.439) 45%, transparent); }
+  .dark :where(.bg-amber-50, .bg-amber-100) { background-color: color-mix(in oklab, oklch(0.769 0.188 70.08) 16%, transparent); }
+  .dark :where(.bg-amber-200) { background-color: color-mix(in oklab, oklch(0.769 0.188 70.08) 26%, transparent); }
+  .dark :where(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) { color: color-mix(in oklab, oklch(0.769 0.188 70.08) 62%, white); }
+  .dark :where(.border-amber-200, .border-amber-300) { border-color: color-mix(in oklab, oklch(0.769 0.188 70.08) 38%, transparent); }
+  .dark :where(.ring-amber-200, .ring-amber-300) { --tw-ring-color: color-mix(in oklab, oklch(0.769 0.188 70.08) 45%, transparent); }
+  .dark :where(.bg-yellow-50, .bg-yellow-100) { background-color: color-mix(in oklab, oklch(0.795 0.184 86.047) 16%, transparent); }
+  .dark :where(.bg-yellow-200) { background-color: color-mix(in oklab, oklch(0.795 0.184 86.047) 26%, transparent); }
+  .dark :where(.text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900) { color: color-mix(in oklab, oklch(0.795 0.184 86.047) 62%, white); }
+  .dark :where(.border-yellow-200, .border-yellow-300) { border-color: color-mix(in oklab, oklch(0.795 0.184 86.047) 38%, transparent); }
+  .dark :where(.ring-yellow-200, .ring-yellow-300) { --tw-ring-color: color-mix(in oklab, oklch(0.795 0.184 86.047) 45%, transparent); }
+  .dark :where(.bg-orange-50, .bg-orange-100) { background-color: color-mix(in oklab, oklch(0.705 0.213 47.604) 16%, transparent); }
+  .dark :where(.bg-orange-200) { background-color: color-mix(in oklab, oklch(0.705 0.213 47.604) 26%, transparent); }
+  .dark :where(.text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900) { color: color-mix(in oklab, oklch(0.705 0.213 47.604) 62%, white); }
+  .dark :where(.border-orange-200, .border-orange-300) { border-color: color-mix(in oklab, oklch(0.705 0.213 47.604) 38%, transparent); }
+  .dark :where(.ring-orange-200, .ring-orange-300) { --tw-ring-color: color-mix(in oklab, oklch(0.705 0.213 47.604) 45%, transparent); }
+  .dark :where(.bg-sky-50, .bg-sky-100) { background-color: color-mix(in oklab, oklch(0.685 0.169 237.323) 16%, transparent); }
+  .dark :where(.bg-sky-200) { background-color: color-mix(in oklab, oklch(0.685 0.169 237.323) 26%, transparent); }
+  .dark :where(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900) { color: color-mix(in oklab, oklch(0.685 0.169 237.323) 62%, white); }
+  .dark :where(.border-sky-200, .border-sky-300) { border-color: color-mix(in oklab, oklch(0.685 0.169 237.323) 38%, transparent); }
+  .dark :where(.ring-sky-200, .ring-sky-300) { --tw-ring-color: color-mix(in oklab, oklch(0.685 0.169 237.323) 45%, transparent); }
+  .dark :where(.bg-blue-50, .bg-blue-100) { background-color: color-mix(in oklab, oklch(0.623 0.214 259.815) 16%, transparent); }
+  .dark :where(.bg-blue-200) { background-color: color-mix(in oklab, oklch(0.623 0.214 259.815) 26%, transparent); }
+  .dark :where(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900) { color: color-mix(in oklab, oklch(0.623 0.214 259.815) 62%, white); }
+  .dark :where(.border-blue-200, .border-blue-300) { border-color: color-mix(in oklab, oklch(0.623 0.214 259.815) 38%, transparent); }
+  .dark :where(.ring-blue-200, .ring-blue-300) { --tw-ring-color: color-mix(in oklab, oklch(0.623 0.214 259.815) 45%, transparent); }
+  .dark :where(.bg-indigo-50, .bg-indigo-100) { background-color: color-mix(in oklab, oklch(0.585 0.233 277.117) 16%, transparent); }
+  .dark :where(.bg-indigo-200) { background-color: color-mix(in oklab, oklch(0.585 0.233 277.117) 26%, transparent); }
+  .dark :where(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900) { color: color-mix(in oklab, oklch(0.585 0.233 277.117) 62%, white); }
+  .dark :where(.border-indigo-200, .border-indigo-300) { border-color: color-mix(in oklab, oklch(0.585 0.233 277.117) 38%, transparent); }
+  .dark :where(.ring-indigo-200, .ring-indigo-300) { --tw-ring-color: color-mix(in oklab, oklch(0.585 0.233 277.117) 45%, transparent); }
+  .dark :where(.bg-violet-50, .bg-violet-100) { background-color: color-mix(in oklab, oklch(0.606 0.25 292.717) 16%, transparent); }
+  .dark :where(.bg-violet-200) { background-color: color-mix(in oklab, oklch(0.606 0.25 292.717) 26%, transparent); }
+  .dark :where(.text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900) { color: color-mix(in oklab, oklch(0.606 0.25 292.717) 62%, white); }
+  .dark :where(.border-violet-200, .border-violet-300) { border-color: color-mix(in oklab, oklch(0.606 0.25 292.717) 38%, transparent); }
+  .dark :where(.ring-violet-200, .ring-violet-300) { --tw-ring-color: color-mix(in oklab, oklch(0.606 0.25 292.717) 45%, transparent); }
+  .dark :where(.bg-purple-50, .bg-purple-100) { background-color: color-mix(in oklab, oklch(0.627 0.265 303.9) 16%, transparent); }
+  .dark :where(.bg-purple-200) { background-color: color-mix(in oklab, oklch(0.627 0.265 303.9) 26%, transparent); }
+  .dark :where(.text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900) { color: color-mix(in oklab, oklch(0.627 0.265 303.9) 62%, white); }
+  .dark :where(.border-purple-200, .border-purple-300) { border-color: color-mix(in oklab, oklch(0.627 0.265 303.9) 38%, transparent); }
+  .dark :where(.ring-purple-200, .ring-purple-300) { --tw-ring-color: color-mix(in oklab, oklch(0.627 0.265 303.9) 45%, transparent); }
+  .dark :where(.bg-pink-50, .bg-pink-100) { background-color: color-mix(in oklab, oklch(0.656 0.241 354.308) 16%, transparent); }
+  .dark :where(.bg-pink-200) { background-color: color-mix(in oklab, oklch(0.656 0.241 354.308) 26%, transparent); }
+  .dark :where(.text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900) { color: color-mix(in oklab, oklch(0.656 0.241 354.308) 62%, white); }
+  .dark :where(.border-pink-200, .border-pink-300) { border-color: color-mix(in oklab, oklch(0.656 0.241 354.308) 38%, transparent); }
+  .dark :where(.ring-pink-200, .ring-pink-300) { --tw-ring-color: color-mix(in oklab, oklch(0.656 0.241 354.308) 45%, transparent); }
+  .dark :where(.bg-teal-50, .bg-teal-100) { background-color: color-mix(in oklab, oklch(0.704 0.14 182.503) 16%, transparent); }
+  .dark :where(.bg-teal-200) { background-color: color-mix(in oklab, oklch(0.704 0.14 182.503) 26%, transparent); }
+  .dark :where(.text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900) { color: color-mix(in oklab, oklch(0.704 0.14 182.503) 62%, white); }
+  .dark :where(.border-teal-200, .border-teal-300) { border-color: color-mix(in oklab, oklch(0.704 0.14 182.503) 38%, transparent); }
+  .dark :where(.ring-teal-200, .ring-teal-300) { --tw-ring-color: color-mix(in oklab, oklch(0.704 0.14 182.503) 45%, transparent); }
+  .dark :where(.bg-cyan-50, .bg-cyan-100) { background-color: color-mix(in oklab, oklch(0.715 0.143 215.221) 16%, transparent); }
+  .dark :where(.bg-cyan-200) { background-color: color-mix(in oklab, oklch(0.715 0.143 215.221) 26%, transparent); }
+  .dark :where(.text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900) { color: color-mix(in oklab, oklch(0.715 0.143 215.221) 62%, white); }
+  .dark :where(.border-cyan-200, .border-cyan-300) { border-color: color-mix(in oklab, oklch(0.715 0.143 215.221) 38%, transparent); }
+  .dark :where(.ring-cyan-200, .ring-cyan-300) { --tw-ring-color: color-mix(in oklab, oklch(0.715 0.143 215.221) 45%, transparent); }
+  .dark :where(.bg-slate-50, .bg-slate-100) { background-color: color-mix(in oklab, oklch(0.554 0.046 257.417) 16%, transparent); }
+  .dark :where(.bg-slate-200) { background-color: color-mix(in oklab, oklch(0.554 0.046 257.417) 26%, transparent); }
+  .dark :where(.text-slate-600, .text-slate-700, .text-slate-800, .text-slate-900) { color: color-mix(in oklab, oklch(0.554 0.046 257.417) 62%, white); }
+  .dark :where(.border-slate-200, .border-slate-300) { border-color: color-mix(in oklab, oklch(0.554 0.046 257.417) 38%, transparent); }
+  .dark :where(.ring-slate-200, .ring-slate-300) { --tw-ring-color: color-mix(in oklab, oklch(0.554 0.046 257.417) 45%, transparent); }
+  .dark :where(.bg-gray-50, .bg-gray-100) { background-color: color-mix(in oklab, oklch(0.551 0.027 264.364) 16%, transparent); }
+  .dark :where(.bg-gray-200) { background-color: color-mix(in oklab, oklch(0.551 0.027 264.364) 26%, transparent); }
+  .dark :where(.text-gray-600, .text-gray-700, .text-gray-800, .text-gray-900) { color: color-mix(in oklab, oklch(0.551 0.027 264.364) 62%, white); }
+  .dark :where(.border-gray-200, .border-gray-300) { border-color: color-mix(in oklab, oklch(0.551 0.027 264.364) 38%, transparent); }
+  .dark :where(.ring-gray-200, .ring-gray-300) { --tw-ring-color: color-mix(in oklab, oklch(0.551 0.027 264.364) 45%, transparent); }
+  .dark :where(.bg-zinc-50, .bg-zinc-100) { background-color: color-mix(in oklab, oklch(0.552 0.016 285.938) 16%, transparent); }
+  .dark :where(.bg-zinc-200) { background-color: color-mix(in oklab, oklch(0.552 0.016 285.938) 26%, transparent); }
+  .dark :where(.text-zinc-600, .text-zinc-700, .text-zinc-800, .text-zinc-900) { color: color-mix(in oklab, oklch(0.552 0.016 285.938) 62%, white); }
+  .dark :where(.border-zinc-200, .border-zinc-300) { border-color: color-mix(in oklab, oklch(0.552 0.016 285.938) 38%, transparent); }
+  .dark :where(.ring-zinc-200, .ring-zinc-300) { --tw-ring-color: color-mix(in oklab, oklch(0.552 0.016 285.938) 45%, transparent); }
+  .dark :where(.bg-neutral-50, .bg-neutral-100) { background-color: color-mix(in oklab, oklch(0.556 0 0) 16%, transparent); }
+  .dark :where(.bg-neutral-200) { background-color: color-mix(in oklab, oklch(0.556 0 0) 26%, transparent); }
+  .dark :where(.text-neutral-600, .text-neutral-700, .text-neutral-800, .text-neutral-900) { color: color-mix(in oklab, oklch(0.556 0 0) 62%, white); }
+  .dark :where(.border-neutral-200, .border-neutral-300) { border-color: color-mix(in oklab, oklch(0.556 0 0) 38%, transparent); }
+  .dark :where(.ring-neutral-200, .ring-neutral-300) { --tw-ring-color: color-mix(in oklab, oklch(0.556 0 0) 45%, transparent); }
+  .dark :where(.bg-stone-50, .bg-stone-100) { background-color: color-mix(in oklab, oklch(0.553 0.013 58.071) 16%, transparent); }
+  .dark :where(.bg-stone-200) { background-color: color-mix(in oklab, oklch(0.553 0.013 58.071) 26%, transparent); }
+  .dark :where(.text-stone-600, .text-stone-700, .text-stone-800, .text-stone-900) { color: color-mix(in oklab, oklch(0.553 0.013 58.071) 62%, white); }
+  .dark :where(.border-stone-200, .border-stone-300) { border-color: color-mix(in oklab, oklch(0.553 0.013 58.071) 38%, transparent); }
+  .dark :where(.ring-stone-200, .ring-stone-300) { --tw-ring-color: color-mix(in oklab, oklch(0.553 0.013 58.071) 45%, transparent); }
+  .dark :where(.bg-white) { background-color: var(--card); }
+  .dark :where(.text-black) { color: var(--foreground); }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

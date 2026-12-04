@@ -1,10 +1,14 @@
 import { Toaster as Sonner } from "sonner";
+import { useTheme } from "@/components/theme-toggle";
+import { resolveTheme } from "@/lib/theme";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { preference } = useTheme();
   return (
     <Sonner
+      theme={preference === "system" ? "system" : resolveTheme(preference, false)}
       className="toaster group"
       toastOptions={{
         classNames: {

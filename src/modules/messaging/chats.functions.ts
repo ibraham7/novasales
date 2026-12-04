@@ -182,6 +182,23 @@ export const getChatWithMessages = createServerFn({ method: "GET" })
         () => undefined,
         () => undefined,
       );
+    // The customer's picture for the header (the stored copy first, else the link WhatsApp gave); never holds the chat back.
+    try {
+      if (chat?.contact_id) {
+        let row: any = null;
+        const full = await db.from("crm_contacts").select("avatar_url, avatar_path").eq("id", chat.contact_id).eq("organization_id", organizationId).maybeSingle();
+        if (!full.error) row = full.data;
+        else row = (await db.from("crm_contacts").select("avatar_url").eq("id", chat.contact_id).eq("organization_id", organizationId).maybeSingle()).data;
+        let url: string | null = row?.avatar_url ?? null;
+        if (row?.avatar_path) {
+          const { signedAvatars } = await import("./avatar.server");
+          url = (await signedAvatars([row.avatar_path])).get(row.avatar_path) ?? url;
+        }
+        if (url) chat.contact = { ...(chat.contact ?? {}), avatar_url: url };
+      }
+    } catch {
+      /* no picture */
+    }
     return { chat, messages };
   });
 
