@@ -98,6 +98,8 @@ function PipelineOppDetail() {
   const { oppId } = Route.useParams();
   const nav = useNavigate();
   const getWs = useServerFn(getOpportunityWorkspace);
+  // On phones the three columns can't sit side by side, so one is shown at a time.
+  const [mobileTab, setMobileTab] = useState<"chat" | "info" | "siblings">("chat");
 
   const wsQ = useQuery({
     queryKey: ["opp-workspace", oppId],
@@ -156,17 +158,37 @@ function PipelineOppDetail() {
 
 
       {/* Three-column layout (RTL): Siblings on right (first), Chat middle, Info on left (last) */}
+      <div className="lg:hidden flex border-b bg-card text-sm">
+        {([["chat", "المحادثة"], ["info", "المعلومات"], ["siblings", "نفس المرحلة"]] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setMobileTab(key)}
+            className={cn(
+              "flex-1 py-2 font-medium border-b-2 transition-colors",
+              mobileTab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="flex-1 flex min-h-0">
         {/* Right column (first in RTL DOM order): siblings in same stage */}
-        <SiblingsColumn currentId={oppId} siblings={ws.siblings} stageName={ws.opportunity.stage_name} />
+        <SiblingsColumn
+          currentId={oppId}
+          siblings={ws.siblings}
+          stageName={ws.opportunity.stage_name}
+          className={mobileTab === "siblings" ? "flex-1 w-full" : "hidden lg:block"}
+        />
 
         {/* Middle: merged chat */}
-        <div className="flex-1 flex flex-col min-w-0 bg-muted/10 border-x">
+        <div className={cn("flex-1 flex-col min-w-0 bg-muted/10 border-x", mobileTab === "chat" ? "flex" : "hidden lg:flex")}>
           <MergedChatPane opportunityId={oppId} contact={ws.contact} owner={ws.owner} />
         </div>
 
         {/* Left column (last in RTL DOM order): contact info + quick actions */}
-        <ContactColumn ws={ws} oppId={oppId} />
+        <ContactColumn ws={ws} oppId={oppId} className={mobileTab === "info" ? "flex-1 w-full" : "hidden lg:block"} />
       </div>
     </div>
   );
@@ -186,7 +208,7 @@ function ChannelIcon({ channel }: { channel: string | null }) {
 
 /* ------------------------ Left: Contact + Actions ------------------------ */
 
-function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
+function ContactColumn({ ws, oppId, className }: { ws: any; oppId: string; className?: string }) {
   const c = ws.contact;
   const o = ws.opportunity;
   const qc = useQueryClient();
@@ -261,7 +283,7 @@ function ContactColumn({ ws, oppId }: { ws: any; oppId: string }) {
   });
 
   return (
-    <aside data-tour="tk-panel" className="w-[340px] shrink-0 overflow-y-auto bg-background p-4 space-y-4 border-r">
+    <aside data-tour="tk-panel" className={cn("lg:w-[340px] shrink-0 overflow-y-auto bg-background p-4 space-y-4 border-r", className)}>
       {/* Quick actions bar */}
       <div className="grid grid-cols-2 gap-2">
         <DropdownMenu>
@@ -1480,13 +1502,15 @@ function SiblingsColumn({
   currentId,
   siblings,
   stageName,
+  className,
 }: {
   currentId: string;
   siblings: any[];
   stageName: string | null;
+  className?: string;
 }) {
   return (
-    <aside className="w-[280px] shrink-0 overflow-y-auto bg-slate-50 dark:bg-slate-900/40 border-l">
+    <aside className={cn("lg:w-[280px] shrink-0 overflow-y-auto bg-slate-50 dark:bg-slate-900/40 border-l", className)}>
       <div className="border-b bg-slate-100 dark:bg-slate-900/70 px-3 py-2.5 sticky top-0 z-10">
         <div className="text-xs text-muted-foreground">فرص نفس المرحلة</div>
         <div className="text-sm font-semibold flex items-center gap-2">
