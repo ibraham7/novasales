@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeftRight, Check, CheckCircle2, Copy, ExternalLink, Layers, MoreHorizontal, Trash2, UserPlus, XCircle } from "lucide-react";
+import { Archive, ArrowLeftRight, Check, CheckCircle2, Copy, ExternalLink, Layers, MoreHorizontal, UserPlus, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -174,7 +174,7 @@ export function ChatHeaderActions({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setTrashOpen(true)}>
-                <Trash2 className="h-4 w-4" />
+                <Archive className="h-4 w-4" />
                 أرشفة المحادثة
               </DropdownMenuItem>
             </>

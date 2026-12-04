@@ -3,7 +3,7 @@ import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "@/lib/toast";
-import { ArrowRight, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, RotateCcw, Trash2 } from "lucide-react";
 import { listTrashedOpportunities, restoreOpportunity, purgeOpportunity } from "@/modules/crm";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,7 +67,7 @@ function TrashPage() {
           <Link to="/pipeline"><ArrowRight className="h-4 w-4 ml-1" /> القمع</Link>
         </Button>
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Trash2 className="h-6 w-6" /> الأرشيف
+          <Archive className="h-6 w-6" /> الأرشيف
         </h1>
       </div>
       {q.isLoading ? (
