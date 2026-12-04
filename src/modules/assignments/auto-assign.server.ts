@@ -1,6 +1,6 @@
 // Server-only: the worker round of the automatic assignment, and what its core needs from the database.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { assignNewTickets, normalizeAutoAssign, SETTINGS_KEY, type AssignDeps, type AutoAssignSettings } from "./auto-assign-core";
+import { assignNewTickets, normalizeAutoAssign, type AssignDeps, type AutoAssignSettings } from "./auto-assign-core";
 
 const db = supabaseAdmin as any;
 
@@ -25,7 +25,8 @@ export async function eligibleAgents(database: any, organizationId: string, sett
 }
 
 export async function loadAutoAssign(database: any, organizationId: string): Promise<AutoAssignSettings> {
-  const { data } = await database.from("plugin_settings").select("value").eq("plugin_id", "crm").eq("organization_id", organizationId).eq("key", SETTINGS_KEY).maybeSingle();
+  const { data, error } = await database.from("crm_auto_assign_settings").select("value").eq("organization_id", organizationId).maybeSingle();
+  if (error) throw new Error(error.message);
   return normalizeAutoAssign(data?.value);
 }
 
@@ -52,8 +53,11 @@ export const autoAssignDeps = (database: any): AssignDeps => ({
 
 /** One round for every organization that switched the automatic assignment on. */
 export async function tickAutoAssign(): Promise<{ assigned: number }> {
-  const { data, error } = await db.from("plugin_settings").select("organization_id,value").eq("plugin_id", "crm").eq("key", SETTINGS_KEY);
-  if (error) throw new Error(error.message);
+  const { data, error } = await db.from("crm_auto_assign_settings").select("organization_id,value");
+  if (error) {
+    if (["42P01", "PGRST205"].includes(error.code)) return { assigned: 0 }; // the SQL is not installed yet
+    throw new Error(error.message);
+  }
   let assigned = 0;
   for (const row of data ?? []) {
     const settings = normalizeAutoAssign(row.value);
