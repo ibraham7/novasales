@@ -61,7 +61,7 @@ function TrashPage() {
 
 
   return (
-    <div className="p-6 space-y-4" dir="rtl">
+    <div className="min-w-0 p-3 sm:p-6 space-y-4" dir="rtl">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/pipeline"><ArrowRight className="h-4 w-4 ml-1" /> القمع</Link>
@@ -77,24 +77,25 @@ function TrashPage() {
       ) : (
         <div className="grid gap-2">
           {(q.data ?? []).map((o: any) => (
-            <Card key={o.id} className="p-3 flex items-center gap-3">
-              <Avatar className="h-9 w-9">
+            <Card key={o.id} className="min-w-0 p-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Avatar className="h-9 w-9 shrink-0">
                 {o.contact_avatar && <AvatarImage src={o.contact_avatar} />}
                 <AvatarFallback>{(o.contact_name ?? "?").charAt(0)}</AvatarFallback>
               </Avatar>
-              <div className="flex-1 min-w-0">
-                <div className="font-medium text-sm">{o.contact_name}</div>
+              <div className="min-w-0 flex-1 basis-40">
+                <div className="font-medium text-sm truncate">{o.contact_name}</div>
                 <div className="text-[11px] text-muted-foreground truncate">
                   أُرشفت {formatDateTime(o.deleted_at)} {o.deleted_by_name ? `· بواسطة ${o.deleted_by_name}` : ""}
                 </div>
               </div>
-              {o.source && <Badge variant="outline" className="text-[10px]">{o.source}</Badge>}
-              <Button validate size="sm" variant="outline" className="gap-1" onClick={() => restoreMut.mutate(o.id)}>
+              {o.source && <Badge variant="outline" className="max-w-full shrink-0 truncate text-[10px]">{o.source}</Badge>}
+              <div className="flex w-full gap-2 sm:w-auto">
+              <Button validate size="sm" variant="outline" className="flex-1 gap-1 sm:flex-none" onClick={() => restoreMut.mutate(o.id)}>
                 <RotateCcw className="h-3.5 w-3.5" /> استعادة
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button size="sm" variant="destructive" className="gap-1" disabled={purgeMut.isPending}>
+                  <Button size="sm" variant="destructive" className="flex-1 gap-1 sm:flex-none" disabled={purgeMut.isPending}>
                     <Trash2 className="h-3.5 w-3.5" /> حذف نهائي
                   </Button>
                 </AlertDialogTrigger>
@@ -116,6 +117,7 @@ function TrashPage() {
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
+              </div>
             </Card>
           ))}
         </div>
