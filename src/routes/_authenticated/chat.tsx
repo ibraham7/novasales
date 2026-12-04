@@ -24,6 +24,7 @@ import {
   Archive,
   BellOff,
   Check,
+  CheckSquare,
   Flame,
   Mail,
   MailOpen,
@@ -32,7 +33,6 @@ import {
   Pin,
   PinOff,
   Search,
-  Trash2,
 } from "lucide-react";
 
 import { useMutation } from "@tanstack/react-query";
@@ -377,7 +377,7 @@ function ChatLayout() {
 
                 <Link to="/pipeline/trash" className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" data-tour="chat-trash" title="المحادثات والتذاكر المؤرشفة">
 
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Archive className="h-3.5 w-3.5" />
 
                   الأرشيف
 
@@ -387,7 +387,7 @@ function ChatLayout() {
               <button type="button" data-tour="chat-select" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" aria-pressed={selecting}>
 
 
-                <Trash2 className="h-3.5 w-3.5" />
+                <CheckSquare className="h-3.5 w-3.5" />
 
 
                 {selecting ? "إلغاء التحديد" : "تحديد"}
