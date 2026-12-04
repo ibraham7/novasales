@@ -546,16 +546,17 @@ function ChatLayout() {
                       <div className="relative shrink-0">
                         <div
                           className={cn(
-                            "h-11 w-11 rounded-full flex items-center justify-center font-bold",
+                            "relative h-11 w-11 rounded-full flex items-center justify-center overflow-hidden font-bold",
                             unread >
                               0
                               ? "bg-primary/15 text-primary"
                               : "bg-muted text-muted-foreground",
                           )}
                         >
-                          {
-                            initial
-                          }
+                          {initial}
+                          {chat.avatar_url && (
+                            <img src={chat.avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full rounded-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                          )}
                         </div>
 
                         <span className="absolute -bottom-0.5 -left-0.5 bg-card rounded-full p-[2px]">

@@ -202,6 +202,16 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
     } catch {
       /* labels not installed yet */
     }
+    // The stored copy of each customer's WhatsApp picture (shown through a short-lived link); without it the link WhatsApp gave.
+    const storedAvatar = new Map<string, string>();
+    try {
+      const withPath = await readByIds(db, "crm_contacts", "id,avatar_path", rows.map(o => o.contact_id), organizationId);
+      const { signedAvatars } = await import("@/modules/messaging/avatar.server");
+      const signed = await signedAvatars(withPath.map(c => c.avatar_path));
+      for (const c of withPath) if (c.avatar_path && signed.get(c.avatar_path)) storedAvatar.set(c.id, signed.get(c.avatar_path)!);
+    } catch {
+      /* the pictures SQL is not installed yet */
+    }
     // While searching, the notes are sent too so the search can find what was written in them.
     const notesByOpp = new Map<string, string>();
     if (data.all) {
@@ -222,7 +232,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       const account = accountsById.get(latest?.channel_account_id);
       return {
         ...o, labels: labelsByOpp.get(o.id) ?? [], notes_text: notesByOpp.get(o.id) ?? "", contact_name: contact?.display_name || contact?.full_name || o.title,
-        contact_avatar: contact?.avatar_url, contact_phone: latest?.peer_identifier,
+        contact_avatar: storedAvatar.get(o.contact_id) ?? contact?.avatar_url, contact_phone: latest?.peer_identifier,
         owner_name: owner?.full_name, owner_avatar: owner?.avatar_url,
         channel: latest?.channel, account_name: account?.display_name,
         account_label: account?.display_name || account?.identifier,

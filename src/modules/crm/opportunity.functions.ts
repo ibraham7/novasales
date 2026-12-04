@@ -516,6 +516,33 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
             .map((link) => link.account_id),
     );
 
+    // Profile pictures: the copy kept in our storage (shown through a short-lived link), else the link WhatsApp gave. A problem
+    // here (the SQL not installed yet) only means no pictures; the list itself is never held back by it.
+    const avatarOf = new Map<string, string>();
+    try {
+      const contactIds = [...new Set(rows.map((r) => r.contact_id).filter(Boolean))] as string[];
+      const { signedAvatars } = await import("@/modules/messaging/avatar.server");
+      const paths = new Map<string, string>();
+      const links = new Map<string, string>();
+      for (let i = 0; i < contactIds.length; i += 200) {
+        const { data: cs, error: ce } = await db.from("crm_contacts").select("id, avatar_url, avatar_path").eq("organization_id", organizationId).in("id", contactIds.slice(i, i + 200));
+        if (ce) {
+          const { data: fallback } = await db.from("crm_contacts").select("id, avatar_url").eq("organization_id", organizationId).in("id", contactIds.slice(i, i + 200));
+          for (const c of fallback ?? []) if (c.avatar_url) links.set(c.id, c.avatar_url);
+          continue;
+        }
+        for (const c of cs ?? []) {
+          if (c.avatar_path) paths.set(c.id, c.avatar_path);
+          if (c.avatar_url) links.set(c.id, c.avatar_url);
+        }
+      }
+      const signed = await signedAvatars([...paths.values()]);
+      for (const [id, link] of links) avatarOf.set(id, link);
+      for (const [id, path] of paths) if (signed.get(path)) avatarOf.set(id, signed.get(path)!);
+    } catch (e) {
+      console.warn("[chats] pictures skipped", e instanceof Error ? e.message : e);
+    }
+
     return rows.flatMap((s) => {
       const opp = s.opportunity_id
         ? { owner_agent_id: s.owner_agent_id, department_id: s.department_id }
@@ -531,6 +558,7 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
           opportunity_id: (s.opportunity_id as string | null) ?? null,
           title: s.contact_name ?? phone,
           phone,
+          avatar_url: (s.contact_id && avatarOf.get(s.contact_id)) || null,
           last_message_text: s.last_message_preview,
           last_message_at: s.last_message_at,
           unread_count: s.unread_count ?? 0,

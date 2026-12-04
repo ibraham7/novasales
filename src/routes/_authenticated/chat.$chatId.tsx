@@ -275,6 +275,48 @@ function ChatView() {
       }),
   });
 
+  const shellRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const chatReady = Boolean(data?.chat);
+
+  // On a phone the keyboard shrinks the visible area but not the page, so the page slid up and the messages ended behind the
+  // header. The chat window follows the visible area instead (height and top), and the messages stay at the bottom, above the input.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = shellRef.current;
+    if (!vv || !el) return;
+    const apply = () => {
+      if (window.innerWidth >= 1024) {
+        el.style.height = "";
+        el.style.top = "";
+        el.style.bottom = "";
+        return;
+      }
+      el.style.height = `${vv.height}px`;
+      el.style.top = `${vv.offsetTop}px`;
+      el.style.bottom = "auto";
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+    };
+    apply();
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      el.style.height = "";
+      el.style.top = "";
+      el.style.bottom = "";
+    };
+  }, [chatReady]);
+
+  // The keyboard opens by itself only on a computer; on a phone entering a chat must not pop it up.
+  useEffect(() => {
+    if (chatReady && window.matchMedia("(min-width: 1024px)").matches) inputRef.current?.focus();
+  }, [chatId, chatReady]);
+
+  // Dragging the messages down closes the keyboard (the way messaging apps do).
+  const dragStartY = useRef<number | null>(null);
+
   const oppQ =
     useQuery({
       queryKey: [
@@ -508,6 +550,7 @@ function ChatView() {
       onAddMore={() => fileInputRef.current?.click()}
     />}
     <div
+      ref={shellRef}
       className={cn(
         "flex min-h-0 bg-background",
         "fixed inset-0 z-40",
@@ -710,8 +753,19 @@ function ChatView() {
         <div
           ref={scrollRef}
           data-tour="chat-messages"
-          className="flex-1 overflow-y-auto px-2 sm:px-6 py-3 space-y-1 overscroll-contain bg-chat-wallpaper"
+          className="flex-1 overflow-y-auto px-2 sm:px-6 py-3 space-y-1 overscroll-contain bg-chat-wallpaper flex flex-col"
+          onTouchStart={(e) => { dragStartY.current = e.touches[0]?.clientY ?? null; }}
+          onTouchMove={(e) => {
+            const start = dragStartY.current;
+            const y = e.touches[0]?.clientY;
+            if (start == null || y == null || y - start < 40) return;
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")) active.blur();
+            dragStartY.current = null;
+          }}
         >
+          {/* With few messages they sit at the bottom, just above the input, not at the top. */}
+          <div className="flex-1" aria-hidden="true" />
           {messages
             .length === 0 ? (
             <div className="text-center text-muted-foreground text-sm py-12">
@@ -1006,7 +1060,7 @@ function ChatView() {
                   }
                 }}
                 rows={1}
-                autoFocus
+                ref={inputRef}
                 data-tour="chat-input"
                 placeholder={igBlocked ? "لا يمكن الرد الآن" : "اكتب رسالة..."}
                 className="min-h-10 max-h-32 resize-none rounded-2xl"

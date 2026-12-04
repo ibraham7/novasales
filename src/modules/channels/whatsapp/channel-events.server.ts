@@ -231,7 +231,12 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
           fetchProfilePicture = async () => {
             const { opGetProfilePicture } = await import("./channel-ops.server");
             const url = await opGetProfilePicture(accountId, phone);
-            if (url) await db.from("crm_contacts").update({ avatar_url: url }).eq("id", c.id);
+            if (url) {
+              await db.from("crm_contacts").update({ avatar_url: url }).eq("id", c.id);
+              // WhatsApp's link stops working after a while: keep our own copy too.
+              const { saveAvatarFromUrl } = await import("@/modules/messaging/avatar.server");
+              await saveAvatarFromUrl(orgId, c.id, url);
+            }
           };
         }
       }

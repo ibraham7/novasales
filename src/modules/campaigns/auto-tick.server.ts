@@ -77,6 +77,13 @@ export function startCampaignTicker() {
       console.error("[conflicts] run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { tickAvatars } = await import("@/modules/messaging/avatar.server");
+      const { saved } = await tickAvatars();
+      if (saved) console.log(`[avatars] saved ${saved}`);
+    } catch (error) {
+      console.error("[avatars] run failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { tickRedistributionSends } = await import("@/modules/assignments/redistribute-send.server");
       const { processed } = await tickRedistributionSends();
       if (processed) console.log(`[redistribute] sent ${processed}`);
