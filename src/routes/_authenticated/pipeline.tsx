@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
 import { toast } from "@/lib/toast";
 import { dateFilterActive, inDateRange, DATE_PRESET_LABELS, type DatePreset } from "@/modules/crm/board-date";
-import { KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
+import { AlertTriangle, KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import { RedistributeDialog, type RedistributeMessage } from "@/components/crm/r
 import { LabelChip, LabelPicker } from "@/components/crm/ticket-labels";
 import { TicketEditDialog } from "@/components/crm/ticket-edit-dialog";
 import { TicketValueField } from "@/components/crm/ticket-value-field";
+import { ConflictsDialog, useAgentConflicts, useConflictOpportunityIds } from "@/components/pipeline-admin/conflicts-dialog";
 import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
@@ -393,6 +394,7 @@ function PipelinePage() {
   });
 
   const [newStageOpen, setNewStageOpen] = useState(false);
+  const [conflictsOpen, setConflictsOpen] = useState(false);
   const [newStageName, setNewStageName] = useState("");
   const addStageMut = useMutation({
     mutationFn: (v: { name: string }) =>
@@ -474,6 +476,9 @@ function PipelinePage() {
     (permsQ.data ?? []).includes("crm.pipelines.manage") || (permsQ.data ?? []).includes("org.manage");
 
   const canRedistribute = (permsQ.data ?? []).includes("crm.leads.assign");
+  const canAssignTickets = ["crm.leads.assign", "opportunities.assign", "org.manage", "crm.pipelines.manage"].some((p) => (permsQ.data ?? []).includes(p));
+  const conflictsQ = useAgentConflicts(canAssignTickets);
+  const conflictCount = conflictsQ.data?.conflicts?.length ?? 0;
   const canAddTicket = ["crm.opportunities.create", "crm.opportunities.update", "opportunities.manage", "org.manage"].some((p) => (permsQ.data ?? []).includes(p));
   const canEditTicket = ["crm.opportunities.update", "opportunities.manage", "org.manage"].some((p) => (permsQ.data ?? []).includes(p));
   const [editOpp, setEditOpp] = useState<{ id: string; name: string } | null>(null);
@@ -688,6 +693,11 @@ function PipelinePage() {
                 <Plus className="h-4 w-4 ml-1" /> مرحلة جديدة
               </Button>
             )}
+            {canAssignTickets && conflictCount > 0 && (
+              <Button variant="outline" size="sm" className="border-amber-500/60 text-amber-700" onClick={() => setConflictsOpen(true)}>
+                <AlertTriangle className="h-4 w-4 ml-1" /> عملاء عند أكثر من مندوب ({conflictCount})
+              </Button>
+            )}
             <Button data-tour="pipeline-trash" variant="outline" size="sm" asChild>
               <Link to="/pipeline/trash">🗑️ المهملات</Link>
             </Button>
@@ -701,6 +711,7 @@ function PipelinePage() {
         </div>
       </div>
 
+      <ConflictsDialog open={conflictsOpen} onOpenChange={setConflictsOpen} />
       <Dialog open={newStageOpen} onOpenChange={setNewStageOpen}>
         <DialogContent dir="rtl">
           <DialogHeader><DialogTitle>مرحلة جديدة</DialogTitle></DialogHeader>
@@ -1126,6 +1137,7 @@ const KanbanCard = memo(function KanbanCard({
 
   const canDrag = useFinePointer();
   const touchDragRef = useTouchCardDrag(opp.id, opp.stage_id, onMove, onCardDrop);
+  const doubleOwned = useConflictOpportunityIds().has(opp.id);
 
   return (
     <div
@@ -1242,6 +1254,7 @@ const KanbanCard = memo(function KanbanCard({
           ) : (
             <Badge variant="outline" className="text-[10px]">غير مسند</Badge>
           )}
+          {doubleOwned && <Badge className="bg-amber-100 text-[10px] text-amber-800 hover:bg-amber-100" title="كتب له أكثر من مندوب من أرقامهم">مسندة لشخصين</Badge>}
           <div className="flex items-center gap-0.5 shrink-0">
           {onFollowup && (
             <Button
