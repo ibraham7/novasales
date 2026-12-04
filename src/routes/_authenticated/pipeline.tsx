@@ -1,10 +1,11 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
 import { toast } from "@/lib/toast";
 import { dateFilterActive, inDateRange, DATE_PRESET_LABELS, type DatePreset } from "@/modules/crm/board-date";
-import { AlertTriangle, KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, KanbanSquare, SlidersHorizontal, Settings2, UserPlus, MessageCircle, Plus, ArrowLeftRight, Shuffle, PhoneCall } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,8 @@ import { LabelChip, LabelPicker } from "@/components/crm/ticket-labels";
 import { TicketEditDialog } from "@/components/crm/ticket-edit-dialog";
 import { TicketValueField } from "@/components/crm/ticket-value-field";
 import { ConflictsDialog, useAgentConflicts, useConflictOpportunityIds } from "@/components/pipeline-admin/conflicts-dialog";
+import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-dialog";
+import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
 import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
@@ -395,6 +398,8 @@ function PipelinePage() {
 
   const [newStageOpen, setNewStageOpen] = useState(false);
   const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [newStageName, setNewStageName] = useState("");
   const addStageMut = useMutation({
     mutationFn: (v: { name: string }) =>
@@ -476,6 +481,8 @@ function PipelinePage() {
     (permsQ.data ?? []).includes("crm.pipelines.manage") || (permsQ.data ?? []).includes("org.manage");
 
   const canRedistribute = (permsQ.data ?? []).includes("crm.leads.assign");
+  // The first working stage (not won/lost) of the pipeline on screen: where imported tickets land.
+  const firstOpenStage = [...stages].filter((st: any) => !st.is_won && !st.is_lost).sort((a: any, b: any) => (a.ord ?? 0) - (b.ord ?? 0))[0];
   const canAssignTickets = ["crm.leads.assign", "opportunities.assign", "org.manage", "crm.pipelines.manage"].some((p) => (permsQ.data ?? []).includes(p));
   const conflictsQ = useAgentConflicts(canAssignTickets);
   const conflictCount = conflictsQ.data?.conflicts?.length ?? 0;
@@ -693,6 +700,11 @@ function PipelinePage() {
                 <Plus className="h-4 w-4 ml-1" /> مرحلة جديدة
               </Button>
             )}
+            {canAddTicket && pipelineId && firstOpenStage && (
+              <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                <FileSpreadsheet className="h-4 w-4 ml-1" /> استيراد من Excel
+              </Button>
+            )}
             {canAssignTickets && conflictCount > 0 && (
               <Button variant="outline" size="sm" className="border-amber-500/60 text-amber-700" onClick={() => setConflictsOpen(true)}>
                 <AlertTriangle className="h-4 w-4 ml-1" /> عملاء عند أكثر من مندوب ({conflictCount})
@@ -703,14 +715,16 @@ function PipelinePage() {
             </Button>
             {/* The page behind this button needs the same permission as adding a stage; without it the button is not shown. */}
             {canManageStages && (
-              <Button data-tour="pipeline-manage" variant="outline" size="sm" asChild>
-                <Link to="/settings/pipelines"><Settings2 className="h-4 w-4 ml-1" /> إدارة</Link>
+              <Button data-tour="pipeline-manage" variant="outline" size="sm" onClick={() => setAdminOpen(true)}>
+                <Settings2 className="h-4 w-4 ml-1" /> إدارة
               </Button>
             )}
           </div>
         </div>
       </div>
 
+      <PipelineAdminDialog open={adminOpen} onOpenChange={setAdminOpen} />
+      <ImportTicketsDialog open={importOpen} onOpenChange={setImportOpen} stageId={firstOpenStage?.id ?? null} stageName={firstOpenStage?.name ?? ""} members={(metaQ.data?.members ?? []) as any[]} onDone={() => { qc.invalidateQueries({ queryKey: ["pipeline-board"] }); void boardQ.refetch(); }} />
       <ConflictsDialog open={conflictsOpen} onOpenChange={setConflictsOpen} />
       <Dialog open={newStageOpen} onOpenChange={setNewStageOpen}>
         <DialogContent dir="rtl">
@@ -861,8 +875,8 @@ function PipelinePage() {
         </Select>
         {dateRange === "custom" && (
           <>
-            <Input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="w-32 h-8 text-xs" aria-label="من تاريخ" />
-            <Input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-32 h-8 text-xs" aria-label="إلى تاريخ" />
+            <DatePicker value={dateFrom} max={dateTo || undefined} onChange={setDateFrom} clearable placeholder="من تاريخ" className="w-40 h-8 text-xs" aria-label="من تاريخ" />
+            <DatePicker value={dateTo} min={dateFrom || undefined} onChange={setDateTo} clearable placeholder="إلى تاريخ" className="w-40 h-8 text-xs" aria-label="إلى تاريخ" />
           </>
         )}
         <Select value={sort} onValueChange={(v) => { if (isBoardSort(v)) changeSort(v); }}>
@@ -916,7 +930,7 @@ function PipelinePage() {
           </div>
         ) : (
           <div className="text-center text-muted-foreground py-16">
-            لا توجد مراحل. {canManageStages ? <Link to="/settings/pipelines" className="text-primary underline">أنشئ مراحل</Link> : "اطلب من مدير المؤسسة إنشاء المراحل"}.
+            لا توجد مراحل. {canManageStages ? <button type="button" className="text-primary underline" onClick={() => setAdminOpen(true)}>أنشئ مراحل</button> : "اطلب من مدير المؤسسة إنشاء المراحل"}.
           </div>
         )
       ) : (

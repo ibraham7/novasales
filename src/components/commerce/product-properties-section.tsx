@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Plus, Settings2, X } from "lucide-react";
 import type { AttributeDefinition, AttributeValue } from "@/modules/commerce/product-attributes";
 import {
@@ -628,7 +629,7 @@ export function ComboRow({
                 </div>
                 <div>
                   <Label className="text-xs">تاريخ الانتهاء (اختياري)</Label>
-                  <Input className="h-8" type="date" value={stock.expiresOn} onChange={(e) => onChange({ expiresOn: e.target.value })} />
+                  <DatePicker className="h-8" value={stock.expiresOn} onChange={(v) => onChange({ expiresOn: v })} clearable />
                 </div>
               </div>
               {stock.extraBatches.map((batch, i) => (
@@ -637,7 +638,7 @@ export function ComboRow({
                     <Label className="text-xs">دفعة إضافية {i + 1}</Label>
                     <Input className="h-8" placeholder="رقم الدفعة" value={batch.batchCode} onChange={(e) => onChange({ extraBatches: stock.extraBatches.map((b) => (b.key === batch.key ? { ...b, batchCode: e.target.value } : b)) })} />
                   </div>
-                  <Input className="h-8" type="date" aria-label="تاريخ انتهاء الدفعة" value={batch.expiresOn} onChange={(e) => onChange({ extraBatches: stock.extraBatches.map((b) => (b.key === batch.key ? { ...b, expiresOn: e.target.value } : b)) })} />
+                  <DatePicker className="h-8" aria-label="تاريخ انتهاء الدفعة" value={batch.expiresOn} onChange={(v) => onChange({ extraBatches: stock.extraBatches.map((b) => (b.key === batch.key ? { ...b, expiresOn: v } : b)) })} clearable />
                   <Input className="h-8" inputMode="decimal" aria-label="كمية الدفعة" placeholder="الكمية" value={batch.quantity} onChange={(e) => onChange({ extraBatches: stock.extraBatches.map((b) => (b.key === batch.key ? { ...b, quantity: toLatinDigits(e.target.value) } : b)) })} />
                   <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="حذف الدفعة" onClick={() => onChange({ extraBatches: stock.extraBatches.filter((b) => b.key !== batch.key) })}>
                     <X className="h-4 w-4" />

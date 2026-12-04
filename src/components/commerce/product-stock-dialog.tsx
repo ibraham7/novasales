@@ -1,4 +1,5 @@
 import { ProductPropertyManager } from "./product-property-manager";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ProductAttributeFields } from "./product-attribute-fields";
 import type { AttributeDefinition } from "@/modules/commerce/product-attributes";
 import { variantStock } from "@/modules/commerce/stock-summary";
@@ -281,7 +282,7 @@ export function ProductStockDialog({
               </div>
               <div>
                 <Label>تاريخ انتهاء الصلاحية (اختياري)</Label>
-                <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+                <DatePicker value={expiry} onChange={setExpiry} clearable />
               </div>
               <div>
                 <Label>الكمية</Label>

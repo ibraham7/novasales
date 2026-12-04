@@ -30,7 +30,7 @@ export function renderTemplate(template: string, ctx: Record<string, string>, ra
 
 export type QueuedMove = { ticketId: string; contactId: string | null; to: string };
 
-export async function enqueueSends(db: any, input: { organizationId: string; actorId: string; moves: QueuedMove[]; plan: MessagePlan; now?: Date }) {
+export async function enqueueSends(db: any, input: { organizationId: string; actorId: string | null; moves: QueuedMove[]; plan: MessagePlan; now?: Date }) {
   const problem = messageProblem(input.plan);
   if (problem) throw new Error(problem);
   const runAfter = (input.now ?? new Date()).toISOString();
@@ -100,7 +100,9 @@ export async function runDueSends(db: any, deps: SendDeps) {
     }
     await finish(row.id, result.sent ? { status: "sent", sent_at: now.toISOString(), reason: null } : { status: "failed", reason: String(result.reason ?? "فشل الإرسال").slice(0, 200) });
     if (result.sent) sent++;
-    await holdAgent(new Date(now.getTime() + decision.gapMs));
+    // A fixed gap chosen by the manager (varied a little so the messages do not look machine-made), else the one worked out from the window.
+    const wait = schedule.gapMinutes ? Math.round(schedule.gapMinutes * 60_000 * (0.85 + (deps.random ?? Math.random)() * 0.3)) : decision.gapMs;
+    await holdAgent(new Date(now.getTime() + wait));
   }
   return { processed: sent };
 }

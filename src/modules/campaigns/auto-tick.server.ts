@@ -63,6 +63,13 @@ export function startCampaignTicker() {
       console.error("[workflow] run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { tickAutoAssign } = await import("@/modules/assignments/auto-assign.server");
+      const { assigned } = await tickAutoAssign();
+      if (assigned) console.log(`[auto-assign] assigned ${assigned}`);
+    } catch (error) {
+      console.error("[auto-assign] run failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { tickAgentConflicts } = await import("@/modules/assignments/dual-owner.server");
       const { created } = await tickAgentConflicts();
       if (created) console.log(`[conflicts] ${created} new`);

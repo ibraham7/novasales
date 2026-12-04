@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -141,8 +142,8 @@ function CalendarSettings() {
           </div>
         ))}
         <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-4">
-          <div><Label>من</Label><Input type="date" value={off.from} onChange={(e) => setOff({ ...off, from: e.target.value })} /></div>
-          <div><Label>إلى</Label><Input type="date" value={off.to} onChange={(e) => setOff({ ...off, to: e.target.value })} /></div>
+          <div><Label>من</Label><DatePicker value={off.from} max={off.to || undefined} onChange={(v) => setOff({ ...off, from: v })} /></div>
+          <div><Label>إلى</Label><DatePicker value={off.to} min={off.from || undefined} onChange={(v) => setOff({ ...off, to: v })} /></div>
           <div><Label>السبب</Label><Input value={off.reason} maxLength={200} onChange={(e) => setOff({ ...off, reason: e.target.value })} /></div>
           <Button disabled={!off.from || addOffMut.isPending} onClick={() => addOffMut.mutate()}>إضافة إجازة</Button>
         </div>

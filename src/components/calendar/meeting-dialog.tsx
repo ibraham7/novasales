@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "@/lib/toast";
@@ -171,7 +172,7 @@ export function MeetingDialog(props: { open: boolean; onOpenChange: (open: boole
             </div>
           )}
           <div className="grid grid-cols-3 gap-2">
-            <div className="col-span-3 sm:col-span-1"><Label>التاريخ</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+            <div className="col-span-3 sm:col-span-1"><Label>التاريخ</Label><DatePicker value={date} onChange={setDate} /></div>
             <div><Label>من</Label><Input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></div>
             <div><Label>إلى</Label><Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
           </div>

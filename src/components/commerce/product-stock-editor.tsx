@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Settings2, X } from "lucide-react";
 import type { AttributeDefinition } from "@/modules/commerce/product-attributes";
 import { comboKey, comboLabel, emptyComboStock, type ComboStock, type OptionsDraft } from "@/modules/commerce/product-options";
@@ -173,7 +174,7 @@ function VariantRow({
           {added.map((b) => (
             <div key={b.key} className="grid grid-cols-[1fr_1fr_6rem_auto] items-end gap-2">
               <Input className="h-8" placeholder="رقم الدفعة (تلقائي)" aria-label="رقم الدفعة" value={b.batchCode} onChange={(e) => setAdded(b.key, { batchCode: e.target.value })} />
-              <Input className="h-8" type="date" aria-label="تاريخ انتهاء الدفعة" value={b.expiresOn} onChange={(e) => setAdded(b.key, { expiresOn: e.target.value })} />
+              <DatePicker className="h-8" aria-label="تاريخ انتهاء الدفعة" value={b.expiresOn} onChange={(v) => setAdded(b.key, { expiresOn: v })} clearable />
               <Input className="h-8" inputMode="decimal" aria-label="كمية الدفعة" placeholder="الكمية" value={b.quantity} onChange={(e) => setAdded(b.key, { quantity: toLatinDigits(e.target.value) })} />
               <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="حذف الدفعة" onClick={() => onEditsChange({ ...edits, newBatches: edits.newBatches.filter((x) => x.key !== b.key) })}>
                 <X className="h-4 w-4" />
