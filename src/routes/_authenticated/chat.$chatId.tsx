@@ -873,6 +873,10 @@ function ChatView() {
                         />
                       )}
 
+                    {!message.content && !message.media_url && (!message.message_type || message.message_type === "text") && (
+                      <div className="text-xs text-muted-foreground py-1">رسالة غير معروضة (نوعها غير مدعوم، افتحها من واتساب)</div>
+                    )}
+
                     {message.content && (
                       <div className="whitespace-pre-wrap break-words">
                         {
