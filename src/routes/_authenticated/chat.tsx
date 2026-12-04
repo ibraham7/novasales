@@ -375,11 +375,11 @@ function ChatLayout() {
 
               <div className="flex items-center gap-1.5">
 
-                <Link to="/pipeline/trash" className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" data-tour="chat-trash" title="المحادثات والتذاكر المنقولة إلى المهملات">
+                <Link to="/pipeline/trash" className="h-8 px-2 rounded-md border text-xs hover:bg-accent flex items-center gap-1" data-tour="chat-trash" title="المحادثات والتذاكر المؤرشفة">
 
                   <Trash2 className="h-3.5 w-3.5" />
 
-                  المهملات
+                  الأرشيف
 
                 </Link>
 
@@ -534,7 +534,7 @@ function ChatLayout() {
             <button type="button" className="underline text-muted-foreground" onClick={() => setPicked(new Set())}>مسح</button>
 
 
-            <button type="button" disabled={picked.size === 0} onClick={() => setTrashOpen(true)} className="ms-auto rounded-md bg-destructive px-3 py-1.5 font-semibold text-destructive-foreground disabled:opacity-50">نقل إلى المهملات</button>
+            <button type="button" disabled={picked.size === 0} onClick={() => setTrashOpen(true)} className="ms-auto rounded-md bg-destructive px-3 py-1.5 font-semibold text-destructive-foreground disabled:opacity-50">أرشفة</button>
 
 
           </div>

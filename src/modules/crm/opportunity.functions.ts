@@ -822,7 +822,7 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
           .eq("organization_id", organizationId)
           .maybeSingle();
         if (!current) throw new Error("الفرصة غير موجودة");
-        if (!current.deleted_at) throw new Error("يمكن الحذف النهائي فقط للتذاكر الموجودة في المهملات");
+        if (!current.deleted_at) throw new Error("يمكن الحذف النهائي فقط للتذاكر الموجودة في الأرشيف");
 
         // حذف السجلات المرتبطة أولاً
         await db.from("opp_notes").delete().eq("opportunity_id", data.opportunityId);

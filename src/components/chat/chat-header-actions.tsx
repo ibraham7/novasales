@@ -175,7 +175,7 @@ export function ChatHeaderActions({
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setTrashOpen(true)}>
                 <Trash2 className="h-4 w-4" />
-                نقل المحادثة إلى المهملات
+                أرشفة المحادثة
               </DropdownMenuItem>
             </>
           )}
