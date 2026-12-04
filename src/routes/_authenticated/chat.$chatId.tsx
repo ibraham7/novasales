@@ -40,12 +40,14 @@ import {
   Reply,
   Send,
   ShieldCheck,
+  Wallet,
   Smile,
   User2,
   UserPlus,
   X,
   Zap,
 } from "lucide-react";
+import { formatMoney } from "@/modules/crm/board-money";
 
 import { toast } from "@/lib/toast";
 
@@ -517,16 +519,6 @@ function ChatView() {
       data.chat.remote_jid,
     ).split("@")[0];
 
-  const assignedAgo =
-    opp?.opportunity
-      ?.first_response_at
-      ? relTime(
-        opp
-          .opportunity
-          .first_response_at,
-      )
-      : null;
-
   const lastReplyAgo =
     data.chat
       .last_message_at
@@ -702,15 +694,8 @@ function ChatView() {
               }
               label="مرحلة"
               value={
-                opp
-                  ?.opportunity
-                  ?.stage
-                  ? STAGE_LABEL_AR[
-                  opp
-                    .opportunity
-                    .stage
-                  ]
-                  : "—"
+                opp?.opportunity?.stage_name
+                  ?? (opp?.opportunity?.stage ? STAGE_LABEL_AR[opp.opportunity.stage] : "—")
               }
             />
 
@@ -718,10 +703,10 @@ function ChatView() {
               icon={
                 <UserPlus className="h-3 w-3" />
               }
-              label="تم التوزيع"
+              label="المسؤول"
               value={
-                assignedAgo ??
-                "—"
+                opp?.owner?.name
+                  ?? (data.chat.instance?.display_name ? `عبر رقم ${data.chat.instance.display_name}` : "غير موزّعة")
               }
             />
 
@@ -738,13 +723,14 @@ function ChatView() {
 
             <KPI
               icon={
-                <ShieldCheck className="h-3 w-3" />
+                <Wallet className="h-3 w-3" />
               }
-              label="SLA"
-              value={slaState(
-                data.chat
-                  .last_message_at,
-              )}
+              label="القيمة"
+              value={
+                Number(opp?.opportunity?.value) > 0
+                  ? formatMoney(Number(opp?.opportunity?.value), opp?.opportunity?.currency || "USD")
+                  : "—"
+              }
             />
           </div>
         </header>
@@ -1266,34 +1252,6 @@ function relTime(
     );
 
   return `منذ ${days}ي`;
-}
-
-function slaState(
-  iso: string | null,
-) {
-  if (!iso) {
-    return "—";
-  }
-
-  const min =
-    Math.floor(
-      (
-        Date.now() -
-        new Date(
-          iso,
-        ).getTime()
-      ) / 60000,
-    );
-
-  if (min < 30) {
-    return "OK";
-  }
-
-  if (min < 120) {
-    return "تنبيه";
-  }
-
-  return "متأخر";
 }
 
 // Up to four tiles like WhatsApp; the last tile says how many more there are. Each opens the full photo.

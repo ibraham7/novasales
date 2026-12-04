@@ -66,6 +66,13 @@ export const getOpportunityByChat = createServerFn({ method: "GET" })
         .eq("organization_id", organizationId),
     ]);
 
+    // The ticket's stage in the sales pipeline (the same names as the board), not the old fixed stage word.
+    let pipelineStage: { id: string; name: string; color: string | null } | null = null;
+    if (opp.stage_id) {
+      const { data: st } = await db.from("crm_pipeline_stages").select("id, name, color, crm_pipelines!inner(organization_id)").eq("id", opp.stage_id).eq("crm_pipelines.organization_id", organizationId).maybeSingle();
+      if (st) pipelineStage = { id: st.id, name: st.name, color: st.color ?? null };
+    }
+
     let supervisorName: string | null = sup?.display_name ?? null;
     if (!supervisorName && sup?.user_id) {
       const { data: p } = await db.from("profiles").select("full_name").eq("id", sup.user_id).maybeSingle();
@@ -86,6 +93,8 @@ export const getOpportunityByChat = createServerFn({ method: "GET" })
         stage: opp.stage as OppStage,
         pipeline_id: opp.pipeline_id ?? null,
         stage_id: opp.stage_id ?? null,
+        stage_name: pipelineStage?.name ?? null,
+        stage_color: pipelineStage?.color ?? null,
         owner_agent_id: opp.owner_agent_id ?? null,
         source: opp.source ?? null,
         product_interest: opp.product_interest ?? null,
