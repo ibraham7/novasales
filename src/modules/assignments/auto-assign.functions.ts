@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
-import { MIN_SPEED_SAMPLES, SETTINGS_KEY, STATS_DAYS, normalizeAutoAssign } from "./auto-assign-core";
+import { MIN_SPEED_SAMPLES, STATS_DAYS, normalizeAutoAssign } from "./auto-assign-core";
 
 const PERMISSIONS = ["crm.leads.assign", "opportunities.assign", "org.manage", "crm.pipelines.manage"];
 
@@ -57,7 +57,7 @@ export const saveAutoAssign = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data }) => {
-    const { db, organizationId } = await access();
+    const { db, organizationId, userId } = await access();
     const { scheduleProblem } = await import("@/modules/campaigns/send-schedule");
     const problem = scheduleProblem({ dailyLimit: data.dailyLimit, windowStart: data.windowStart, windowEnd: data.windowEnd, timezone: "Europe/Istanbul", ramp: null });
     if (problem) throw new Error(problem);
@@ -66,7 +66,7 @@ export const saveAutoAssign = createServerFn({ method: "POST" })
     // Switching it on starts from now: tickets that already wait are never taken in bulk; the old backlog stays as it is.
     const enabledAt = data.enabled ? (before.enabled && before.enabledAt ? before.enabledAt : new Date().toISOString()) : null;
     const value = normalizeAutoAssign({ ...data, enabledAt });
-    const { error } = await db.from("plugin_settings").upsert({ plugin_id: "crm", organization_id: organizationId, key: SETTINGS_KEY, value }, { onConflict: "plugin_id,organization_id,key" });
+    const { error } = await db.from("crm_auto_assign_settings").upsert({ organization_id: organizationId, value, updated_by: userId, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
     if (error) throw new Error(error.message);
     return { ok: true, settings: value };
   });
