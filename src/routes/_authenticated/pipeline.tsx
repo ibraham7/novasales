@@ -1215,7 +1215,7 @@ const KanbanCard = memo(function KanbanCard({
                   {opp.labels.map((l: any) => <LabelChip key={l.id} label={l} small />)}
                 </div>
               )}
-              <div className="font-medium text-sm truncate">{opp.contact_name ?? "—"}</div>
+              <div className="font-medium text-sm truncate">{opp.contact_name ?? (opp.contact_phone ? `+${opp.contact_phone}` : "بدون اسم")}</div>
               {Number(opp.value) > 0 && (
                 <div className="mt-0.5 text-[11px] font-semibold tabular-nums text-emerald-700" title="قيمة التذكرة">
                   {formatMoney(Number(opp.value), opp.currency || "USD")}

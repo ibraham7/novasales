@@ -42,7 +42,7 @@ import {
   Star,
 } from "lucide-react";
 import { NoteItem } from "@/components/crm/note-item";
-import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity } from "@/modules/crm";
+import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity, sendFirstTicketMessage } from "@/modules/crm";
 import { usePermission } from "@/platform/rbac/use-permission";
 import { VoicePlayer } from "@/components/chat/voice-player";
 import {
@@ -123,7 +123,7 @@ function PipelineOppDetail() {
   const ws = wsQ.data;
 
   return (
-    <div className="h-screen flex flex-col min-h-0" dir="rtl">
+    <div className="h-dvh flex flex-col min-h-0" dir="rtl">
       {/* Top bar */}
       <div className="border-b bg-card px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button variant="ghost" size="sm" onClick={() => nav({ to: "/pipeline" })}>
@@ -151,7 +151,7 @@ function PipelineOppDetail() {
         )}
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
           <SyncHistoryButton oppId={oppId} />
-          <BookMeetingButton opportunityId={oppId} ownerId={ws.owner?.id ?? null} contactId={ws.contact?.id ?? null} contactName={ws.contact?.name ?? null} />
+          <BookMeetingButton iconOnly opportunityId={oppId} ownerId={ws.owner?.id ?? null} contactId={ws.contact?.id ?? null} contactName={ws.contact?.name ?? null} />
           <DeleteOpportunityButton oppId={oppId} contactName={ws.contact?.name ?? null} onDeleted={() => nav({ to: "/pipeline" })} />
         </div>
       </div>
@@ -680,9 +680,18 @@ function MergedChatPane({
     onError: (e: any) => toast.error(e?.message ?? "فشل تعديل الرسالة"),
   });
 
+  const sendFirst = useServerFn(sendFirstTicketMessage);
   const sendMut = useMutation({
     mutationFn: (payload: { text: string; isInternal: boolean; replyToMessageId?: string }) => {
-      if (!primarySessionId) throw new Error("لا توجد جلسة مرتبطة بعد. قم بإسناد الفرصة أولاً لبدء المحادثة.");
+      if (!primarySessionId) {
+        // No chat yet: the first message starts it, from the owner's WhatsApp number.
+        if (payload.isInternal) throw new Error("ابدأ المحادثة أولاً بإرسال رسالة للعميل");
+        return sendFirst({ data: { opportunityId, text: payload.text } }).then((res: any) => {
+          qc.invalidateQueries({ queryKey: ["merged-chat", opportunityId] });
+          qc.invalidateQueries({ queryKey: ["opp-workspace", opportunityId] });
+          return res;
+        });
+      }
       markSelfSend();
       return send({ data: { chatId: primarySessionId, text: payload.text, isInternal: payload.isInternal, replyToMessageId: payload.replyToMessageId } as any });
     },
@@ -1145,7 +1154,7 @@ function ChatComposer({
       base64: string;
       caption?: string;
     }) => {
-      if (!chatId) throw new Error("لا توجد جلسة مرتبطة. قم بإسناد الفرصة أولاً.");
+      if (!chatId) throw new Error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
       markSelfSend();
       const rid = replyTo?.id && !String(replyTo.id).startsWith("tmp-") ? replyTo.id : undefined;
       return sendMedia({ data: { chatId, ...payload, replyToMessageId: rid } as any });
@@ -1832,8 +1841,8 @@ function DeleteOpportunityButton({
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 gap-1">
-          <Archive className="h-4 w-4" /> أرشفة
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" aria-label="أرشفة" title="أرشفة">
+          <Archive className="h-4 w-4" />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent dir="rtl">
@@ -1878,14 +1887,15 @@ function SyncHistoryButton({ oppId }: { oppId: string }) {
   return (
     <Button validate
       variant="ghost"
-      size="sm"
-      className="gap-1"
+      size="icon"
+      className="h-9 w-9"
+      aria-label="مزامنة"
       disabled={mut.isPending}
       onClick={() => mut.mutate()}
       data-tour="tk-sync"
       title="جلب سجل الرسائل من واتساب"
     >
-      <RefreshCw className={cn("h-4 w-4", mut.isPending && "animate-spin")} /> مزامنة
+      <RefreshCw className={cn("h-4 w-4", mut.isPending && "animate-spin")} />
     </Button>
   );
 }

@@ -935,3 +935,57 @@ export const deleteOppNote = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true, opportunityId: note.opportunity_id as string };
   });
+
+/**
+ * The first message of a ticket that has no chat yet (a number added by hand): it is sent from the owner's WhatsApp number, which also
+ * creates the chat. The ticket moves to the second stage only if the message really went out.
+ */
+export const sendFirstTicketMessage = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ opportunityId: z.string().uuid(), text: z.string().trim().min(1).max(4000) }).parse(d))
+  .handler(async ({ data }) => {
+    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { canAccessOpportunityRow } = await import("@/platform/rbac/data-scope.server");
+    const { sendWelcomeMessage } = await import("@/modules/messaging/welcome-send.server");
+    const db = supabaseAdmin as any;
+    const { userId, organizationId } = await getWorkspace();
+    const access = await requireAnyPermission(["messaging.send"]);
+    const { data: opp } = await db
+      .from("opp_opportunities")
+      .select("id, organization_id, owner_agent_id, department_id, contact_id, pipeline_id, stage_id")
+      .eq("id", data.opportunityId)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (!opp || !canAccessOpportunityRow(access, opp)) throw new Error("لا تملك صلاحية الإرسال لهذه التذكرة");
+    if (!opp.contact_id) throw new Error("التذكرة بلا جهة اتصال");
+    const ownerId = opp.owner_agent_id ?? userId;
+
+    // The owner's connected number (or the default number of their department membership).
+    let accountId: string | null = null;
+    const { data: own } = await db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).eq("owner_user_id", ownerId).eq("status", "connected").limit(1).maybeSingle();
+    accountId = own?.id ?? null;
+    if (!accountId) {
+      const { data: member } = await db.from("org_department_members").select("default_channel_account_id").eq("organization_id", organizationId).eq("user_id", ownerId).eq("is_active", true).not("default_channel_account_id", "is", null).limit(1).maybeSingle();
+      if (member?.default_channel_account_id) {
+        const { data: acc } = await db.from("msg_channel_accounts").select("id").eq("id", member.default_channel_account_id).eq("organization_id", organizationId).eq("status", "connected").maybeSingle();
+        accountId = acc?.id ?? null;
+      }
+    }
+    if (!accountId) throw new Error("لا يوجد رقم واتساب متصل لمالك هذه التذكرة. أسند التذكرة لمندوب لديه رقم متصل.");
+
+    const r = await sendWelcomeMessage({ organizationId, opportunityId: opp.id, contactId: opp.contact_id, sendingAccountId: accountId, renderedText: data.text, sentByUserId: userId });
+    if (!r.sent) {
+      const why = r.reason === "no_phone" ? "لا يوجد رقم واتساب لهذا العميل" : r.reason === "account_unavailable" ? "رقم الإرسال غير متاح" : r.reason ?? "تعذّر الإرسال";
+      throw new Error(`لم تُرسل الرسالة: ${why}`);
+    }
+
+    // Sent: now (and only now) the ticket moves from the first stage to the second.
+    if (opp.pipeline_id && opp.stage_id) {
+      const { data: stages } = await db.from("crm_pipeline_stages").select("id, ord").eq("pipeline_id", opp.pipeline_id).order("ord", { ascending: true });
+      const list = (stages ?? []) as { id: string }[];
+      if (list.length > 1 && list[0]!.id === opp.stage_id) {
+        await db.from("opp_opportunities").update({ stage_id: list[1]!.id, stage: "contacted", first_response_at: new Date().toISOString() }).eq("id", opp.id).eq("organization_id", organizationId);
+      }
+    }
+    return { sessionId: r.sessionId ?? null };
+  });
