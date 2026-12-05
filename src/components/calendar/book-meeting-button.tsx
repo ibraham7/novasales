@@ -16,7 +16,7 @@ import { MeetingDetails } from "./meeting-details";
  * organization and the person may book. In a chat it can also offer free times and put one into the message box
  * (the person reads and sends it; nothing is sent from here).
  */
-export function BookMeetingButton(props: { contactId?: string | null; contactName?: string | null; opportunityId?: string | null; leadId?: string | null; ownerId?: string | null; onInsertText?: (text: string) => void; className?: string }) {
+export function BookMeetingButton(props: { contactId?: string | null; contactName?: string | null; opportunityId?: string | null; leadId?: string | null; ownerId?: string | null; onInsertText?: (text: string) => void; className?: string; iconOnly?: boolean }) {
   const stateFn = useServerFn(getCalendarState);
   const listFn = useServerFn(listEntityMeetings);
   const suggestFn = useServerFn(suggestMeetingTimes);
@@ -37,7 +37,11 @@ export function BookMeetingButton(props: { contactId?: string | null; contactNam
   return (
     <>
       <div className={props.className ?? "flex flex-wrap items-center gap-2"}>
-        <Button size="sm" variant="outline" className="gap-1" onClick={() => setOpen(true)}><CalendarPlus className="h-4 w-4" />حجز موعد</Button>
+        {props.iconOnly ? (
+          <Button size="icon" variant="outline" className="h-9 w-9" aria-label="حجز موعد" title="حجز موعد" onClick={() => setOpen(true)}><CalendarPlus className="h-4 w-4" /></Button>
+        ) : (
+          <Button size="sm" variant="outline" className="gap-1" onClick={() => setOpen(true)}><CalendarPlus className="h-4 w-4" />حجز موعد</Button>
+        )}
         {count > 0 && <Button size="sm" variant="ghost" onClick={() => setListOpen(true)}>مواعيده ({count})</Button>}
         {props.onInsertText && <Button size="sm" variant="ghost" onClick={() => setOfferOpen(true)}>اقترح أوقاتاً</Button>}
       </div>

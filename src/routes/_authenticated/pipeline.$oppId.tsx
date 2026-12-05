@@ -151,7 +151,7 @@ function PipelineOppDetail() {
         )}
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
           <SyncHistoryButton oppId={oppId} />
-          <BookMeetingButton opportunityId={oppId} ownerId={ws.owner?.id ?? null} contactId={ws.contact?.id ?? null} contactName={ws.contact?.name ?? null} />
+          <BookMeetingButton iconOnly opportunityId={oppId} ownerId={ws.owner?.id ?? null} contactId={ws.contact?.id ?? null} contactName={ws.contact?.name ?? null} />
           <DeleteOpportunityButton oppId={oppId} contactName={ws.contact?.name ?? null} onDeleted={() => nav({ to: "/pipeline" })} />
         </div>
       </div>
@@ -1841,8 +1841,8 @@ function DeleteOpportunityButton({
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 gap-1">
-          <Archive className="h-4 w-4" /> أرشفة
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" aria-label="أرشفة" title="أرشفة">
+          <Archive className="h-4 w-4" />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent dir="rtl">
@@ -1887,14 +1887,15 @@ function SyncHistoryButton({ oppId }: { oppId: string }) {
   return (
     <Button validate
       variant="ghost"
-      size="sm"
-      className="gap-1"
+      size="icon"
+      className="h-9 w-9"
+      aria-label="مزامنة"
       disabled={mut.isPending}
       onClick={() => mut.mutate()}
       data-tour="tk-sync"
       title="جلب سجل الرسائل من واتساب"
     >
-      <RefreshCw className={cn("h-4 w-4", mut.isPending && "animate-spin")} /> مزامنة
+      <RefreshCw className={cn("h-4 w-4", mut.isPending && "animate-spin")} />
     </Button>
   );
 }
