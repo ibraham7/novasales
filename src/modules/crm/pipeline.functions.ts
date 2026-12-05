@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
 
+/** A ticket title that is just a dash (or nothing) is not a name. */
+function isRealTitle(t: unknown): t is string {
+  return typeof t === "string" && t.replace(/[\s\-—–_.]/g, "").length > 0;
+}
+
 export const listStages = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin } = await import("@/platform/workspace/workspace.server");
   const db = supabaseAdmin as any;
@@ -231,7 +236,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       const latest = linked[0];
       const account = accountsById.get(latest?.channel_account_id);
       return {
-        ...o, labels: labelsByOpp.get(o.id) ?? [], notes_text: notesByOpp.get(o.id) ?? "", contact_name: contact?.display_name || contact?.full_name || o.title,
+        ...o, labels: labelsByOpp.get(o.id) ?? [], notes_text: notesByOpp.get(o.id) ?? "", contact_name: contact?.display_name || contact?.full_name || (isRealTitle(o.title) ? o.title : null) || (latest?.peer_identifier ? `+${String(latest.peer_identifier).replace(/\D/g, "")}` : null) || "بدون اسم",
         contact_avatar: storedAvatar.get(o.contact_id) ?? contact?.avatar_url, contact_phone: latest?.peer_identifier,
         owner_name: owner?.full_name, owner_avatar: owner?.avatar_url,
         channel: latest?.channel, account_name: account?.display_name,
