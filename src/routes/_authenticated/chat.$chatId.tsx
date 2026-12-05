@@ -303,11 +303,17 @@ function ChatView() {
     const vv = window.visualViewport;
     const el = shellRef.current;
     if (!vv || !el) return;
+    const reset = () => {
+      el.style.height = "";
+      el.style.top = "";
+      el.style.bottom = "";
+    };
     const apply = () => {
-      if (window.innerWidth >= 1024) {
-        el.style.height = "";
-        el.style.top = "";
-        el.style.bottom = "";
+      // The window follows the visible area only while the keyboard is open. Otherwise the page's own full-screen box is right; following
+      // the visible area then made the window slide (blank bands above and below) whenever the page was pulled up or down.
+      const keyboardOpen = window.innerHeight - vv.height > 120 && vv.scale <= 1.05;
+      if (window.innerWidth >= 1024 || !keyboardOpen) {
+        reset();
         return;
       }
       el.style.height = `${vv.height}px`;
@@ -315,15 +321,18 @@ function ChatView() {
       el.style.bottom = "auto";
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
     };
+    // Pulling the page past its edges (the rubber band) must not move the chat.
+    const html = document.documentElement;
+    const oldOverscroll = html.style.overscrollBehavior;
+    if (window.innerWidth < 1024) html.style.overscrollBehavior = "none";
     apply();
     vv.addEventListener("resize", apply);
     vv.addEventListener("scroll", apply);
     return () => {
       vv.removeEventListener("resize", apply);
       vv.removeEventListener("scroll", apply);
-      el.style.height = "";
-      el.style.top = "";
-      el.style.bottom = "";
+      html.style.overscrollBehavior = oldOverscroll;
+      reset();
     };
   }, [chatReady]);
 
