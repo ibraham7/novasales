@@ -424,40 +424,9 @@ export const quickAssignOpportunity = createServerFn({ method: "POST" })
 
     const action: "assign" | "transfer" = opp.owner_agent_id ? "transfer" : "assign";
 
-    // Advance the opportunity to the next stage first (cheap + instant on the
-    // board), then run the assignment which may talk to WhatsApp.
-    const advanceStage = (async () => {
-      try {
-        const { data: cur } = await db
-          .from("opp_opportunities")
-          .select("id, pipeline_id, stage_id")
-          .eq("id", data.opportunityId)
-          .eq("organization_id", organizationId)
-          .maybeSingle();
-        if (!cur?.pipeline_id || !cur?.stage_id) return;
-        const { data: stages } = await db
-          .from("crm_pipeline_stages")
-          .select("id, ord")
-          .eq("pipeline_id", cur.pipeline_id)
-          .order("ord", { ascending: true });
-        const idx = (stages ?? []).findIndex((s: any) => s.id === cur.stage_id);
-        if (idx === 0 && stages && stages.length > 1) {
-          await db
-            .from("opp_opportunities")
-            .update({
-              stage_id: stages[1].id,
-              stage: "contacted",
-              first_response_at: new Date().toISOString(),
-            })
-            .eq("id", cur.id)
-            .eq("organization_id", organizationId);
-        }
-      } catch (e) {
-        console.error("[quickAssign] stage advance failed", e);
-      }
-    })();
-
-    const [result] = await Promise.all([
+    // The ticket moves to the "first message sent" stage only when a message really goes out (see sendFirstTicketMessage and the
+    // WhatsApp webhook), not when it is merely assigned.
+    const result = await
       performAssignment({
         action,
         leadId,
@@ -465,9 +434,7 @@ export const quickAssignOpportunity = createServerFn({ method: "POST" })
         toUserId: data.toUserId,
         sendWelcome: await boardWelcomeEnabled(db, organizationId),
         reason: data.reason ?? (action === "transfer" ? "نقل من واجهة القمع" : "إسناد من واجهة القمع"),
-      }),
-      advanceStage,
-    ]);
+      });
 
     return result;
   });

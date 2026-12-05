@@ -42,7 +42,7 @@ import {
   Star,
 } from "lucide-react";
 import { NoteItem } from "@/components/crm/note-item";
-import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity } from "@/modules/crm";
+import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity, sendFirstTicketMessage } from "@/modules/crm";
 import { usePermission } from "@/platform/rbac/use-permission";
 import { VoicePlayer } from "@/components/chat/voice-player";
 import {
@@ -123,7 +123,7 @@ function PipelineOppDetail() {
   const ws = wsQ.data;
 
   return (
-    <div className="h-screen flex flex-col min-h-0" dir="rtl">
+    <div className="h-dvh flex flex-col min-h-0" dir="rtl">
       {/* Top bar */}
       <div className="border-b bg-card px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button variant="ghost" size="sm" onClick={() => nav({ to: "/pipeline" })}>
@@ -680,9 +680,18 @@ function MergedChatPane({
     onError: (e: any) => toast.error(e?.message ?? "فشل تعديل الرسالة"),
   });
 
+  const sendFirst = useServerFn(sendFirstTicketMessage);
   const sendMut = useMutation({
     mutationFn: (payload: { text: string; isInternal: boolean; replyToMessageId?: string }) => {
-      if (!primarySessionId) throw new Error("لا توجد جلسة مرتبطة بعد. قم بإسناد الفرصة أولاً لبدء المحادثة.");
+      if (!primarySessionId) {
+        // No chat yet: the first message starts it, from the owner's WhatsApp number.
+        if (payload.isInternal) throw new Error("ابدأ المحادثة أولاً بإرسال رسالة للعميل");
+        return sendFirst({ data: { opportunityId, text: payload.text } }).then((res: any) => {
+          qc.invalidateQueries({ queryKey: ["merged-chat", opportunityId] });
+          qc.invalidateQueries({ queryKey: ["opp-workspace", opportunityId] });
+          return res;
+        });
+      }
       markSelfSend();
       return send({ data: { chatId: primarySessionId, text: payload.text, isInternal: payload.isInternal, replyToMessageId: payload.replyToMessageId } as any });
     },
@@ -1145,7 +1154,7 @@ function ChatComposer({
       base64: string;
       caption?: string;
     }) => {
-      if (!chatId) throw new Error("لا توجد جلسة مرتبطة. قم بإسناد الفرصة أولاً.");
+      if (!chatId) throw new Error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
       markSelfSend();
       const rid = replyTo?.id && !String(replyTo.id).startsWith("tmp-") ? replyTo.id : undefined;
       return sendMedia({ data: { chatId, ...payload, replyToMessageId: rid } as any });
