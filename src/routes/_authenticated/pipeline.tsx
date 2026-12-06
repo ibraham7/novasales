@@ -1180,6 +1180,22 @@ const KanbanCard = memo(function KanbanCard({
 
   const canDrag = useFinePointer();
   const touchDragRef = useTouchCardDrag(opp.id, opp.stage_id, onMove, onCardDrop);
+  // A card dropped on this one by touch (see useTouchCardDrag) is placed through this card's own column.
+  const dropHere = useRef(onCardDrop);
+  dropHere.current = onCardDrop;
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
+  useEffect(() => {
+    const el = touchDragRef.current;
+    if (!el) return;
+    const handler = (e: Event) => {
+      const d = (e as CustomEvent<{ draggedId: string; after: boolean }>).detail;
+      if (dropHere.current) dropHere.current(d.draggedId, opp.id, !!d.after);
+      else if (opp.stage_id) onMoveRef.current(d.draggedId, opp.stage_id); // no ordering here: at least move it into this stage
+    };
+    el.addEventListener("nova-card-drop", handler);
+    return () => el.removeEventListener("nova-card-drop", handler);
+  }, [opp.id, touchDragRef]);
   const doubleOwned = useConflictOpportunityIds().has(opp.id);
 
   return (
@@ -1510,11 +1526,13 @@ function useTouchCardDrag(
 
     function onTouchEnd() {
       const target = dragging ? over?.dataset.stageId : undefined;
-      const cardTarget = dragging ? overCard?.dataset.oppId : undefined;
+      const cardEl = dragging ? overCard : null;
       const after = overAfter;
-      const { oppId: id, currentStageId: from, onMove: move, onCardDrop: dropOnCard } = latest.current;
+      const { oppId: id, currentStageId: from, onMove: move } = latest.current;
       cleanup();
-      if (cardTarget && dropOnCard) dropOnCard(id, cardTarget, after);
+      // The card that was dropped ON answers for its own column: the dragged card's column knows nothing of the target's tickets, so
+      // dropping onto a card of another stage used to do nothing at all.
+      if (cardEl) cardEl.dispatchEvent(new CustomEvent("nova-card-drop", { detail: { draggedId: id, after } }));
       else if (target && target !== from) move(id, target);
     }
 
