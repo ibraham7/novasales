@@ -1371,11 +1371,8 @@ function useTouchCardDrag(
     let overCard: HTMLElement | null = null;
     let overAfter = false;
     let startX = 0, startY = 0, x = 0, y = 0, offsetX = 0, offsetY = 0;
-    // The strip of stage names shown while dragging: lifting the finger on a name moves the card to that stage, wherever the board is scrolled.
-    let strip: HTMLElement | null = null;
-    let chip: HTMLElement | null = null;
-    let chipSince = 0;
-    let chipScrolled = false;
+    // How long the finger has rested at a side edge of the board: the board starts to slide only after a short rest.
+    let edgeSince = 0;
 
     const setOver = (column: HTMLElement | null) => {
       if (column === over) return;
@@ -1399,36 +1396,27 @@ function useTouchCardDrag(
     // Scroll the board sideways, and the column's list up or down, while the finger rests near an edge.
     const followFinger = () => {
       if (!dragging) return;
-      // The board no longer slides sideways by itself near the edge: it flew past the column the finger was on. The stage names
-      // below take the card to any stage, and resting on a name for a moment brings that column into view to place the card in it.
-      const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-stage]") ?? null;
-      if (hit !== chip) {
-        chip?.style.setProperty("background", "");
-        chip?.style.setProperty("color", "");
-        chip = hit;
-        chipSince = performance.now();
-        chipScrolled = false;
-        if (chip) {
-          chip.style.background = "var(--primary)";
-          chip.style.color = "var(--primary-foreground)";
-        }
-      }
-      if (chip) {
-        setOver(null);
-        setOverCard(null, false);
-        if (!chipScrolled && performance.now() - chipSince > 600) {
-          chipScrolled = true;
-          document.querySelector<HTMLElement>(`[data-stage-id="${chip.dataset.dropStage}"]`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-        }
-        raf = requestAnimationFrame(followFinger);
-        return;
+      // The board slides sideways only when the finger RESTS near a side edge (a quick pass over the edge does nothing), slowly, and
+      // faster the closer the finger is to the edge. Lifting the finger at once drops the card in the column that is under it.
+      const board = document.querySelector<HTMLElement>("[data-kanban-board]");
+      if (board) {
+        const r = board.getBoundingClientRect();
+        const zone = 56;
+        const depth = x < r.left + zone ? (r.left + zone - x) / zone : x > r.right - zone ? (x - (r.right - zone)) / zone : 0;
+        if (depth > 0) {
+          if (!edgeSince) edgeSince = performance.now();
+          if (performance.now() - edgeSince > 300) {
+            const step = 3 + Math.min(1, depth) * 5;
+            board.scrollLeft += x < r.left + zone ? -step : step;
+          }
+        } else edgeSince = 0;
       }
       // Slowly, and only up or down inside the column under the finger.
       const list = over?.querySelector<HTMLElement>(".overflow-y-auto");
       if (list) {
         const r = list.getBoundingClientRect();
         if (y < r.top + 40) list.scrollTop -= 6;
-        else if (y > r.bottom - 40 - (strip?.offsetHeight ?? 0)) list.scrollTop += 6;
+        else if (y > r.bottom - 40) list.scrollTop += 6;
       }
       setOver(columnAt(x, y));
       const target = cardAt(x, y);
@@ -1445,9 +1433,7 @@ function useTouchCardDrag(
       cancelAnimationFrame(raf);
       ghost?.remove();
       ghost = null;
-      strip?.remove();
-      strip = null;
-      chip = null;
+      edgeSince = 0;
       document.documentElement.classList.remove("card-dragging");
       card.style.opacity = "";
       setOver(null);
@@ -1482,27 +1468,6 @@ function useTouchCardDrag(
       document.body.appendChild(ghost);
       // While a card is held nothing under the finger may scroll (the board and the lists would move under it).
       document.documentElement.classList.add("card-dragging");
-      const columns = Array.from(document.querySelectorAll<HTMLElement>("[data-kanban-board] [data-stage-id]"));
-      if (columns.length > 1) {
-        strip = document.createElement("div");
-        Object.assign(strip.style, {
-          position: "fixed", left: "0", right: "0", bottom: "0", zIndex: "61", display: "flex", flexWrap: "wrap", gap: "6px",
-          padding: "10px 10px calc(10px + env(safe-area-inset-bottom))", background: "color-mix(in oklab, var(--background) 96%, transparent)",
-          borderTop: "1px solid var(--border)", boxShadow: "0 -8px 24px rgba(0,0,0,0.18)", direction: "rtl",
-        });
-        for (const col of columns) {
-          const el = document.createElement("div");
-          el.dataset.dropStage = col.dataset.stageId;
-          el.textContent = col.dataset.stageName ?? "";
-          const here = col.dataset.stageId === latest.current.currentStageId;
-          Object.assign(el.style, {
-            padding: "9px 14px", borderRadius: "999px", border: "1px solid var(--border)", fontSize: "13px", fontWeight: "600",
-            whiteSpace: "nowrap", background: "var(--muted)", color: "var(--foreground)", opacity: here ? "0.45" : "1",
-          });
-          strip.appendChild(el);
-        }
-        document.body.appendChild(strip);
-      }
       card.style.opacity = "0.35";
       setOver(columnAt(x, y));
       raf = requestAnimationFrame(followFinger);
@@ -1522,15 +1487,12 @@ function useTouchCardDrag(
     }
 
     function onTouchEnd() {
-      const chipStage = dragging ? chip?.dataset.dropStage : undefined;
       const target = dragging ? over?.dataset.stageId : undefined;
-      const cardTarget = dragging && !chipStage ? overCard?.dataset.oppId : undefined;
+      const cardTarget = dragging ? overCard?.dataset.oppId : undefined;
       const after = overAfter;
       const { oppId: id, currentStageId: from, onMove: move, onCardDrop: dropOnCard } = latest.current;
       cleanup();
-      if (chipStage) {
-        if (chipStage !== from) move(id, chipStage);
-      } else if (cardTarget && dropOnCard) dropOnCard(id, cardTarget, after);
+      if (cardTarget && dropOnCard) dropOnCard(id, cardTarget, after);
       else if (target && target !== from) move(id, target);
     }
 
