@@ -66,3 +66,10 @@ test("without an element the card is centered", () => {
   assert.equal(spot.left, 330);
   assert.equal(spot.top, 280);
 });
+
+test("merging two views of the progress never forgets a finished tour", async () => {
+  const { mergeProgress } = await import("../src/modules/onboarding/tour-model.ts");
+  const merged = mergeProgress({ completed: ["welcome", "chat"], skippedAll: false }, { completed: ["chat", "pipeline"], skippedAll: true });
+  assert.deepEqual(merged.completed.sort(), ["chat", "pipeline", "welcome"]);
+  assert.equal(merged.skippedAll, true);
+});
