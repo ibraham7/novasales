@@ -482,7 +482,7 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
     const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
     const { canAccessOpportunityRow, getOpportunityVisibility } = await import("@/platform/rbac/data-scope.server");
     const db = supabaseAdmin as any;
-    const { organizationId } = await getWorkspace();
+    const { organizationId, userId } = await getWorkspace();
 
     // Permissions, the joined rows and the number-to-department links are independent: one parallel round.
     const [access, allRows, accountLinks, trashedIds]: [
@@ -516,14 +516,18 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
     const rows = allRows.filter((row) => !row.opportunity_id || !trashedIds.has(row.opportunity_id));
 
     // نطاق الرؤية: الرقم (حساب القناة) المرتبط بأقسام المستخدم.
-    const seesAll = getOpportunityVisibility(access) === "all";
-    const allowedAccounts = new Set(
-      seesAll
-        ? []
-        : accountLinks
-            .filter((link) => access.departmentIds.includes(link.department_id))
-            .map((link) => link.account_id),
-    );
+    const visibility = getOpportunityVisibility(access);
+    const seesAll = visibility === "all";
+    const departmentAccounts = seesAll
+      ? []
+      : accountLinks.filter((link) => access.departmentIds.includes(link.department_id)).map((link) => link.account_id);
+    // A department supervisor sees every chat on the department's numbers. An agent sees only the chats on a number that is their own
+    // (plus the tickets assigned to them): sharing a department with a colleague must not show that colleague's chats.
+    let allowedAccounts = new Set<string>(departmentAccounts);
+    if (visibility === "own" && departmentAccounts.length) {
+      const { data: owned } = await db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).eq("owner_user_id", userId).in("id", departmentAccounts);
+      allowedAccounts = new Set<string>(((owned ?? []) as { id: string }[]).map((a) => a.id));
+    }
 
     // Profile pictures: the copy kept in our storage (shown through a short-lived link), else the link WhatsApp gave. A problem
     // here (the SQL not installed yet) only means no pictures; the list itself is never held back by it.
