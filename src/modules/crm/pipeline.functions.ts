@@ -90,7 +90,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       /** حدّ خاص بمراحل طلب المستخدم عرض المزيد منها */
       limits: z.record(z.number().int().min(1).max(500)).optional(),
       /** ترتيب التذاكر داخل كل مرحلة (الافتراضي: الأحدث أولاً) */
-      sort: z.enum(["newest", "oldest", "value_desc", "value_asc", "manual"]).optional(),
+      sort: z.enum(["newest", "stage_entered", "oldest", "value_desc", "value_asc", "manual"]).optional(),
       /** Also load every ticket with an unread message, even if it is beyond the newest few of its stage, so it can go to the top. */
       withUnread: z.boolean().optional(),
     }).parse(d ?? {})
@@ -125,6 +125,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       else if (sort === "value_desc") q = q.order("value", { ascending: false, nullsFirst: false }).order("opened_at", { ascending: false });
       else if (sort === "value_asc") q = q.order("value", { ascending: true, nullsFirst: false }).order("opened_at", { ascending: false });
       // The hand-made order; tickets never ordered by hand come after, newest first.
+      else if (sort === "stage_entered") q = q.order("stage_entered_at", { ascending: false, nullsFirst: false }).order("opened_at", { ascending: false });
       else if (sort === "manual") q = q.order("board_pos", { ascending: true, nullsFirst: false }).order("opened_at", { ascending: false });
       else q = q.order("opened_at", { ascending: false });
       q = q.order("id");
@@ -168,6 +169,8 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
     } catch (e) {
       // The hand-made order needs the board_pos column; until its SQL is run the board falls back to newest first.
       if (data.sort === "manual" && /board_pos/i.test((e as Error).message)) rows = await loadRows("newest");
+      // The «latest move first» order needs the stage_entered_at column; without it the board falls back to newest first.
+      else if (data.sort === "stage_entered" && /stage_entered_at/i.test((e as Error).message)) rows = await loadRows("newest");
       else throw e;
     }
     if (!rows.length) return [];

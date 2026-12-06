@@ -40,7 +40,7 @@ import { TicketValueField } from "@/components/crm/ticket-value-field";
 import { ConflictsDialog, useAgentConflicts, useConflictOpportunityIds } from "@/components/pipeline-admin/conflicts-dialog";
 import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-dialog";
 import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
-import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
+import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
 import { Textarea } from "@/components/ui/textarea";
@@ -237,7 +237,7 @@ function PipelinePage() {
       const previous = qc.getQueriesData({ queryKey: ["pipeline-board"] });
       qc.setQueriesData({ queryKey: ["pipeline-board"] }, (data: any) =>
         Array.isArray(data)
-          ? data.map((o: any) => (o.id === v.id ? { ...o, stage_id: v.stageId } : o))
+          ? data.map((o: any) => (o.id === v.id ? { ...o, stage_id: v.stageId, stage_entered_at: new Date().toISOString() } : o))
           : data,
       );
       return { previous };
@@ -594,9 +594,11 @@ function PipelinePage() {
       arr.push(o);
       map.set(o.stage_id, arr);
     });
+    // The latest moves first: also right after a move, before the board has been read again.
+    if (sort === "stage_entered") for (const [stageId, arr] of map) map.set(stageId, sortByStageEntered(arr));
     if (unreadFirst) for (const [stageId, arr] of map) map.set(stageId, floatUnreadFirst(arr));
     return map;
-  }, [filtered, unreadFirst]);
+  }, [filtered, unreadFirst, sort]);
 
   const [dragOver, setDragOver] = useState<string | null>(null);
   // Dragging a card near a column's top or bottom (or the board's sides) scrolls it.
