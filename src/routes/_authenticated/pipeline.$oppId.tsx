@@ -1362,7 +1362,7 @@ function ChatComposer({
         requestAnimationFrame(() => textareaRef.current?.focus());
       }}
       className={cn(
-        "p-3 pb-[calc(env(safe-area-inset-bottom)+16px)] lg:pb-3 border-t flex gap-2 items-end",
+        "p-3 pb-[calc(env(safe-area-inset-bottom)+64px)] lg:pb-3 border-t flex gap-2 items-end",
         isInternal ? "bg-amber-50/50" : "bg-card"
       )}
     >
