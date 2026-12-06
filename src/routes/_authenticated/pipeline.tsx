@@ -608,7 +608,9 @@ function PipelinePage() {
     });
     // The latest moves first: also right after a move, before the board has been read again.
     if (sort === "stage_entered") for (const [stageId, arr] of map) map.set(stageId, sortByStageEntered(arr));
-    if (unreadFirst) for (const [stageId, arr] of map) map.set(stageId, floatUnreadFirst(arr));
+    // A hand-made order, or «last moved first», is the person's own choice: floating the tickets with new messages to the top would put a
+    // ticket back where it was the moment it is dropped between two others.
+    if (unreadFirst && sort !== "manual" && sort !== "stage_entered") for (const [stageId, arr] of map) map.set(stageId, floatUnreadFirst(arr));
     return map;
   }, [filtered, unreadFirst, sort]);
 
@@ -913,7 +915,7 @@ function PipelinePage() {
           size="sm"
           onClick={toggleUnreadFirst}
           className="h-8 text-xs"
-          title="التذكرة اللي تصلها رسالة جديدة تصعد فوراً لأول العمود"
+          title={sort === "manual" || sort === "stage_entered" ? "لا يعمل مع ترتيبك اليدوي ولا مع «آخر نقل أولاً»: اختر ترتيبًا آخر ليصعد ما وصلته رسالة" : "التذكرة اللي تصلها رسالة جديدة تصعد فوراً لأول العمود"}
           data-tour="pipeline-unread-first"
           aria-pressed={unreadFirst}
         >
