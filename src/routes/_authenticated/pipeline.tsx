@@ -288,8 +288,17 @@ function PipelinePage() {
   const reorderFn = useServerFn(reorderBoardColumn);
   const reorderMut = useMutation({
     mutationFn: async (v: { id: string; stageId: string; fromStageId: string | null; orderedIds: string[] }) => {
-      if (v.fromStageId !== v.stageId) await move({ data: { opportunityId: v.id, stageId: v.stageId } });
-      return reorderFn({ data: { stageId: v.stageId, orderedIds: v.orderedIds } });
+      const moved = v.fromStageId !== v.stageId;
+      if (moved) await move({ data: { opportunityId: v.id, stageId: v.stageId } });
+      try {
+        await reorderFn({ data: { stageId: v.stageId, orderedIds: v.orderedIds } });
+        return { moved, orderFailed: null as string | null };
+      } catch (e) {
+        // The ticket has already changed stage: only its place inside the stage failed (e.g. the ordering SQL was never run).
+        // That must not undo the move.
+        if (moved) return { moved, orderFailed: (e as Error).message };
+        throw e;
+      }
     },
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: ["pipeline-board"] });
@@ -307,8 +316,11 @@ function PipelinePage() {
       for (const [key, data] of context?.previous ?? []) qc.setQueryData(key, data);
       toast.error(e.message);
     },
-    // From now on the board shows the agent's own order.
-    onSuccess: () => changeSort("manual"),
+    // From now on the board shows the agent's own order, unless only the order could not be saved: then the ticket simply moved.
+    onSuccess: (r) => {
+      if (r.orderFailed) toast.message(`انتقلت التذكرة، لكن مكانها بين التذاكر ما انحفظ: ${r.orderFailed}`);
+      else changeSort("manual");
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: ["pipeline-board"] }),
   });
   const handleReorder = useCallback(
