@@ -160,7 +160,7 @@ export function OnboardingTour() {
         setReplay(path);
         if (page) openTour(page);
       }}
-      className="fixed bottom-4 left-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-md hover:text-foreground"
+      className={`fixed bottom-4 left-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-md hover:text-foreground ${/^\/chat\/[^/]+/.test(path) ? "max-lg:hidden" : ""}`}
     >
       <HelpCircle className="h-5 w-5" />
     </button>
