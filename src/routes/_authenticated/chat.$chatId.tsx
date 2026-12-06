@@ -297,40 +297,67 @@ function ChatView() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const chatReady = Boolean(data?.chat);
 
-  // On a phone the keyboard shrinks the visible area but not the page, so the page slid up and the messages ended behind the
-  // header. The chat window follows the visible area instead (height and top), and the messages stay at the bottom, above the input.
+  // On a phone the keyboard shrinks the visible area but not the page. While it is open the chat window takes exactly the visible
+  // area (height and offset), the header and the writing bar cannot be dragged (so the page cannot be panned under them), and the
+  // messages stay at the bottom. Android Chrome resizes the page itself (see the viewport meta), so there nothing needs to move.
   useEffect(() => {
     const vv = window.visualViewport;
     const el = shellRef.current;
     if (!vv || !el) return;
+    let frame = 0;
     const reset = () => {
       el.style.height = "";
-      el.style.top = "";
-      el.style.bottom = "";
+      el.style.transform = "";
+      delete el.dataset.keyboard;
     };
     const apply = () => {
-      // The window follows the visible area only while the keyboard is open. Otherwise the page's own full-screen box is right; following
-      // the visible area then made the window slide (blank bands above and below) whenever the page was pulled up or down.
-      const keyboardOpen = window.innerHeight - vv.height > 120 && vv.scale <= 1.05;
+      frame = 0;
+      const typing = document.activeElement === inputRef.current;
+      const gap = window.innerHeight - vv.height;
+      // A pinch zoom also changes the visible area; it is not the keyboard.
+      const keyboardOpen = gap > 120 && (vv.scale <= 1.05 || typing);
       if (window.innerWidth >= 1024 || !keyboardOpen) {
         reset();
         return;
       }
+      el.dataset.keyboard = "1";
       el.style.height = `${vv.height}px`;
-      el.style.top = `${vv.offsetTop}px`;
-      el.style.bottom = "auto";
+      el.style.transform = `translate3d(0, ${vv.offsetTop}px, 0)`;
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
     };
-    // Pulling the page past its edges (the rubber band) must not move the chat.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+    // The keyboard slides in over a few hundred milliseconds and the browser pans the page meanwhile: follow it until it settles.
+    const settle = () => {
+      schedule();
+      for (const ms of [60, 150, 300, 500, 800]) window.setTimeout(schedule, ms);
+    };
     const html = document.documentElement;
     const oldOverscroll = html.style.overscrollBehavior;
     if (window.innerWidth < 1024) html.style.overscrollBehavior = "none";
+    // Dragging the header or the writing bar must not pan the page (the text box itself still scrolls).
+    const bars = Array.from(el.querySelectorAll<HTMLElement>("[data-fixed-bar]"));
+    const block = (event: TouchEvent) => {
+      if (el.dataset.keyboard !== "1") return;
+      if ((event.target as HTMLElement | null)?.closest("textarea, input")) return;
+      event.preventDefault();
+    };
+    for (const bar of bars) bar.addEventListener("touchmove", block, { passive: false });
     apply();
-    vv.addEventListener("resize", apply);
-    vv.addEventListener("scroll", apply);
+    vv.addEventListener("resize", schedule);
+    vv.addEventListener("scroll", schedule);
+    window.addEventListener("scroll", schedule);
+    document.addEventListener("focusin", settle);
+    document.addEventListener("focusout", settle);
     return () => {
-      vv.removeEventListener("resize", apply);
-      vv.removeEventListener("scroll", apply);
+      if (frame) cancelAnimationFrame(frame);
+      vv.removeEventListener("resize", schedule);
+      vv.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule);
+      document.removeEventListener("focusin", settle);
+      document.removeEventListener("focusout", settle);
+      for (const bar of bars) bar.removeEventListener("touchmove", block);
       html.style.overscrollBehavior = oldOverscroll;
       reset();
     };
@@ -579,7 +606,7 @@ function ChatView() {
     <div
       ref={shellRef}
       className={cn(
-        "flex min-h-0 bg-background",
+        "group flex min-h-0 bg-background",
         "fixed inset-0 z-40",
         "lg:static lg:z-auto lg:h-screen",
       )}
@@ -587,7 +614,7 @@ function ChatView() {
       {/* Chat */}
       <div className="flex-1 min-w-0 flex flex-col bg-muted/10">
         {/* Header */}
-        <header className="border-b bg-card shrink-0">
+        <header data-fixed-bar className="border-b bg-card shrink-0">
           <div className="px-2 sm:px-4 py-2.5 flex items-center gap-2 sm:gap-3">
             {/* Mobile back */}
             <Link
@@ -973,7 +1000,7 @@ function ChatView() {
         </div>
 
         {/* Composer */}
-        <div data-tour="chat-composer" className="border-t bg-card shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)] lg:pb-2">
+        <div data-tour="chat-composer" data-fixed-bar className="border-t bg-card shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)] group-data-[keyboard=1]:pb-2 lg:pb-2">
           <div className={cn("px-2 sm:px-3 pt-2 items-center gap-1 overflow-x-auto whitespace-nowrap text-muted-foreground animate-in fade-in-0 slide-in-from-bottom-1 duration-150", toolsOpen ? "flex" : "hidden lg:flex")}>
             <ToolBtn tour="chat-reply" label="رد" onClick={() => pickMessage("reply")}>
               <Reply className="h-4 w-4" />
