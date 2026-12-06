@@ -122,7 +122,12 @@ function PipelinePage() {
   }, [stageLimits]);
   const loadMore = useCallback((stageId: string) => setStageLimits((l) => ({ ...l, [stageId]: (l[stageId] ?? PER_STAGE) + MORE_STEP })), []);
   // How tickets are ordered inside every column; remembered on this device.
-  const [sort, setSort] = useState<BoardSort>("newest");
+  // New tickets and tickets just moved into a stage come first (and stay visible): the plain «newest» order hid a moved older ticket behind the
+  // ten shown per stage. A person who picked another order keeps it.
+  const [sort, setSort] = useState<BoardSort>("stage_entered");
+  // Tickets moved in this visit: always loaded, wherever they rank in their new stage.
+  const [movedIds, setMovedIds] = useState<string[]>([]);
+  const rememberMoved = useCallback((id: string) => setMovedIds((ids) => [id, ...ids.filter((x) => x !== id)].slice(0, 20)), []);
   useEffect(() => {
     try {
       const saved = localStorage.getItem("pipeline-sort");
@@ -158,7 +163,7 @@ function PipelinePage() {
     }
   };
   const boardQ = useQuery({
-    queryKey: ["pipeline-board", deptFilter, agentFilter, loadAll, loadAll ? null : stageLimits, sort, unreadFirst],
+    queryKey: ["pipeline-board", deptFilter, agentFilter, loadAll, loadAll ? null : stageLimits, sort, unreadFirst, movedIds.join(",")],
     queryFn: () =>
       listBoard({
         data: {
@@ -166,6 +171,7 @@ function PipelinePage() {
           ...(agentFilter === "all" ? {} : { ownerAgentId: agentFilter }),
           all: loadAll,
           ...(sort !== "newest" ? { sort } : {}),
+          ...(movedIds.length && !loadAll ? { include: movedIds } : {}),
           ...(unreadFirst && !loadAll ? { withUnread: true } : {}),
           ...(loadAll ? {} : { perStage: PER_STAGE, limits: stageLimits }),
         },
@@ -233,6 +239,7 @@ function PipelinePage() {
       move({ data: { opportunityId: v.id, stageId: v.stageId } }),
     // Move the card at once; the save follows in the background and is undone if it fails.
     onMutate: async (v) => {
+      rememberMoved(v.id);
       await qc.cancelQueries({ queryKey: ["pipeline-board"] });
       const previous = qc.getQueriesData({ queryKey: ["pipeline-board"] });
       qc.setQueriesData({ queryKey: ["pipeline-board"] }, (data: any) =>
@@ -301,6 +308,7 @@ function PipelinePage() {
       }
     },
     onMutate: async (v) => {
+      rememberMoved(v.id);
       await qc.cancelQueries({ queryKey: ["pipeline-board"] });
       const previous = qc.getQueriesData({ queryKey: ["pipeline-board"] });
       qc.setQueriesData({ queryKey: ["pipeline-board"] }, (data: any) => {

@@ -91,6 +91,8 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       limits: z.record(z.number().int().min(1).max(500)).optional(),
       /** ترتيب التذاكر داخل كل مرحلة (الافتراضي: الأحدث أولاً) */
       sort: z.enum(["newest", "stage_entered", "oldest", "value_desc", "value_asc", "manual"]).optional(),
+      /** Tickets just moved by this user: always loaded, even when they are beyond the newest few of their new stage. */
+      include: z.array(z.string().uuid()).max(30).optional(),
       /** Also load every ticket with an unread message, even if it is beyond the newest few of its stage, so it can go to the top. */
       withUnread: z.boolean().optional(),
     }).parse(d ?? {})
@@ -151,6 +153,12 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
           const links = sessions.length ? await readByIds(db, "crm_opportunity_sessions", "opportunity_id,session_ref", sessions.map((x: any) => x.id), organizationId, "session_ref").catch(() => [] as any[]) : [];
           const wanted = [...new Set(links.map((l: any) => l.opportunity_id as string))].filter((id) => !have.has(id));
           for (let i = 0; i < wanted.length; i += 100) out.push(...(await checkedRows(build(sort).in("id", wanted.slice(i, i + 100)))));
+        }
+        // A ticket the user has just moved must be seen in its new stage even when it is older than that stage's newest few.
+        if (data.include?.length) {
+          const have = new Set(out.map((o) => o.id));
+          const wanted = data.include.filter((id) => !have.has(id));
+          if (wanted.length) out.push(...(await checkedRows(build(sort).in("id", wanted))));
         }
       } else {
         const query = build(sort);
