@@ -63,3 +63,16 @@ test("tickets with a new message go to the top, the latest message first; the re
   assert.equal(floatUnreadFirst(calm), calm);
   assert.deepEqual(items.map((o) => o.id), ["a", "b", "c", "d", "e"]);
 });
+
+test("the latest move into a stage comes first; tickets without a date keep their order after them", async () => {
+  const { sortByStageEntered, BOARD_SORTS, isBoardSort } = await import("../src/modules/crm/board-money.ts");
+  const items = [
+    { id: "old", stage_entered_at: "2026-12-01T10:00:00Z" },
+    { id: "none1", stage_entered_at: null },
+    { id: "moved", stage_entered_at: "2026-12-06T16:00:00Z" },
+    { id: "none2" },
+  ];
+  assert.deepEqual(sortByStageEntered(items).map((o) => o.id), ["moved", "old", "none1", "none2"]);
+  assert.equal(items[0]!.id, "old", "the input is not changed");
+  assert.ok(isBoardSort("stage_entered") && BOARD_SORTS.includes("stage_entered"));
+});

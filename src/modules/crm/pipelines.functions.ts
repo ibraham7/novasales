@@ -320,17 +320,22 @@ export const moveOpportunityToStage = createServerFn({ method: "POST" })
       patch.outcome = null;
       patch.closed_at = null;
     }
-    const updateQuery = applyOpportunityScope(
-      db
-        .from("opp_opportunities")
-        .update(patch)
-        .eq("id", data.opportunityId)
-        .eq("organization_id", organizationId)
-        .is("deleted_at", null),
-      access,
-    );
-    if (!updateQuery) throw new Error("غير مسموح بتعديل الفرصة");
-    const { data: opp, error } = await updateQuery.select("id, contact_id, lead_id").single();
+    const runUpdate = (values: Record<string, unknown>) => {
+      const query = applyOpportunityScope(
+        db
+          .from("opp_opportunities")
+          .update(values)
+          .eq("id", data.opportunityId)
+          .eq("organization_id", organizationId)
+          .is("deleted_at", null),
+        access,
+      );
+      if (!query) throw new Error("غير مسموح بتعديل الفرصة");
+      return query.select("id, contact_id, lead_id").single();
+    };
+    // When the ticket entered this stage: the board can show the latest moves first. A database without that column just skips it.
+    let { data: opp, error } = await runUpdate({ ...patch, stage_entered_at: new Date().toISOString() });
+    if (error && /stage_entered_at/i.test(error.message)) ({ data: opp, error } = await runUpdate(patch));
     if (error) throw new Error(error.message);
 
     // Emit the timeline and domain events together; neither depends on the other.

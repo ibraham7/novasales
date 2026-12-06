@@ -1,14 +1,24 @@
 /** Money on the sales board: sort choices, per-currency totals and how amounts are written. Pure, so it is tested without a browser. */
-export const BOARD_SORTS = ["newest", "oldest", "value_desc", "value_asc", "manual"] as const;
+export const BOARD_SORTS = ["newest", "stage_entered", "oldest", "value_desc", "value_asc", "manual"] as const;
 export type BoardSort = (typeof BOARD_SORTS)[number];
 export const BOARD_SORT_LABELS: Record<BoardSort, string> = {
   newest: "الأحدث أولاً",
+  stage_entered: "آخر نقل للمرحلة أولاً",
   oldest: "الأقدم أولاً",
   value_desc: "الأعلى قيمة أولاً",
   value_asc: "الأقل قيمة أولاً",
   manual: "ترتيبي اليدوي",
 };
 export const isBoardSort = (value: unknown): value is BoardSort => (BOARD_SORTS as readonly unknown[]).includes(value);
+
+/** A column ordered by when each ticket entered its stage, the latest first; tickets without a date keep their order after them. */
+export function sortByStageEntered<T extends { stage_entered_at?: string | null }>(items: T[]): T[] {
+  const stamp = (o: T) => (o.stage_entered_at ? Date.parse(o.stage_entered_at) || 0 : 0);
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => stamp(b.item) - stamp(a.item) || a.index - b.index)
+    .map((x) => x.item);
+}
 
 export type Totals = Record<string, number>;
 
