@@ -108,6 +108,11 @@ export function pickTour(pathname: string, tours: Record<string, Tour>, progress
   return null;
 }
 
+/** Two views of the same member's progress become one that has everything either has seen: a save can never forget a tour. */
+export function mergeProgress(a: TourProgress, b: TourProgress): TourProgress {
+  return { completed: [...new Set([...a.completed, ...b.completed])].slice(0, 100), skippedAll: a.skippedAll || b.skippedAll };
+}
+
 export function markCompleted(progress: TourProgress, tourId: string): TourProgress {
   return progress.completed.includes(tourId) ? progress : { ...progress, completed: [...progress.completed, tourId] };
 }

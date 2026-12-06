@@ -3,10 +3,11 @@ import { useLocation } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, ChevronLeft, ChevronRight, HelpCircle, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getTourState, saveTourProgress } from "@/modules/onboarding/progress.functions";
 import { TOURS } from "@/modules/onboarding/tours";
-import { EMPTY_PROGRESS, clampStep, markCompleted, pageTourId, pickTour, placeCard, type Tour, type TourProgress, type TourStep } from "@/modules/onboarding/tour-model";
+import { EMPTY_PROGRESS, clampStep, markCompleted, mergeProgress, pageTourId, pickTour, placeCard, type Tour, type TourProgress, type TourStep } from "@/modules/onboarding/tour-model";
 
 type Box = { top: number; left: number; width: number; height: number };
 
@@ -36,8 +37,10 @@ export function OnboardingTour() {
   const saveFn = useServerFn(saveTourProgress);
   const state = useQuery({ queryKey: ["tour-state"], queryFn: () => stateFn(), staleTime: Infinity, retry: false });
   const save = useMutation({
-    mutationFn: (v: { completeTour?: string; skipAll?: boolean }) => saveFn({ data: v }),
-    onSuccess: (next: TourProgress) => qc.setQueryData(["tour-state"], (old: any) => (old ? { ...old, progress: next } : old)),
+    mutationFn: (v: { completeTour?: string; skipAll?: boolean; completed?: string[] }) => saveFn({ data: v }),
+    // The saved answer is merged into what the screen already knows, never put in its place: a slower earlier save must not bring a finished tour back.
+    onSuccess: (next: TourProgress) => qc.setQueryData(["tour-state"], (old: any) => (old ? { ...old, progress: mergeProgress(old.progress, next) } : old)),
+    onError: () => toast.error("تعذر حفظ أنك تخطيت الشرح، قد يظهر من جديد"),
   });
 
   const enabled = state.data?.enabled === true;
@@ -125,12 +128,14 @@ export function OnboardingTour() {
         setReplay(null);
         return;
       }
-      save.mutate(all ? { completeTour: tour.id, skipAll: true } : { completeTour: tour.id });
+      const known: TourProgress | undefined = (qc.getQueryData(["tour-state"]) as any)?.progress;
+      const completed = markCompleted(known ?? progress, tour.id).completed;
       qc.setQueryData(["tour-state"], (old: any) =>
         old ? { ...old, progress: { ...markCompleted(old.progress, tour.id), skippedAll: all || old.progress.skippedAll } } : old,
       );
+      save.mutate(all ? { completeTour: tour.id, skipAll: true, completed } : { completeTour: tour.id, completed });
     },
-    [tour, replay, save, qc],
+    [tour, replay, save, qc, progress],
   );
 
   useEffect(() => {
@@ -155,7 +160,7 @@ export function OnboardingTour() {
         setReplay(path);
         if (page) openTour(page);
       }}
-      className="fixed bottom-4 left-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-md hover:text-foreground"
+      className={`fixed bottom-4 left-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-md hover:text-foreground ${/^\/chat\/[^/]+/.test(path) ? "max-lg:hidden" : ""}`}
     >
       <HelpCircle className="h-5 w-5" />
     </button>
