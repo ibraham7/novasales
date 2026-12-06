@@ -288,3 +288,14 @@
     font-family: "Cairo", "Tajawal", system-ui, sans-serif;
   }
 }
+
+/* A ticket card is being dragged on a touch screen: nothing under the finger may scroll or select. */
+html.card-dragging [data-kanban-board],
+html.card-dragging [data-kanban-board] [data-stage-id] .overflow-y-auto {
+  overflow: hidden !important;
+  touch-action: none !important;
+}
+html.card-dragging body {
+  user-select: none;
+  -webkit-user-select: none;
+}
