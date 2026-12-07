@@ -34,3 +34,15 @@ test("the page head script: default light; dark when chosen; follows the device 
   assert.deepEqual(boot("garbage", true), { dark: false, scheme: "light" });
   assert.doesNotThrow(() => boot("throws", true));
 });
+
+test("palettes: only the known colours count; the head script sets the saved one", async () => {
+  const { isPalette, PALETTE_KEY } = await import("../src/lib/theme.ts");
+  for (const ok of ["green", "blue", "pink", "purple", "orange"]) assert.equal(isPalette(ok), true);
+  for (const bad of ["", "red", null]) assert.equal(isPalette(bad), false);
+  const attrs: Record<string, string> = {};
+  const root = { classList: { add: () => {} }, style: {} as Record<string, string>, setAttribute: (k: string, v: string) => { attrs[k] = v; } };
+  const store = { getItem: (k: string) => (k === PALETTE_KEY ? "pink" : k === THEME_KEY ? "dark" : null) };
+  new Function("localStorage", "window", "document", THEME_BOOT_SCRIPT)(store, { matchMedia: () => ({ matches: false }) }, { documentElement: root });
+  assert.equal(attrs["data-palette"], "pink");
+  assert.equal(root.style.colorScheme, "dark");
+});

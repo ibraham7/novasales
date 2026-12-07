@@ -63,102 +63,114 @@
 
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.99 0.005 130);
-  --foreground: oklch(0.2 0.03 180);
+  /* The colour family. The default is the green the system always had; a palette (below) only changes these four. */
+  --brand-h: 165;
+  --brand-c: 0.14;
+  --wall-h: 85;
+  --bubble-h: 140;
+  --background: oklch(0.99 0.005 var(--brand-h));
+  --foreground: oklch(0.2 0.03 var(--brand-h));
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.03 180);
+  --card-foreground: oklch(0.2 0.03 var(--brand-h));
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.03 180);
-  --primary: oklch(0.62 0.14 165);
-  --primary-foreground: oklch(0.99 0.005 130);
-  --secondary: oklch(0.96 0.015 165);
-  --secondary-foreground: oklch(0.3 0.05 180);
-  --muted: oklch(0.96 0.008 180);
-  --muted-foreground: oklch(0.5 0.02 180);
-  --accent: oklch(0.94 0.03 165);
-  --accent-foreground: oklch(0.3 0.05 180);
+  --popover-foreground: oklch(0.2 0.03 var(--brand-h));
+  --primary: oklch(0.62 var(--brand-c) var(--brand-h));
+  --primary-foreground: oklch(0.99 0.005 var(--brand-h));
+  --secondary: oklch(0.96 0.015 var(--brand-h));
+  --secondary-foreground: oklch(0.3 0.05 var(--brand-h));
+  --muted: oklch(0.96 0.008 var(--brand-h));
+  --muted-foreground: oklch(0.5 0.02 var(--brand-h));
+  --accent: oklch(0.94 0.03 var(--brand-h));
+  --accent-foreground: oklch(0.3 0.05 var(--brand-h));
   --destructive: oklch(0.58 0.22 27);
   --destructive-foreground: oklch(0.99 0.005 130);
   --success: oklch(0.68 0.16 155);
   --success-foreground: oklch(0.99 0.005 130);
   --warning: oklch(0.75 0.15 75);
   --warning-foreground: oklch(0.25 0.05 60);
-  --border: oklch(0.9 0.01 180);
-  --input: oklch(0.9 0.01 180);
-  --ring: oklch(0.62 0.14 165);
-  --chart-1: oklch(0.62 0.14 165);
+  --border: oklch(0.9 0.01 var(--brand-h));
+  --input: oklch(0.9 0.01 var(--brand-h));
+  --ring: oklch(0.62 var(--brand-c) var(--brand-h));
+  --chart-1: oklch(0.62 var(--brand-c) var(--brand-h));
   --chart-2: oklch(0.68 0.16 155);
   --chart-3: oklch(0.55 0.15 200);
   --chart-4: oklch(0.75 0.15 75);
   --chart-5: oklch(0.6 0.2 25);
-  --sidebar: oklch(0.22 0.04 180);
-  --sidebar-foreground: oklch(0.9 0.01 180);
-  --sidebar-primary: oklch(0.62 0.14 165);
-  --sidebar-primary-foreground: oklch(0.99 0.005 130);
-  --sidebar-accent: oklch(0.28 0.04 180);
-  --sidebar-accent-foreground: oklch(0.95 0.008 180);
-  --sidebar-border: oklch(0.28 0.04 180);
-  --sidebar-ring: oklch(0.62 0.14 165);
+  --sidebar: oklch(0.22 0.04 var(--brand-h));
+  --sidebar-foreground: oklch(0.9 0.01 var(--brand-h));
+  --sidebar-primary: oklch(0.62 var(--brand-c) var(--brand-h));
+  --sidebar-primary-foreground: oklch(0.99 0.005 var(--brand-h));
+  --sidebar-accent: oklch(0.28 0.04 var(--brand-h));
+  --sidebar-accent-foreground: oklch(0.95 0.008 var(--brand-h));
+  --sidebar-border: oklch(0.28 0.04 var(--brand-h));
+  --sidebar-ring: oklch(0.62 var(--brand-c) var(--brand-h));
   --stage-lead: oklch(0.72 0.02 250);
   --stage-qualified: oklch(0.62 0.16 245);
   --stage-negotiation: oklch(0.72 0.16 55);
   --stage-won: oklch(0.68 0.16 155);
   --stage-lost: oklch(0.62 0.22 27);
-  --chat-wallpaper: oklch(0.94 0.012 85);
-  --chat-out: oklch(0.95 0.06 140);
+  --chat-wallpaper: oklch(0.94 0.012 var(--wall-h));
+  --chat-out: oklch(0.95 0.06 var(--bubble-h));
   --chat-out-foreground: oklch(0.22 0.02 230);
   --chat-in: oklch(1 0 0);
   --chat-meta: oklch(0.55 0.02 230);
 }
 
+/* Night: true black and greys (like WhatsApp and X at night), with the palette colour only on buttons, links and my own bubbles. */
 .dark {
-  --background: oklch(0.15 0.03 180);
-  --foreground: oklch(0.95 0.008 180);
-  --card: oklch(0.2 0.035 180);
-  --card-foreground: oklch(0.95 0.008 180);
-  --popover: oklch(0.2 0.035 180);
-  --popover-foreground: oklch(0.95 0.008 180);
-  --primary: oklch(0.7 0.15 165);
-  --primary-foreground: oklch(0.15 0.03 180);
-  --secondary: oklch(0.25 0.04 180);
-  --secondary-foreground: oklch(0.95 0.008 180);
-  --muted: oklch(0.25 0.04 180);
-  --muted-foreground: oklch(0.7 0.02 180);
-  --accent: oklch(0.3 0.05 165);
-  --accent-foreground: oklch(0.95 0.008 180);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.95 0 0);
+  --card: oklch(0.19 0 0);
+  --card-foreground: oklch(0.95 0 0);
+  --popover: oklch(0.19 0 0);
+  --popover-foreground: oklch(0.95 0 0);
+  --primary: oklch(0.72 var(--brand-c) var(--brand-h));
+  --primary-foreground: oklch(0.15 0 0);
+  --secondary: oklch(0.24 0 0);
+  --secondary-foreground: oklch(0.95 0 0);
+  --muted: oklch(0.24 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --accent: oklch(0.28 0.03 var(--brand-h));
+  --accent-foreground: oklch(0.95 0 0);
   --destructive: oklch(0.65 0.2 22);
-  --destructive-foreground: oklch(0.98 0.005 180);
+  --destructive-foreground: oklch(0.98 0 0);
   --success: oklch(0.7 0.16 155);
-  --success-foreground: oklch(0.15 0.03 180);
+  --success-foreground: oklch(0.15 0 0);
   --warning: oklch(0.75 0.15 75);
   --warning-foreground: oklch(0.15 0.03 60);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.7 0.15 165);
-  --chart-1: oklch(0.7 0.15 165);
+  --ring: oklch(0.72 var(--brand-c) var(--brand-h));
+  --chart-1: oklch(0.72 var(--brand-c) var(--brand-h));
   --chart-2: oklch(0.75 0.17 155);
   --chart-3: oklch(0.65 0.16 200);
   --chart-4: oklch(0.78 0.15 75);
   --chart-5: oklch(0.68 0.2 25);
-  --sidebar: oklch(0.12 0.03 180);
-  --sidebar-foreground: oklch(0.9 0.01 180);
-  --sidebar-primary: oklch(0.7 0.15 165);
-  --sidebar-primary-foreground: oklch(0.15 0.03 180);
-  --sidebar-accent: oklch(0.22 0.04 180);
-  --sidebar-accent-foreground: oklch(0.95 0.008 180);
+  --sidebar: oklch(0.11 0 0);
+  --sidebar-foreground: oklch(0.9 0 0);
+  --sidebar-primary: oklch(0.72 var(--brand-c) var(--brand-h));
+  --sidebar-primary-foreground: oklch(0.15 0 0);
+  --sidebar-accent: oklch(0.21 0 0);
+  --sidebar-accent-foreground: oklch(0.95 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.7 0.15 165);
+  --sidebar-ring: oklch(0.72 var(--brand-c) var(--brand-h));
   --stage-lead: oklch(0.62 0.02 250);
   --stage-qualified: oklch(0.7 0.16 245);
   --stage-negotiation: oklch(0.78 0.16 55);
   --stage-won: oklch(0.72 0.16 155);
   --stage-lost: oklch(0.68 0.22 27);
-  --chat-wallpaper: oklch(0.17 0.02 230);
-  --chat-out: oklch(0.42 0.08 170);
-  --chat-out-foreground: oklch(0.95 0.008 180);
-  --chat-in: oklch(0.25 0.025 230);
-  --chat-meta: oklch(0.72 0.02 220);
+  --chat-wallpaper: oklch(0.12 0 0);
+  --chat-out: oklch(0.4 0.08 var(--brand-h));
+  --chat-out-foreground: oklch(0.96 0 0);
+  --chat-in: oklch(0.23 0 0);
+  --chat-meta: oklch(0.72 0 0);
 }
+
+/* Colour palettes, after the accent colours of well-known apps: Telegram blue, Instagram pink, Discord purple, and orange. */
+:root[data-palette="blue"] { --brand-h: 240; --brand-c: 0.15; --wall-h: 240; --bubble-h: 240; }
+:root[data-palette="pink"] { --brand-h: 355; --brand-c: 0.18; --wall-h: 355; --bubble-h: 355; }
+:root[data-palette="purple"] { --brand-h: 280; --brand-c: 0.17; --wall-h: 280; --bubble-h: 280; }
+:root[data-palette="orange"] { --brand-h: 50; --brand-c: 0.16; --wall-h: 60; --bubble-h: 60; }
 
 /* A faint dotted pattern over the chat colour (like a messaging app's wallpaper), for both day and night. */
 @utility bg-chat-pattern {
