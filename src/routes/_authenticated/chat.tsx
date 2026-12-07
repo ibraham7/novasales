@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-start";
 
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -240,6 +241,23 @@ function ChatLayout() {
     }, 300);
   });
 
+  // A supervisor sees several agents' chats and can show one agent's only. The list comes from the chats on screen, so a member who
+  // sees only their own chats gets no choice.
+  const [agent, setAgent] = useState<string>("all");
+  const agents = useMemo(() => {
+    const byId = new Map<string, { id: string; name: string; count: number }>();
+    for (const chat of chats as any[]) {
+      const id = chat.owner_id ?? "none";
+      const row = byId.get(id) ?? { id, name: chat.owner_id ? chat.owner_name ?? "مندوب" : "غير مسندة", count: 0 };
+      row.count++;
+      byId.set(id, row);
+    }
+    return [...byId.values()].sort((a, b) => (a.id === "none" ? 1 : b.id === "none" ? -1 : a.name.localeCompare(b.name, "ar")));
+  }, [chats]);
+  useEffect(() => {
+    if (agent !== "all" && !agents.some((a) => a.id === agent)) setAgent("all");
+  }, [agent, agents]);
+
   const filtered =
     useMemo(() => {
       const value =
@@ -248,6 +266,9 @@ function ChatLayout() {
       const list = chats.filter(
         (chat) => {
           if (!passesFilter(chat, metaQ.data?.chats ?? {}, filter)) {
+            return false;
+          }
+          if (agent !== "all" && ((chat as any).owner_id ?? "none") !== agent) {
             return false;
           }
 
@@ -278,6 +299,7 @@ function ChatLayout() {
       search,
       filter,
       metaQ.data,
+      agent,
     ]);
 
   const unreadTotal =
@@ -456,6 +478,21 @@ function ChatLayout() {
               className="h-9 pr-9 rounded-lg bg-muted/60 border-0"
             />
           </div>
+
+          {agents.length > 1 && (
+            <select
+              aria-label="المندوب"
+              data-tour="chat-agent-filter"
+              value={agent}
+              onChange={(e) => setAgent(e.target.value)}
+              className={cn("h-9 w-full rounded-lg border px-2 text-sm bg-background", agent !== "all" && "border-primary text-primary font-semibold")}
+            >
+              <option value="all">كل المندوبين ({chats.length})</option>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>{a.name} ({a.count})</option>
+              ))}
+            </select>
+          )}
 
           {/* Tabs */}
           <div data-tour="chat-tabs" className="flex gap-2 overflow-x-auto">
