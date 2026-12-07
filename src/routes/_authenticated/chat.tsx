@@ -51,6 +51,7 @@ import { TrashChatsDialog } from "@/components/chat/trash-chats-dialog";
 
 import {
   listChatsEnriched,
+  getPipelinePageMeta,
 } from "@/modules/crm";
 
 import {
@@ -244,6 +245,10 @@ function ChatLayout() {
   // A supervisor sees several agents' chats and can show one agent's only. The list comes from the chats on screen, so a member who
   // sees only their own chats gets no choice.
   const [agent, setAgent] = useState<string>("all");
+  // Only supervisors and managers (who see more than their own tickets) get the agent filter; an agent never does.
+  const pageMetaFn = useServerFn(getPipelinePageMeta);
+  const pageMetaQ = useQuery({ queryKey: ["pipeline-page-meta"], queryFn: () => pageMetaFn(), staleTime: 60_000, retry: false });
+  const isSupervisor = !!pageMetaQ.data && pageMetaQ.data.visibility !== "own";
   const agents = useMemo(() => {
     const byId = new Map<string, { id: string; name: string; count: number }>();
     for (const chat of chats as any[]) {
@@ -255,8 +260,8 @@ function ChatLayout() {
     return [...byId.values()].sort((a, b) => (a.id === "none" ? 1 : b.id === "none" ? -1 : a.name.localeCompare(b.name, "ar")));
   }, [chats]);
   useEffect(() => {
-    if (agent !== "all" && !agents.some((a) => a.id === agent)) setAgent("all");
-  }, [agent, agents]);
+    if (agent !== "all" && (!isSupervisor || !agents.some((a) => a.id === agent))) setAgent("all");
+  }, [agent, agents, isSupervisor]);
 
   const filtered =
     useMemo(() => {
@@ -479,7 +484,7 @@ function ChatLayout() {
             />
           </div>
 
-          {agents.length > 1 && (
+          {isSupervisor && agents.length > 1 && (
             <select
               aria-label="المندوب"
               data-tour="chat-agent-filter"
