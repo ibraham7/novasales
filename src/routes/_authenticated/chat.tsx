@@ -242,8 +242,8 @@ function ChatLayout() {
     }, 300);
   });
 
-  // A supervisor sees several agents' chats and can show one agent's only. The list comes from the chats on screen, so a member who
-  // sees only their own chats gets no choice.
+  // A supervisor sees several agents' chats and can show one agent's only. The list is every member the viewer may see, with the number of
+  // chats each has on screen (zero too).
   const [agent, setAgent] = useState<string>("all");
   // Only supervisors and managers (who see more than their own tickets) get the agent filter; an agent never does.
   const pageMetaFn = useServerFn(getPipelinePageMeta);
@@ -251,6 +251,13 @@ function ChatLayout() {
   const isSupervisor = !!pageMetaQ.data && pageMetaQ.data.visibility !== "own";
   const agents = useMemo(() => {
     const byId = new Map<string, { id: string; name: string; count: number }>();
+    // Every member the viewer may see is offered, also the ones with no chats yet.
+    const meta: any = pageMetaQ.data;
+    const allowed: string[] | null = meta?.filterMemberIds ?? null;
+    for (const m of (meta?.members ?? []) as any[]) {
+      if (allowed && !allowed.includes(m.user_id)) continue;
+      byId.set(m.user_id, { id: m.user_id, name: m.full_name || "مندوب", count: 0 });
+    }
     for (const chat of chats as any[]) {
       const id = chat.owner_id ?? "none";
       const row = byId.get(id) ?? { id, name: chat.owner_id ? chat.owner_name ?? "مندوب" : "غير مسندة", count: 0 };
@@ -258,7 +265,7 @@ function ChatLayout() {
       byId.set(id, row);
     }
     return [...byId.values()].sort((a, b) => (a.id === "none" ? 1 : b.id === "none" ? -1 : a.name.localeCompare(b.name, "ar")));
-  }, [chats]);
+  }, [chats, pageMetaQ.data]);
   useEffect(() => {
     if (agent !== "all" && (!isSupervisor || !agents.some((a) => a.id === agent))) setAgent("all");
   }, [agent, agents, isSupervisor]);
