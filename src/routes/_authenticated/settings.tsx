@@ -43,6 +43,14 @@ function SettingsLayout() {
     const policy = getRoutePolicy(tab.to);
     return !policy || (policy.superAdminOnly ? isSuper : isSuper || hasAnyPermission(perms, policy.anyOf));
   });
+  // الفوترة صفحة مستقلة من القائمة الجانبية: بدون عنوان وتبويبات الإعدادات.
+  if (location.pathname === "/settings/billing") {
+    return (
+      <div className="p-3 sm:p-6 max-w-6xl mx-auto" dir="rtl">
+        <Outlet />
+      </div>
+    );
+  }
   return (
     <div className="p-3 sm:p-6 max-w-6xl mx-auto" dir="rtl">
       <h1 className="text-2xl font-bold mb-6">الإعدادات</h1>
