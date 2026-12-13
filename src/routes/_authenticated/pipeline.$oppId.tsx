@@ -61,7 +61,8 @@ import { listFiles, createUploadUrl, registerFile, deleteFile } from "@/modules/
 import { listMembers, listDepartments } from "@/modules/organization";
 import { quickAssignOpportunity } from "@/modules/assignments/lead-assignments.functions";
 import { listPipelines } from "@/modules/crm";
-import { getMergedChatForOpportunity, sendMessageFn, sendMediaMessageFn, deleteMessageFn, editMessageFn, syncOpportunityHistory, reactToMessageFn } from "@/modules/messaging";
+import { DIRECT_UPLOAD_OVER_BYTES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_LABEL, uploadChatMediaDirect } from "@/components/chat/direct-media-upload";
+import { getMergedChatForOpportunity, sendMessageFn, sendMediaMessageFn, createChatMediaUploadFn, deleteMessageFn, editMessageFn, syncOpportunityHistory, reactToMessageFn } from "@/modules/messaging";
 import { ForwardDialog } from "@/components/chat/forward-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { BookMeetingButton } from "@/components/calendar/book-meeting-button";
@@ -1131,6 +1132,7 @@ function ChatComposer({
 }) {
   const qc = useQueryClient();
   const sendMedia = useServerFn(sendMediaMessageFn);
+  const createMediaUpload = useServerFn(createChatMediaUploadFn);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -1151,7 +1153,8 @@ function ChatComposer({
       kind: "image" | "video" | "audio" | "document";
       fileName: string;
       mimeType: string;
-      base64: string;
+      base64?: string;
+      storagePath?: string;
       caption?: string;
     }) => {
       if (!chatId) throw new Error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
@@ -1187,8 +1190,8 @@ function ChatComposer({
     if (!files || files.length === 0) return;
     const accepted: File[] = [];
     for (const file of Array.from(files)) {
-      if (file.size > 20 * 1024 * 1024) {
-        toast.error(`${file.name}: الحد الأقصى 20MB`);
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        toast.error(`${file.name}: الحد الأقصى ${MAX_ATTACHMENT_LABEL}`);
         continue;
       }
       accepted.push(file);
@@ -1216,9 +1219,12 @@ function ChatComposer({
     for (let idx = 0; idx < previewItems.length; idx++) {
       const item = previewItems[idx];
       try {
-        const base64 = await fileToBase64(item.file, (p) =>
-          setProgress((prev) => ({ ...prev, [item.id]: p }))
-        );
+        const direct = item.file.size > DIRECT_UPLOAD_OVER_BYTES;
+        if (direct && !chatId) throw new Error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
+        const storagePath = direct ? await uploadChatMediaDirect(createMediaUpload as any, chatId as string, item.file) : undefined;
+        const base64 = direct
+          ? undefined
+          : await fileToBase64(item.file, (p) => setProgress((prev) => ({ ...prev, [item.id]: p })));
         // Animate the remaining share while the request is in flight.
         const timer = window.setInterval(() => {
           setProgress((prev) => {
@@ -1232,6 +1238,7 @@ function ChatComposer({
             fileName: item.file.name,
             mimeType: item.file.type || "application/octet-stream",
             base64,
+            storagePath,
             caption: idx === 0 ? previewCaption.trim() || undefined : undefined,
           });
           setProgress((prev) => ({ ...prev, [item.id]: 100 }));

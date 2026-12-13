@@ -4,6 +4,7 @@ export {
   getChatWithMessages,
   sendMessageFn,
   sendMediaMessageFn,
+  createChatMediaUploadFn,
   deleteMessageFn,
   editMessageFn,
   createChatFromContact,

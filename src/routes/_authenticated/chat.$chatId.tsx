@@ -59,7 +59,9 @@ import {
   sendMessageFn,
   listChatTextTemplates,
   sendMediaMessageFn,
+  createChatMediaUploadFn,
 } from "@/modules/messaging";
+import { DIRECT_UPLOAD_OVER_BYTES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_LABEL, uploadChatMediaDirect } from "@/components/chat/direct-media-upload";
 import { ForwardDialog } from "@/components/chat/forward-dialog";
 import { getInstagramWindowFn } from "@/modules/channels/instagram/instagram.functions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -154,6 +156,7 @@ function ChatView() {
     );
 
   const sendMedia = useServerFn(sendMediaMessageFn);
+  const createMediaUpload = useServerFn(createChatMediaUploadFn);
   const [selectedMessage, setSelectedMessage] = useState<MessageRow | null>(null);
   const [replyMessage, setReplyMessage] = useState<MessageRow | null>(null);
   const [forwardOpen, setForwardOpen] = useState(false);
@@ -175,8 +178,8 @@ function ChatView() {
   function chooseFiles(files: FileList | null) {
     if (!files) return;
     const accepted = Array.from(files).filter((file) => {
-      if (file.size <= 20 * 1024 * 1024) return true;
-      toast.error(`${file.name}: الحد الأقصى 20MB`);
+      if (file.size <= MAX_ATTACHMENT_BYTES) return true;
+      toast.error(`${file.name}: الحد الأقصى ${MAX_ATTACHMENT_LABEL}`);
       return false;
     });
     if (accepted.length) setPreviewItems((current) => [...current, ...makeItems(accepted)]);
@@ -190,18 +193,23 @@ function ChatView() {
     try {
       for (const item of previewItems) {
         setProgress((current) => ({ ...current, [item.id]: 30 }));
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(reader.error);
-          reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-          reader.readAsDataURL(item.file);
-        });
+        const direct = item.file.size > DIRECT_UPLOAD_OVER_BYTES;
+        const storagePath = direct ? await uploadChatMediaDirect(createMediaUpload as any, chatId, item.file) : undefined;
+        const base64 = direct
+          ? undefined
+          : await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = () => reject(reader.error);
+              reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+              reader.readAsDataURL(item.file);
+            });
         await sendMedia({ data: {
           chatId,
           kind: item.kind,
           fileName: item.file.name,
           mimeType: item.file.type || "application/octet-stream",
           base64,
+          storagePath,
           caption: sent === 0 ? previewCaption.trim() || undefined : undefined,
           replyToMessageId: replyMessage?.id,
         } });
