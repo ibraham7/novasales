@@ -1085,6 +1085,7 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
       let base64 = data.base64 ?? "";
       // WhatsApp takes a video only up to 16MB: a bigger one is re-encoded to fit and stays a video.
       // Without ffmpeg on the server (or if it fails) it goes as a file instead.
+      const t0 = Date.now();
       if (data.kind === "video" && bytes > WHATSAPP_VIDEO_MAX_BYTES) {
         try {
           if (!signed) throw new Error("no link");
@@ -1099,11 +1100,13 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
           fileName = fileName.replace(/\.[^.]+$/, "") + ".mp4";
           base64 = "";
           await db.from("msg_messages").update({ media_meta: { file_name: fileName, mime_type: mimeType, size: bytes } }).eq("id", msg.id);
+          console.log(`[sendMedia] compressed ${Math.round(fileBytes / 1048576)}MB -> ${Math.round(bytes / 1048576)}MB in ${Math.round((Date.now() - t0) / 1000)}s`);
         } catch (e) {
           console.error("[sendMedia] video compression failed, sending as a file", e instanceof Error ? e.message : e);
           kind = "document";
         }
       }
+      const t1 = Date.now();
       return deliverMedia({
         db,
         organizationId,
@@ -1120,6 +1123,9 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
         quoted: quote.quoted ?? undefined,
         ops,
         risk,
+      }).then((r) => {
+        console.log(`[sendMedia] handed to WhatsApp in ${Math.round((Date.now() - t1) / 1000)}s (${r.sent ? "sent" : "failed"})`);
+        return r;
       });
     })().catch(async (error) => {
       console.error("[sendMedia] background send crashed", error);

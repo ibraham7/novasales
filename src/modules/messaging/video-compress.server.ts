@@ -52,11 +52,13 @@ export async function compressVideoFromUrl(url: string): Promise<Buffer> {
     // To disk as a stream: a video of a few hundred MB must not sit in memory.
     await pipeline(Readable.fromWeb(res.body as any), createWriteStream(input));
     const kbps = videoBitrateFor(await durationSeconds(input));
-    // Low bitrates look better on a smaller picture.
-    const scale = kbps < 900 ? "scale='min(854,iw)':-2" : "scale='min(1280,iw)':-2";
+    // A smaller picture encodes much faster (this runs on a one-core server) and looks better at a low bitrate.
+    const height = kbps < 600 ? 480 : 720;
+    const scale = `scale=-2:'min(${height},ih)'`;
+    // `nice` keeps the app itself responsive while the video is encoded.
     await run(
-      "ffmpeg",
-      ["-y", "-i", input, "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-b:v", `${kbps}k`, "-maxrate", `${Math.floor(kbps * 1.3)}k`, "-bufsize", `${kbps * 2}k`, "-c:a", "aac", "-b:a", `${AUDIO_KBPS}k`, "-movflags", "+faststart", output],
+      "nice",
+      ["-n", "15", "ffmpeg", "-y", "-i", input, "-vf", scale, "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-b:v", `${kbps}k`, "-maxrate", `${Math.floor(kbps * 1.3)}k`, "-bufsize", `${kbps * 2}k`, "-c:a", "aac", "-b:a", `${AUDIO_KBPS}k`, "-movflags", "+faststart", output],
       { timeout: 10 * 60_000, maxBuffer: 10 * 1024 * 1024 },
     );
     const out = await fs.readFile(output);
