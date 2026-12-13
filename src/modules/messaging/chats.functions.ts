@@ -1076,24 +1076,52 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
     if (insertError || !msg) throw new Error(insertError?.message ?? "تعذر حفظ الرسالة");
 
     const { deliverMedia } = await import("./media-delivery");
-    void deliverMedia({
-      db,
-      organizationId,
-      accountId: sess.channel_account_id,
-      messageId: msg.id,
-      // WhatsApp refuses a video over 16MB as a video, but takes it as a file (it still plays).
-      kind: data.kind === "video" && fileBytes > WHATSAPP_VIDEO_MAX_BYTES ? "document" : data.kind,
-      fileName: data.fileName,
-      mimeType: data.mimeType,
-      caption: data.caption,
-      base64: data.base64 ?? "",
-      fileBytes,
-      mediaUrl: signed,
-      number: sendTarget(sess.peer_identifier),
-      quoted: quote.quoted ?? undefined,
-      ops,
-      risk,
-    }).catch(async (error) => {
+    void (async () => {
+      let kind: "image" | "video" | "audio" | "document" = data.kind;
+      let fileName = data.fileName;
+      let mimeType = data.mimeType;
+      let mediaUrl = signed;
+      let bytes = fileBytes;
+      let base64 = data.base64 ?? "";
+      // WhatsApp takes a video only up to 16MB: a bigger one is re-encoded to fit and stays a video.
+      // Without ffmpeg on the server (or if it fails) it goes as a file instead.
+      if (data.kind === "video" && bytes > WHATSAPP_VIDEO_MAX_BYTES) {
+        try {
+          if (!signed) throw new Error("no link");
+          const { compressVideoFromUrl } = await import("./video-compress.server");
+          const out = await compressVideoFromUrl(signed);
+          const { error: upErr } = await db.storage.from("crm-files").upload(storagePath, out, { contentType: "video/mp4", upsert: true });
+          if (upErr) throw new Error(upErr.message);
+          const { data: link } = await db.storage.from("crm-files").createSignedUrl(storagePath, 60 * 60 * 24);
+          mediaUrl = link?.signedUrl ?? signed;
+          bytes = out.length;
+          mimeType = "video/mp4";
+          fileName = fileName.replace(/\.[^.]+$/, "") + ".mp4";
+          base64 = "";
+          await db.from("msg_messages").update({ media_meta: { file_name: fileName, mime_type: mimeType, size: bytes } }).eq("id", msg.id);
+        } catch (e) {
+          console.error("[sendMedia] video compression failed, sending as a file", e instanceof Error ? e.message : e);
+          kind = "document";
+        }
+      }
+      return deliverMedia({
+        db,
+        organizationId,
+        accountId: sess.channel_account_id,
+        messageId: msg.id,
+        kind,
+        fileName,
+        mimeType,
+        caption: data.caption,
+        base64,
+        fileBytes: bytes,
+        mediaUrl,
+        number: sendTarget(sess.peer_identifier),
+        quoted: quote.quoted ?? undefined,
+        ops,
+        risk,
+      });
+    })().catch(async (error) => {
       console.error("[sendMedia] background send crashed", error);
       await db.from("msg_messages").update({ status: "failed" }).eq("id", msg.id).eq("organization_id", organizationId).eq("status", "sending");
     });
