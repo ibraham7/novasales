@@ -908,7 +908,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     };
   });
 
-const MAX_STORED_MEDIA_BYTES = 50 * 1024 * 1024;
+const MAX_STORED_MEDIA_BYTES = 200 * 1024 * 1024;
 const WHATSAPP_VIDEO_MAX_BYTES = 16 * 1024 * 1024;
 
 /** A signed upload link so the browser sends a large file straight to storage (not through the server as base64). */
@@ -973,7 +973,7 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
       if (!fileBytes) throw new Error("لم يصل الملف إلى التخزين، أعد المحاولة");
       if (fileBytes > MAX_STORED_MEDIA_BYTES) {
         void db.storage.from("crm-files").remove([data.storagePath]);
-        throw new Error("الحد الأقصى للملف 50MB");
+        throw new Error("الحد الأقصى للملف 200MB");
       }
     }
     const { ensureLimit } = await import("@/modules/billing/entitlements.server");
