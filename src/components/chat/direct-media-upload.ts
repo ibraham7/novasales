@@ -2,8 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** Bigger files go straight to storage from the browser; smaller ones still travel as base64. */
 export const DIRECT_UPLOAD_OVER_BYTES = 10 * 1024 * 1024;
-export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
-export const MAX_ATTACHMENT_LABEL = "50MB";
+export const MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024;
+export const MAX_ATTACHMENT_LABEL = "200MB";
 
 export async function uploadChatMediaDirect(
   createUrl: (args: { data: { chatId: string; fileName: string } }) => Promise<{ path: string; token: string }>,

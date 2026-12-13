@@ -186,13 +186,14 @@ function ChatView() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  async function sendAttachments() {
-    if (uploading) return;
-    setUploading(true);
-    let sent = 0;
-    try {
-      for (const item of previewItems) {
-        setProgress((current) => ({ ...current, [item.id]: 30 }));
+  // WhatsApp style: pressing send closes the preview at once and the files show in the chat as «sending»;
+  // the upload and the send continue in the background and the server copy replaces the placeholder.
+  const mediaRetry = useRef(new Map<string, () => void>());
+
+  function deliverAttachment(item: PreviewItem, pendingId: string, caption: string | undefined, replyId: string | undefined) {
+    setPending((cur) => cur.map((m) => (m.id === pendingId ? { ...m, status: "sending" } : m)));
+    void (async () => {
+      try {
         const direct = item.file.size > DIRECT_UPLOAD_OVER_BYTES;
         const storagePath = direct ? await uploadChatMediaDirect(createMediaUpload as any, chatId, item.file) : undefined;
         const base64 = direct
@@ -210,24 +211,48 @@ function ChatView() {
           mimeType: item.file.type || "application/octet-stream",
           base64,
           storagePath,
-          caption: sent === 0 ? previewCaption.trim() || undefined : undefined,
-          replyToMessageId: replyMessage?.id,
+          caption,
+          replyToMessageId: replyId,
         } });
-        sent++;
-        setProgress((current) => ({ ...current, [item.id]: 100 }));
+        mediaRetry.current.delete(pendingId);
+        await qc.invalidateQueries({ queryKey: ["chat", chatId] });
+        setPending((cur) => cur.filter((m) => m.id !== pendingId));
+        qc.invalidateQueries({ queryKey: ["chats-enriched"] });
+      } catch (error) {
+        setPending((cur) => cur.map((m) => (m.id === pendingId ? { ...m, status: "failed" } : m)));
+        toast.error(error instanceof Error ? error.message : "فشل إرسال المرفق");
       }
-      setPreviewItems([]);
-      setPreviewCaption("");
-      setReplyMessage(null);
-      setProgress({});
-    } catch (error) {
-      if (sent) setPreviewItems((current) => current.slice(sent));
-      toast.error(error instanceof Error ? error.message : "فشل إرسال المرفق");
-    } finally {
-      setUploading(false);
-      qc.invalidateQueries({ queryKey: ["chat", chatId] });
-      qc.invalidateQueries({ queryKey: ["chats-enriched"] });
-    }
+    })();
+  }
+
+  function sendAttachments() {
+    if (previewItems.length === 0) return;
+    const items = previewItems;
+    const caption = previewCaption.trim() || undefined;
+    const replyId = replyMessage?.id && !String(replyMessage.id).startsWith("pending-") ? replyMessage.id : undefined;
+    setPreviewItems([]);
+    setPreviewCaption("");
+    setReplyMessage(null);
+    setProgress({});
+    items.forEach((item, idx) => {
+      const pendingId = `pending-${crypto.randomUUID()}`;
+      const itemCaption = idx === 0 ? caption : undefined;
+      setPending((cur) => [
+        ...cur,
+        {
+          id: pendingId,
+          from_me: true,
+          content: itemCaption ?? null,
+          status: "sending",
+          created_at: new Date().toISOString(),
+          message_type: item.kind,
+          media_url: item.url,
+          media_meta: { file_name: item.file.name },
+        },
+      ]);
+      mediaRetry.current.set(pendingId, () => deliverAttachment(item, pendingId, itemCaption, replyId));
+      deliverAttachment(item, pendingId, itemCaption, replyId);
+    });
   }
 
   // Voice notes: record in the browser and send as an audio message.
@@ -477,6 +502,8 @@ function ChatView() {
   }
 
   function retrySend(id: string) {
+    const again = mediaRetry.current.get(id);
+    if (again) return again();
     const message = pending.find((m) => m.id === id);
     if (!message || !message.content) return;
     setPending((current) => current.map((m) => (m.id === id ? { ...m, status: "sending" } : m)));

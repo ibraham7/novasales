@@ -1211,46 +1211,73 @@ function ChatComposer({
     setTimeout(() => textareaRef.current?.focus(), 50);
   }
 
-  async function sendPreviewItems() {
-    if (previewItems.length === 0) return;
-    setUploading(true);
-    setProgress(Object.fromEntries(previewItems.map((i) => [i.id, 0])));
-    let failed = 0;
-    for (let idx = 0; idx < previewItems.length; idx++) {
-      const item = previewItems[idx];
+  // WhatsApp style: pressing send closes the preview at once and the files show in the chat as «sending»;
+  // the upload and the send go on in the background and the refreshed chat replaces the placeholders.
+  function setOptimisticStatus(tmpId: string, status: string) {
+    qc.setQueryData(["merged-chat", opportunityId], (old: any) =>
+      old ? { ...old, messages: (old.messages ?? []).map((m: any) => (m.id === tmpId ? { ...m, status } : m)) } : old,
+    );
+  }
+
+  function deliverPreviewItem(item: PreviewItem, tmpId: string, caption: string | undefined) {
+    setOptimisticStatus(tmpId, "sending");
+    void (async () => {
       try {
         const direct = item.file.size > DIRECT_UPLOAD_OVER_BYTES;
-        if (direct && !chatId) throw new Error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
         const storagePath = direct ? await uploadChatMediaDirect(createMediaUpload as any, chatId as string, item.file) : undefined;
-        const base64 = direct
-          ? undefined
-          : await fileToBase64(item.file, (p) => setProgress((prev) => ({ ...prev, [item.id]: p })));
-        // Animate the remaining share while the request is in flight.
-        const timer = window.setInterval(() => {
-          setProgress((prev) => {
-            const cur = prev[item.id] ?? 40;
-            return cur >= 95 ? prev : { ...prev, [item.id]: cur + 3 };
-          });
-        }, 120);
-        try {
-          await mediaMut.mutateAsync({
-            kind: item.kind,
-            fileName: item.file.name,
-            mimeType: item.file.type || "application/octet-stream",
-            base64,
-            storagePath,
-            caption: idx === 0 ? previewCaption.trim() || undefined : undefined,
-          });
-          setProgress((prev) => ({ ...prev, [item.id]: 100 }));
-        } finally {
-          window.clearInterval(timer);
-        }
-      } catch {
-        failed++;
+        const base64 = direct ? undefined : await fileToBase64(item.file);
+        await mediaMut.mutateAsync({
+          kind: item.kind,
+          fileName: item.file.name,
+          mimeType: item.file.type || "application/octet-stream",
+          base64,
+          storagePath,
+          caption,
+        });
+      } catch (e: any) {
+        setOptimisticStatus(tmpId, "failed");
+        toast.error(`${item.file.name}: ${e?.message ?? "فشل الإرسال"}`);
       }
+    })();
+  }
+
+  function sendPreviewItems() {
+    if (previewItems.length === 0) return;
+    if (!chatId) {
+      toast.error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
+      return;
     }
-    if (failed > 0) toast.error(`فشل إرسال ${failed} ملف`);
+    const items = previewItems;
+    const caption = previewCaption.trim() || undefined;
     closePreview();
+    items.forEach((item, idx) => {
+      const tmpId = `tmp-${Date.now()}-${idx}`;
+      qc.setQueryData(["merged-chat", opportunityId], (old: any) =>
+        old
+          ? {
+              ...old,
+              messages: [
+                ...(old.messages ?? []),
+                {
+                  id: tmpId,
+                  session_id: chatId,
+                  content: idx === 0 ? caption ?? null : null,
+                  message_type: item.kind,
+                  media_url: item.url,
+                  media_meta: { file_name: item.file.name },
+                  from_me: true,
+                  direction: "outbound",
+                  is_internal: false,
+                  status: "sending",
+                  created_at: new Date().toISOString(),
+                  _optimistic: true,
+                },
+              ],
+            }
+          : old,
+      );
+      deliverPreviewItem(item, tmpId, idx === 0 ? caption : undefined);
+    });
   }
 
 

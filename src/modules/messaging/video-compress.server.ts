@@ -4,7 +4,9 @@
  * Needs the `ffmpeg` / `ffprobe` programs on the server; without them the caller falls back to a file.
  */
 import { execFile } from "node:child_process";
-import { promises as fs } from "node:fs";
+import { createWriteStream, promises as fs } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -46,7 +48,9 @@ export async function compressVideoFromUrl(url: string): Promise<Buffer> {
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`تعذّر تنزيل الفيديو (${res.status})`);
-    await fs.writeFile(input, Buffer.from(await res.arrayBuffer()));
+    if (!res.body) throw new Error("تعذّر تنزيل الفيديو");
+    // To disk as a stream: a video of a few hundred MB must not sit in memory.
+    await pipeline(Readable.fromWeb(res.body as any), createWriteStream(input));
     const kbps = videoBitrateFor(await durationSeconds(input));
     // Low bitrates look better on a smaller picture.
     const scale = kbps < 900 ? "scale='min(854,iw)':-2" : "scale='min(1280,iw)':-2";
