@@ -908,6 +908,30 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     };
   });
 
+const MAX_STORED_MEDIA_BYTES = 50 * 1024 * 1024;
+const WHATSAPP_VIDEO_MAX_BYTES = 16 * 1024 * 1024;
+
+/** A signed upload link so the browser sends a large file straight to storage (not through the server as base64). */
+export const createChatMediaUploadFn = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ chatId: z.string().uuid(), fileName: z.string().trim().min(1).max(200) }).parse(d))
+  .handler(async ({ data }) => {
+    const [{ getWorkspace, supabaseAdmin }, { requireAnyPermission }] = await Promise.all([
+      import("@/platform/workspace/workspace.server"),
+      import("@/platform/rbac/rbac.server"),
+    ]);
+    const db = supabaseAdmin as any;
+    const { organizationId } = await getWorkspace();
+    await requireAnyPermission(["messaging.send"]);
+    const { data: sess } = await db.from("msg_sessions").select("id").eq("id", data.chatId).eq("organization_id", organizationId).maybeSingle();
+    if (!sess) throw new Error("المحادثة غير موجودة");
+    const dot = data.fileName.lastIndexOf(".");
+    const ext = dot > 0 ? data.fileName.slice(dot + 1).replace(/[^A-Za-z0-9]+/g, "").slice(0, 10).toLowerCase() : "";
+    const path = `chat-media/${organizationId}/${data.chatId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext ? `.${ext}` : ""}`;
+    const { data: signed, error } = await db.storage.from("crm-files").createSignedUploadUrl(path);
+    if (error) throw new Error(error.message);
+    return { path, token: signed?.token as string };
+  });
+
 /**
  * Send an image / video / document / voice-note through Evolution + record it
  * in msg_messages. Client sends base64 payload; we store it in the private
@@ -921,10 +945,13 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
         kind: z.enum(["image", "video", "audio", "document"]),
         fileName: z.string().trim().min(1).max(200),
         mimeType: z.string().trim().min(1).max(200),
-        base64: z.string().min(1), // raw base64 (no data: prefix)
+        base64: z.string().min(1).optional(), // raw base64 (no data: prefix)
+        // A large file is uploaded straight to storage first (createChatMediaUploadFn) and sent from there.
+        storagePath: z.string().max(400).optional(),
         caption: z.string().max(2000).optional(),
         replyToMessageId: z.string().uuid().optional(),
       })
+      .refine((v) => Boolean(v.base64) !== Boolean(v.storagePath), { message: "أرسل الملف كبيانات أو كمسار مرفوع" })
       .parse(d),
   )
   .handler(async ({ data }) => {
@@ -935,7 +962,20 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
     ]);
     const db = supabaseAdmin as any;
     const { userId, organizationId } = await getWorkspace();
-    const fileBytes = Buffer.byteLength(data.base64, "base64");
+    let fileBytes = data.base64 ? Buffer.byteLength(data.base64, "base64") : 0;
+    if (data.storagePath) {
+      const dir = `chat-media/${organizationId}/${data.chatId}`;
+      if (!data.storagePath.startsWith(`${dir}/`) || data.storagePath.includes("..")) throw new Error("مسار الملف غير صالح");
+      const name = data.storagePath.slice(dir.length + 1);
+      const { data: found } = await db.storage.from("crm-files").list(dir, { search: name, limit: 5 });
+      const obj = (found ?? []).find((o: any) => o.name === name);
+      fileBytes = Number(obj?.metadata?.size ?? 0);
+      if (!fileBytes) throw new Error("لم يصل الملف إلى التخزين، أعد المحاولة");
+      if (fileBytes > MAX_STORED_MEDIA_BYTES) {
+        void db.storage.from("crm-files").remove([data.storagePath]);
+        throw new Error("الحد الأقصى للملف 50MB");
+      }
+    }
     const { ensureLimit } = await import("@/modules/billing/entitlements.server");
 
     // Permission, the linked opportunity, the chat and the storage allowance do not depend on each other:
@@ -975,17 +1015,19 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
       import("@/modules/channels/whatsapp/registry.server"),
       import("@/modules/risk/risk.server"),
     ]);
-    const buffer = Buffer.from(data.base64, "base64");
+    const buffer = data.base64 ? Buffer.from(data.base64, "base64") : null;
     const safeName = data.fileName.replace(/[^\w.\-]+/g, "_").slice(0, 120) || "file";
-    const storagePath = `chat-media/${organizationId}/${data.chatId}/${Date.now()}-${safeName}`;
+    const storagePath = data.storagePath ?? `chat-media/${organizationId}/${data.chatId}/${Date.now()}-${safeName}`;
     const storedUrl = `crm-files/${storagePath}`;
 
     // The upload (for our own playback and a link WhatsApp can fetch), the provider, the number's safety
     // check and the quoted message are independent: one parallel round.
     const [signed, providerRef, guard, quote] = await Promise.all([
       (async () => {
-        const { error: upErr } = await db.storage.from("crm-files").upload(storagePath, buffer, { contentType: data.mimeType, upsert: false });
-        if (upErr) throw new Error(`تعذّر رفع الملف: ${upErr.message}`);
+        if (buffer) {
+          const { error: upErr } = await db.storage.from("crm-files").upload(storagePath, buffer, { contentType: data.mimeType, upsert: false });
+          if (upErr) throw new Error(`تعذّر رفع الملف: ${upErr.message}`);
+        }
         const { data: link } = await db.storage.from("crm-files").createSignedUrl(storagePath, 60 * 60 * 24); // 24h
         return link?.signedUrl ?? null;
       })(),
@@ -1018,7 +1060,7 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
           message_type: data.kind,
           content: data.caption ?? null,
           media_url: storedUrl,
-          media_meta: { file_name: data.fileName, mime_type: data.mimeType, size: buffer.length },
+          media_meta: { file_name: data.fileName, mime_type: data.mimeType, size: fileBytes },
           status: "sending",
           sent_by_user_id: userId,
           reply_to_message_id: data.replyToMessageId ?? null,
@@ -1034,23 +1076,52 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
     if (insertError || !msg) throw new Error(insertError?.message ?? "تعذر حفظ الرسالة");
 
     const { deliverMedia } = await import("./media-delivery");
-    void deliverMedia({
-      db,
-      organizationId,
-      accountId: sess.channel_account_id,
-      messageId: msg.id,
-      kind: data.kind,
-      fileName: data.fileName,
-      mimeType: data.mimeType,
-      caption: data.caption,
-      base64: data.base64,
-      fileBytes: buffer.length,
-      mediaUrl: signed,
-      number: sendTarget(sess.peer_identifier),
-      quoted: quote.quoted ?? undefined,
-      ops,
-      risk,
-    }).catch(async (error) => {
+    void (async () => {
+      let kind: "image" | "video" | "audio" | "document" = data.kind;
+      let fileName = data.fileName;
+      let mimeType = data.mimeType;
+      let mediaUrl = signed;
+      let bytes = fileBytes;
+      let base64 = data.base64 ?? "";
+      // WhatsApp takes a video only up to 16MB: a bigger one is re-encoded to fit and stays a video.
+      // Without ffmpeg on the server (or if it fails) it goes as a file instead.
+      if (data.kind === "video" && bytes > WHATSAPP_VIDEO_MAX_BYTES) {
+        try {
+          if (!signed) throw new Error("no link");
+          const { compressVideoFromUrl } = await import("./video-compress.server");
+          const out = await compressVideoFromUrl(signed);
+          const { error: upErr } = await db.storage.from("crm-files").upload(storagePath, out, { contentType: "video/mp4", upsert: true });
+          if (upErr) throw new Error(upErr.message);
+          const { data: link } = await db.storage.from("crm-files").createSignedUrl(storagePath, 60 * 60 * 24);
+          mediaUrl = link?.signedUrl ?? signed;
+          bytes = out.length;
+          mimeType = "video/mp4";
+          fileName = fileName.replace(/\.[^.]+$/, "") + ".mp4";
+          base64 = "";
+          await db.from("msg_messages").update({ media_meta: { file_name: fileName, mime_type: mimeType, size: bytes } }).eq("id", msg.id);
+        } catch (e) {
+          console.error("[sendMedia] video compression failed, sending as a file", e instanceof Error ? e.message : e);
+          kind = "document";
+        }
+      }
+      return deliverMedia({
+        db,
+        organizationId,
+        accountId: sess.channel_account_id,
+        messageId: msg.id,
+        kind,
+        fileName,
+        mimeType,
+        caption: data.caption,
+        base64,
+        fileBytes: bytes,
+        mediaUrl,
+        number: sendTarget(sess.peer_identifier),
+        quoted: quote.quoted ?? undefined,
+        ops,
+        risk,
+      });
+    })().catch(async (error) => {
       console.error("[sendMedia] background send crashed", error);
       await db.from("msg_messages").update({ status: "failed" }).eq("id", msg.id).eq("organization_id", organizationId).eq("status", "sending");
     });

@@ -98,6 +98,13 @@ export function startCampaignTicker() {
       console.error("[conversions] run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { purgeOldOutboundVideos } = await import("@/modules/messaging/media-retention.server");
+      const { removed } = await purgeOldOutboundVideos();
+      if (removed) console.log(`[media] removed ${removed} old sent videos`);
+    } catch (error) {
+      console.error("[media] cleanup failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { notifyDueTasks } = await import("@/modules/notifications/events.server");
       await notifyDueTasks();
     } catch (error) {
