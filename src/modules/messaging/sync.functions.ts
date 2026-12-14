@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { readMessageText, unwrapMessage } from "@/modules/channels/whatsapp/message-text";
 import { z } from "@/lib/validation";
 
 /**
@@ -67,13 +68,22 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
         const extId = r?.key?.id;
         if (!extId || existingSet.has(extId)) continue;
         const fromMe = Boolean(r?.key?.fromMe);
-        const msg = r?.message ?? {};
-        const text =
-          msg?.conversation ??
-          msg?.extendedTextMessage?.text ??
-          msg?.imageMessage?.caption ??
-          msg?.videoMessage?.caption ??
-          "";
+        const read = readMessageText(r?.message);
+        const inner = unwrapMessage(r?.message);
+        const mediaLabel = inner.imageMessage
+          ? "🖼️ صورة"
+          : inner.videoMessage || inner.ptvMessage
+            ? "🎬 فيديو"
+            : inner.audioMessage
+              ? "🎤 رسالة صوتية"
+              : inner.documentMessage
+                ? `📄 ${inner.documentMessage.fileName ?? "ملف"}`
+                : inner.stickerMessage
+                  ? "🙂 ملصق"
+                  : "";
+        // Deletes, key exchange and the like are not chat messages.
+        if (read.ignore && !mediaLabel) continue;
+        const text = read.text || (mediaLabel ? `${mediaLabel} (افتحها من واتساب)` : "");
         const ts = r?.messageTimestamp
           ? new Date(Number(r.messageTimestamp) * 1000).toISOString()
           : new Date().toISOString();
