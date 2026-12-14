@@ -659,13 +659,30 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
             .select("id, contact_id, owner_agent_id, opened_at, source, value")
             .eq("organization_id", organizationId)
             .eq("stage_id", opp.stage_id)
-            .neq("id", opp.id)
             .is("deleted_at", null)
             .order("opened_at", { ascending: false })
             .limit(100);
-          const visibleSibs = (sibs ?? []).filter((sib: any) => canAccessOpportunityRow(access, sib));
+          // The open ticket stays in the list (highlighted), so the list keeps its order while moving through it.
+          const sibList: any[] = [...(sibs ?? [])];
+          if (!sibList.some((x: any) => x.id === opp.id)) sibList.unshift({ id: opp.id, contact_id: opp.contact_id, owner_agent_id: opp.owner_agent_id, opened_at: opp.opened_at, source: opp.source, value: opp.value, department_id: opp.department_id });
+          const visibleSibs = sibList.filter((sib: any) => sib.id === opp.id || canAccessOpportunityRow(access, sib));
           const cids = Array.from(new Set(visibleSibs.map((s: any) => s.contact_id)));
           const oids = Array.from(new Set(visibleSibs.map((s: any) => s.owner_agent_id).filter(Boolean)));
+          // The customer's picture: the stored copy (short-lived link) first, else the link WhatsApp gave.
+          const siblingAvatar = new Map<string, string>();
+          try {
+            if (cids.length) {
+              const { data: av } = await db.from("crm_contacts").select("id, avatar_url, avatar_path").in("id", cids);
+              const { signedAvatars } = await import("@/modules/messaging/avatar.server");
+              const signed = await signedAvatars((av ?? []).map((c: any) => c.avatar_path));
+              for (const c of av ?? []) {
+                const link = (c.avatar_path && signed.get(c.avatar_path)) || c.avatar_url;
+                if (link) siblingAvatar.set(c.id, link);
+              }
+            }
+          } catch {
+            /* the pictures SQL is not installed yet */
+          }
           const [{ data: cs }, { data: ps }] = await Promise.all([
             cids.length
               ? db.from("crm_contacts").select("id, display_name, full_name").in("id", cids)
@@ -681,6 +698,7 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
             siblings.push({
               id: s.id,
               contact_name: c?.display_name ?? c?.full_name ?? "—",
+              contact_avatar: siblingAvatar.get(s.contact_id) ?? null,
               owner_name: s.owner_agent_id ? pm.get(s.owner_agent_id) ?? null : null,
               opened_at: s.opened_at,
               source: s.source,
