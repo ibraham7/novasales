@@ -1011,3 +1011,68 @@ export const sendFirstTicketMessage = createServerFn({ method: "POST" })
     }
     return { sessionId: r.sessionId ?? null };
   });
+
+/** Finds other tickets to merge into the open one: by the customer's name, the ticket title or a phone number. */
+export const searchTicketsForMerge = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ q: z.string().trim().min(2).max(80), excludeId: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => {
+    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { canAccessOpportunityRow } = await import("@/platform/rbac/data-scope.server");
+    const db = supabaseAdmin as any;
+    const { organizationId } = await getWorkspace();
+    const access = await requireAnyPermission(["crm.opportunities.delete", "opportunities.delete", "opportunities.manage"]);
+    const q = data.q.replace(/[,()%*\\]/g, " ").trim();
+    const digits = q.replace(/\D/g, "");
+    const [byName, byPhone] = await Promise.all([
+      db.from("crm_contacts").select("id").eq("organization_id", organizationId).or(`display_name.ilike.%${q}%,full_name.ilike.%${q}%`).limit(50),
+      digits.length >= 4
+        ? db.from("crm_contact_points").select("contact_id").eq("organization_id", organizationId).ilike("identifier", `%${digits}%`).limit(50)
+        : Promise.resolve({ data: [] }),
+    ]);
+    const contactIds = [...new Set([...(byName.data ?? []).map((c: any) => c.id), ...(byPhone.data ?? []).map((c: any) => c.contact_id)])] as string[];
+    let query = db
+      .from("opp_opportunities")
+      .select("id, contact_id, title, source, opened_at, owner_agent_id, department_id")
+      .eq("organization_id", organizationId)
+      .is("deleted_at", null)
+      .neq("id", data.excludeId)
+      .order("opened_at", { ascending: false })
+      .limit(20);
+    query = contactIds.length ? query.or(`contact_id.in.(${contactIds.join(",")}),title.ilike.%${q}%`) : query.ilike("title", `%${q}%`);
+    const { data: opps, error } = await query;
+    if (error) throw new Error(error.message);
+    const visible = (opps ?? []).filter((o: any) => canAccessOpportunityRow(access, o));
+    const ids = [...new Set(visible.map((o: any) => o.contact_id).filter(Boolean))] as string[];
+    const { data: cs } = ids.length ? await db.from("crm_contacts").select("id, display_name, full_name").in("id", ids) : { data: [] };
+    const names = new Map((cs ?? []).map((c: any) => [c.id, c.display_name || c.full_name]));
+    return visible.map((o: any) => ({
+      id: o.id as string,
+      name: (names.get(o.contact_id) as string | undefined) || o.title || "بدون اسم",
+      source: (o.source as string | null) ?? null,
+      opened_at: o.opened_at as string | null,
+    }));
+  });
+
+/** Merges one ticket into another: the chats, the numbers and everything attached move to `keepId`, and `dropId` is archived. */
+export const mergeTickets = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ keepId: z.string().uuid(), dropId: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => {
+    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { canAccessOpportunityRow } = await import("@/platform/rbac/data-scope.server");
+    const db = supabaseAdmin as any;
+    const { organizationId, userId } = await getWorkspace();
+    const access = await requireAnyPermission(["crm.opportunities.delete", "opportunities.delete", "opportunities.manage"]);
+    if (data.keepId === data.dropId) throw new Error("لا يمكن دمج التذكرة مع نفسها");
+    const { data: rows, error: readError } = await db
+      .from("opp_opportunities")
+      .select("id, owner_agent_id, department_id")
+      .eq("organization_id", organizationId)
+      .in("id", [data.keepId, data.dropId]);
+    if (readError) throw new Error(readError.message);
+    if ((rows ?? []).length !== 2 || !(rows ?? []).every((o: any) => canAccessOpportunityRow(access, o))) throw new Error("لا تملك صلاحية دمج هاتين التذكرتين");
+    const { data: result, error } = await db.rpc("crm_merge_tickets", { p_org: organizationId, p_keep: data.keepId, p_drop: data.dropId, p_actor: userId });
+    if (error) throw new Error(error.message?.includes("crm_merge_tickets") ? "ملف SQL الدمج ما انشغّل بعد" : error.message);
+    return result as { sessions_moved: number; numbers_moved: number };
+  });

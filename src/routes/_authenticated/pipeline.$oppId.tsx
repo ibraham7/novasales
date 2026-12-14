@@ -42,7 +42,7 @@ import {
   Star,
 } from "lucide-react";
 import { NoteItem } from "@/components/crm/note-item";
-import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity, sendFirstTicketMessage } from "@/modules/crm";
+import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity, sendFirstTicketMessage, searchTicketsForMerge, mergeTickets } from "@/modules/crm";
 import { usePermission } from "@/platform/rbac/use-permission";
 import { VoicePlayer } from "@/components/chat/voice-player";
 import {
@@ -73,7 +73,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Archive, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
+import { Archive, Merge, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -153,6 +153,7 @@ function PipelineOppDetail() {
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
           <SyncHistoryButton oppId={oppId} />
           <BookMeetingButton iconOnly opportunityId={oppId} ownerId={ws.owner?.id ?? null} contactId={ws.contact?.id ?? null} contactName={ws.contact?.name ?? null} />
+          <MergeTicketButton oppId={oppId} contactName={ws.contact?.name ?? null} />
           <DeleteOpportunityButton oppId={oppId} contactName={ws.contact?.name ?? null} onDeleted={() => nav({ to: "/pipeline" })} />
         </div>
       </div>
@@ -1918,6 +1919,81 @@ function DeleteOpportunityButton({
 }
 
 /* ------------------------ Sync WhatsApp History ------------------------ */
+
+/** Merges another ticket (e.g. the same customer who wrote from a hidden WhatsApp id) into this one. */
+function MergeTicketButton({ oppId, contactName }: { oppId: string; contactName: string | null }) {
+  const canA = usePermission("crm.opportunities.delete");
+  const canB = usePermission("opportunities.delete");
+  const canC = usePermission("opportunities.manage");
+  const qc = useQueryClient();
+  const doSearch = useServerFn(searchTicketsForMerge);
+  const doMerge = useServerFn(mergeTickets);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => setTerm(q.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [q]);
+  const found = useQuery({
+    queryKey: ["merge-search", oppId, term],
+    queryFn: () => doSearch({ data: { q: term, excludeId: oppId } }),
+    enabled: open && term.length >= 2,
+  });
+  const mut = useMutation({
+    mutationFn: () => doMerge({ data: { keepId: oppId, dropId: picked!.id } }),
+    onSuccess: (r: any) => {
+      toast.success(`تم الدمج: نُقلت ${r?.sessions_moved ?? 0} محادثة و${r?.numbers_moved ?? 0} رقم`);
+      setOpen(false);
+      setPicked(null);
+      setQ("");
+      qc.invalidateQueries();
+    },
+    onError: (e: any) => toast.error(e?.message ?? "فشل الدمج"),
+  });
+  if (!(canA || canB || canC)) return null;
+  return (
+    <>
+      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="دمج مع تذكرة أخرى" title="دمج مع تذكرة أخرى" onClick={() => setOpen(true)}>
+        <Merge className="h-4 w-4" />
+      </Button>
+      <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) { setPicked(null); setQ(""); } }}>
+        <DialogContent dir="rtl" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>دمج مع تذكرة أخرى</DialogTitle>
+          </DialogHeader>
+          {!picked ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">ابحث عن التذكرة المكررة (باسم العميل أو رقمه). محادثاتها وأرقامها تنتقل لهذه التذكرة ({contactName ?? "—"}).</p>
+              <Input autoFocus placeholder="اسم العميل أو رقمه" value={q} onChange={(e) => setQ(e.target.value)} />
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {term.length >= 2 && found.isLoading && <div className="py-4 text-center text-xs text-muted-foreground">جارٍ البحث...</div>}
+                {term.length >= 2 && !found.isLoading && (found.data ?? []).length === 0 && <div className="py-4 text-center text-xs text-muted-foreground">ما في نتائج</div>}
+                {(found.data ?? []).map((t: any) => (
+                  <button key={t.id} type="button" onClick={() => setPicked({ id: t.id, name: t.name })} className="block w-full rounded-md border p-2.5 text-right hover:border-primary/50">
+                    <div className="truncate text-sm font-medium">{t.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{[t.source, t.opened_at ? new Date(t.opened_at).toLocaleDateString("ar") : null].filter(Boolean).join(" · ")}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <p className="text-sm leading-6">
+                سيتم نقل محادثات وأرقام <b>{picked.name}</b> إلى هذه التذكرة (<b>{contactName ?? "—"}</b>)، ثم تُؤرشف تذكرة «{picked.name}». تقدر ترجّعها من الأرشيف.
+              </p>
+              <div className="flex gap-2">
+                <Button onClick={() => mut.mutate()} disabled={mut.isPending}>{mut.isPending ? "جارٍ الدمج..." : "تأكيد الدمج"}</Button>
+                <Button variant="outline" onClick={() => setPicked(null)} disabled={mut.isPending}>رجوع</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 function SyncHistoryButton({ oppId }: { oppId: string }) {
   const qc = useQueryClient();
