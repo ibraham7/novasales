@@ -102,10 +102,29 @@ function PipelineOppDetail() {
   // On phones the three columns can't sit side by side, so one is shown at a time.
   const [mobileTab, setMobileTab] = useState<"chat" | "info" | "siblings">("chat");
 
+  const qc = useQueryClient();
   const wsQ = useQuery({
     queryKey: ["opp-workspace", oppId],
     queryFn: () => getWs({ data: { opportunityId: oppId } }),
+    // Moving to another ticket keeps the page on screen (dimmed) until the new one arrives, instead of a blank «loading» page.
+    placeholderData: (prev: any) => prev,
+    staleTime: 15_000,
   });
+  const switching = wsQ.isPlaceholderData;
+  // The next ticket is fetched as soon as a finger or the mouse is on it, so opening it is instant.
+  const getMerged = useServerFn(getMergedChatForOpportunity);
+  const prefetchTicket = (id: string) => {
+    void qc.prefetchQuery({
+      queryKey: ["opp-workspace", id],
+      queryFn: () => getWs({ data: { opportunityId: id } }),
+      staleTime: 15_000,
+    });
+    void qc.prefetchQuery({
+      queryKey: ["merged-chat", id],
+      queryFn: () => getMerged({ data: { opportunityId: id } }),
+      staleTime: 15_000,
+    });
+  };
 
   if (wsQ.isLoading) {
     return <div className="p-6 text-muted-foreground">جارٍ التحميل...</div>;
@@ -124,7 +143,8 @@ function PipelineOppDetail() {
   const ws = wsQ.data;
 
   return (
-    <div className="h-dvh flex flex-col min-h-0" dir="rtl">
+    // The key restarts the page state (drafts, replies) for each ticket, so nothing typed for one customer reaches another.
+    <div key={oppId} className={cn("h-dvh flex flex-col min-h-0 transition-opacity", switching && "opacity-60 pointer-events-none")} dir="rtl">
       {/* Top bar */}
       <div className="border-b bg-card px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button variant="ghost" size="sm" onClick={() => nav({ to: "/pipeline" })}>
@@ -180,6 +200,7 @@ function PipelineOppDetail() {
         <SiblingsColumn
           currentId={oppId}
           siblings={ws.siblings}
+          onPrefetch={prefetchTicket}
           stageName={ws.opportunity.stage_name}
           className={mobileTab === "siblings" ? "flex-1 w-full" : "hidden lg:block"}
         />
@@ -1547,11 +1568,13 @@ function SiblingsColumn({
   siblings,
   stageName,
   className,
+  onPrefetch,
 }: {
   currentId: string;
   siblings: any[];
   stageName: string | null;
   className?: string;
+  onPrefetch?: (id: string) => void;
 }) {
   const position = siblings.findIndex((s) => s.id === currentId) + 1;
   // Keep the open ticket in view, so it is clear where you are in the list.
@@ -1578,6 +1601,8 @@ function SiblingsColumn({
               ref={s.id === currentId ? currentRef : undefined}
               to="/pipeline/$oppId"
               params={{ oppId: s.id }}
+              onPointerEnter={() => s.id !== currentId && onPrefetch?.(s.id)}
+              onTouchStart={() => s.id !== currentId && onPrefetch?.(s.id)}
               className={cn(
                 "flex items-center gap-2.5 rounded-md border p-2.5 transition-colors bg-white dark:bg-slate-800/60",
                 "hover:border-primary/50 hover:shadow-sm",
