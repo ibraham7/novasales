@@ -71,9 +71,14 @@ export async function deliverMedia(input: MediaDeliveryInput) {
     await risk.recordHealthEvent({ orgId: org, accountId: input.accountId, eventType: "send_failed", detail: { error } }).catch(() => {});
   }
 
+  let failedMeta: Record<string, unknown> | null = null;
+  if (error) {
+    const { data: cur } = await db.from("msg_messages").select("media_meta").eq("id", input.messageId).eq("organization_id", org).maybeSingle();
+    failedMeta = { ...((cur?.media_meta as Record<string, unknown> | null) ?? {}), send_error: error.slice(0, 300) };
+  }
   const { error: updateError } = await db
     .from("msg_messages")
-    .update(error ? { status: "failed" } : { status: "sent", external_id: externalId })
+    .update(error ? { status: "failed", media_meta: failedMeta } : { status: "sent", external_id: externalId })
     .eq("id", input.messageId)
     .eq("organization_id", org);
   if (updateError) log.error("[sendMedia] updating the message failed", updateError.message);

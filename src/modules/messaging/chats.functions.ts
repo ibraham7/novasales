@@ -419,6 +419,7 @@ export const sendMessageFn = createServerFn({ method: "POST" })
         message_type: "text",
         content: data.text,
         status,
+        media_meta: sendError ? { send_error: sendError.slice(0, 300) } : {},
         sent_by_user_id: userId,
         reply_to_message_id: data.replyToMessageId ?? null,
         reply_to_snapshot: replySnapshot,
@@ -795,7 +796,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     // 3) accounts, phone labels and the message page all at once
     const [{ data: accs }, { data: plugins }, { data: msgsDesc }] = await Promise.all([
       accIds.length
-        ? db.from("msg_channel_accounts").select("id, display_name").in("id", accIds)
+        ? db.from("msg_channel_accounts").select("id, display_name, status, send_paused_at").in("id", accIds)
         : Promise.resolve({ data: [] }),
       accIds.length
         ? db
@@ -877,6 +878,8 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
           id: s.id,
           account_id: s.channel_account_id,
           account_name: accountLabel(s.channel_account_id, acc),
+          account_status: (acc?.status as string | undefined) ?? null,
+          send_paused: Boolean(acc?.send_paused_at),
         };
       }),
       messages: (msgs ?? []).map((m: any) => {

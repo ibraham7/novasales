@@ -61,6 +61,7 @@ import {
   sendMediaMessageFn,
   createChatMediaUploadFn,
 } from "@/modules/messaging";
+import { friendlySendError } from "@/modules/messaging/send-error";
 import { DIRECT_UPLOAD_OVER_BYTES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_LABEL, uploadChatMediaDirect } from "@/components/chat/direct-media-upload";
 import { ForwardDialog } from "@/components/chat/forward-dialog";
 import { getInstagramWindowFn } from "@/modules/channels/instagram/instagram.functions";
@@ -127,7 +128,7 @@ type MessageRow = {
   created_at: string;
   message_type?: string;
   media_url?: string | null;
-  media_meta?: { file_name?: string | null } | null;
+  media_meta?: { file_name?: string | null; send_error?: string | null } | null;
 };
 
 /** What a media message is called when its file is not available (so a bubble is never just a time). */
@@ -1009,7 +1010,7 @@ function ChatView() {
                             </button>
                           ) : (
                             <span>
-                              • فشل
+                              • فشل — {friendlySendError(message.media_meta?.send_error)}
                             </span>
                           )
                         )}
