@@ -1552,12 +1552,19 @@ function SiblingsColumn({
   stageName: string | null;
   className?: string;
 }) {
+  const position = siblings.findIndex((s) => s.id === currentId) + 1;
+  // Keep the open ticket in view, so it is clear where you are in the list.
+  const currentRef = useRef<HTMLAnchorElement | null>(null);
+  useEffect(() => {
+    currentRef.current?.scrollIntoView({ block: "center" });
+  }, [currentId, siblings.length]);
   return (
     <aside className={cn("lg:w-[280px] shrink-0 overflow-y-auto bg-slate-50 dark:bg-slate-900/40 border-l", className)}>
       <div className="border-b bg-slate-100 dark:bg-slate-900/70 px-3 py-2.5 sticky top-0 z-10">
         <div className="text-xs text-muted-foreground">فرص نفس المرحلة</div>
         <div className="text-sm font-semibold flex items-center gap-2">
           {stageName ?? "—"} <Badge variant="secondary">{siblings.length}</Badge>
+          {position > 0 && <span className="text-xs font-normal text-muted-foreground">أنت عند {position} من {siblings.length}</span>}
         </div>
       </div>
       {siblings.length === 0 ? (
@@ -1567,22 +1574,29 @@ function SiblingsColumn({
           {siblings.map((s) => (
             <Link
               key={s.id}
+              ref={s.id === currentId ? currentRef : undefined}
               to="/pipeline/$oppId"
               params={{ oppId: s.id }}
               className={cn(
-                "block rounded-md border p-2.5 transition-colors bg-white dark:bg-slate-800/60",
+                "flex items-center gap-2.5 rounded-md border p-2.5 transition-colors bg-white dark:bg-slate-800/60",
                 "hover:border-primary/50 hover:shadow-sm",
                 s.id === currentId && "border-primary ring-1 ring-primary bg-primary/5"
               )}
             >
-              <div className="font-medium text-sm truncate">{s.contact_name}</div>
-              <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px] text-muted-foreground">
-                {s.owner_name ? (
-                  <Badge variant="secondary" className="text-[10px]">{s.owner_name}</Badge>
-                ) : (
-                  <Badge variant="outline" className="text-[10px]">غير مسند</Badge>
-                )}
-                {s.source && <span>· {s.source}</span>}
+              <Avatar className="h-9 w-9 shrink-0">
+                {s.contact_avatar && <AvatarImage src={s.contact_avatar} />}
+                <AvatarFallback className="text-xs">{(s.contact_name ?? "?").charAt(0).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium text-sm truncate">{s.contact_name}</div>
+                <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px] text-muted-foreground">
+                  {s.owner_name ? (
+                    <Badge variant="secondary" className="text-[10px]">{s.owner_name}</Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-[10px]">غير مسند</Badge>
+                  )}
+                  {s.source && <span>· {s.source}</span>}
+                </div>
               </div>
             </Link>
           ))}
