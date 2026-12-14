@@ -1287,11 +1287,16 @@ const KanbanCard = memo(function KanbanCard({
                     {opp.unread_count}
                   </Badge>
                 )}
-                {opp.last_message_at && (
+                {opp.last_message_at ? (
                   <span className="text-[10px] text-muted-foreground">
                     {formatRelativeShort(opp.last_message_at)}
                   </span>
-                )}
+                ) : opp.created_at ? (
+                  // A ticket made by hand has no message yet: show when it was created instead of nothing.
+                  <span className="text-[10px] text-muted-foreground" title={new Date(opp.created_at).toLocaleString("ar")}>
+                    أُنشئت {formatRelativeShort(opp.created_at)}
+                  </span>
+                ) : null}
               </div>
 
             </div>
