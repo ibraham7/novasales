@@ -73,7 +73,8 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Archive, Merge, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
+import { friendlySendError } from "@/modules/messaging/send-error";
+import { AlertTriangle, Archive, Merge, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -824,6 +825,18 @@ function MergedChatPane({
         </div>
       )}
 
+      {(data?.sessions ?? []).some((x: any) => x.account_status && x.account_status !== "connected") && (
+        <div className="flex items-center gap-2 bg-red-50 text-red-700 border-b border-red-200 px-3 py-2 text-xs">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>واتساب غير مرتبط بهذا الرقم — الرسائل لن تصل حتى تعيد الربط من الإعدادات ← قنوات الواتساب.</span>
+        </div>
+      )}
+      {(data?.sessions ?? []).some((x: any) => x.send_paused) && (
+        <div className="flex items-center gap-2 bg-amber-50 text-amber-800 border-b border-amber-200 px-3 py-2 text-xs">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>الإرسال من هذا الرقم متوقف مؤقتاً لحمايته من الحظر.</span>
+        </div>
+      )}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-2 bg-[#ece5dd]/30">
         {!data ? (
           <div className="text-center text-muted-foreground text-sm py-12">جارٍ التحميل...</div>
@@ -1044,7 +1057,10 @@ function MergedChatPane({
                     ) : m.status === "delivered" ? (
                       <CheckCheck className="h-3.5 w-3.5" />
                     ) : m.status === "failed" ? (
-                      <span className="text-red-200">فشل</span>
+                      <span className="text-red-200 inline-flex items-center gap-1" title={friendlySendError((m.media_meta as any)?.send_error)}>
+                        <AlertTriangle className="h-3 w-3" />
+                        فشل
+                      </span>
                     ) : m.status === "sending" || m.status === "queued" ? (
                       <Clock className="h-3 w-3" />
                     ) : (
@@ -1052,6 +1068,11 @@ function MergedChatPane({
                     ))}
 
                 </div>
+                {m.from_me && !m.is_internal && m.status === "failed" && (
+                  <div className="mt-1 text-[11px] text-red-100 bg-red-900/30 rounded px-1.5 py-0.5">
+                    {friendlySendError((m.media_meta as any)?.send_error)}
+                  </div>
+                )}
                 {Array.isArray(m.reactions) && m.reactions.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-1">
                     {Object.entries(
