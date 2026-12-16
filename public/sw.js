@@ -36,18 +36,33 @@ self.addEventListener("push", (event) => {
     data = { body: event.data ? event.data.text() : "" };
   }
   const title = data.title || "NovaSales";
+  const isMessage = data.type === "message_in";
   const options = {
     body: data.body || "",
     icon: "/icons/icon-192.png",
     badge: "/icons/badge-72.png",
     dir: "rtl",
     lang: "ar",
+    timestamp: Date.now(),
+    // A customer message looks and sounds like a chat message: one slot per chat, alerting again for each new message.
+    ...(isMessage ? { vibrate: [120, 60, 120], requireInteraction: false } : {}),
     // The same tag replaces the earlier notification instead of stacking a duplicate.
     ...(data.tag ? { tag: data.tag, renotify: true } : {}),
     data: { url: data.url || "/", id: data.id || null },
   };
-  // A push must always show something (browsers require it), then tell the server it did.
-  event.waitUntil(self.registration.showNotification(title, options).then(() => report(data.id, "shown")));
+  event.waitUntil(
+    (async () => {
+      // The site is open and in front: the in-page alert already told them, so no second pop-up for a chat message.
+      // (iPhone/iPad revoke a subscription that ever receives a push without showing it, so they always show.)
+      if (isMessage && !/iPhone|iPad|iPod/.test(self.navigator.userAgent)) {
+        const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        if (windows.some((client) => client.visibilityState === "visible" && client.focused)) return;
+      }
+      // A push must always show something (browsers require it), then tell the server it did.
+      await self.registration.showNotification(title, options);
+      await report(data.id, "shown");
+    })(),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

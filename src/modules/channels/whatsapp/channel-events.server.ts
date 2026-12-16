@@ -415,6 +415,14 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
 
   await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt });
 
+  // The person who owns the ticket hears about the customer's message on their phone/computer (Web Push).
+  // Only live messages (not history replayed after a reconnect).
+  if (!fromMe && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
+    void import("@/modules/notifications/events.server")
+      .then((m) => m.notifyIncomingMessage({ organizationId: orgId, sessionId, externalId, accountOwnerUserId: ctx.ownerUserId ?? null, pushName: pushName ?? null, peer, text: msg.text, mediaKind: msg.mediaKind ?? null }))
+      .catch((e) => console.warn("[push] incoming message notice failed", e instanceof Error ? e.message : e));
+  }
+
   // A reply to an outbound campaign (or a request to stop) is recorded in the background.
   if (!fromMe) {
     void import("@/modules/marketing/outbound-core")

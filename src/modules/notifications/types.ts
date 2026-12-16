@@ -4,6 +4,7 @@
  */
 export const NOTIFICATION_TYPES = {
   lead_created: { label: "عميل جديد", description: "عند إضافة عميل جديد", group: "العملاء" },
+  message_in: { label: "رسالة جديدة من عميل", description: "عند وصول رسالة واتساب جديدة على تذكرتك", group: "المحادثات" },
   assignment: { label: "إسناد عميل أو فرصة", description: "عند إسناد عميل أو فرصة مبيعات إليك", group: "العملاء" },
   sale_created: { label: "عملية بيع جديدة", description: "عند إنشاء عملية بيع", group: "المبيعات" },
   sale_status: { label: "تحديث حالة عملية بيع", description: "عند تأكيد عملية بيع أو إلغائها أو حذفها", group: "المبيعات" },
@@ -41,3 +42,15 @@ export function clip(text: string | null | undefined, max: number): string {
   const clean = String(text ?? "").replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
+
+/** What the notification shows for a message that has no text (WhatsApp shows the same kind of label). */
+export function incomingPreview(text: string | null | undefined, mediaKind?: string | null): string {
+  const clean = clip(text, 120);
+  if (clean) return mediaKind === "image" ? `🖼️ ${clean}` : mediaKind === "video" ? `🎬 ${clean}` : clean;
+  if (mediaKind === "image") return "🖼️ صورة";
+  if (mediaKind === "video") return "🎬 فيديو";
+  if (mediaKind === "audio") return "🎤 رسالة صوتية";
+  if (mediaKind === "document") return "📎 ملف";
+  return "رسالة جديدة";
+}
+
