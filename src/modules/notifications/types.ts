@@ -25,6 +25,8 @@ export type PushPayload = {
   body: string;
   url: string;
   tag?: string;
+  /** A picture for the notification (the customer's photo). https only. */
+  icon?: string;
 };
 
 /**
@@ -38,8 +40,11 @@ export function safeInternalUrl(value: string | null | undefined, fallback = "/"
 }
 
 /** Notification text is plain text and short, so it fits one push message and one lock screen. */
-export function clip(text: string | null | undefined, max: number): string {
-  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+export function clip(text: string | null | undefined, max: number, options?: { keepLines?: boolean }): string {
+  const raw = String(text ?? "");
+  const clean = options?.keepLines
+    ? raw.split(/\r?\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 3).join("\n")
+    : raw.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
@@ -54,3 +59,9 @@ export function incomingPreview(text: string | null | undefined, mediaKind?: str
   return "رسالة جديدة";
 }
 
+
+/** Only a plain https address can be the notification picture; anything else falls back to the app icon. */
+export function safeIconUrl(value: string | null | undefined): string | undefined {
+  const url = String(value ?? "").trim();
+  return /^https:\/\/[^\s"'<>\\]+$/i.test(url) && url.length <= 900 ? url : undefined;
+}

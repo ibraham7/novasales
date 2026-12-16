@@ -37,15 +37,17 @@ self.addEventListener("push", (event) => {
   }
   const title = data.title || "NovaSales";
   const isMessage = data.type === "message_in";
+  // A chat message shows the customer's photo, like WhatsApp; anything that is not a plain https link keeps the app icon.
+  const photo = typeof data.icon === "string" && /^https:\/\//i.test(data.icon) ? data.icon : null;
   const options = {
     body: data.body || "",
-    icon: "/icons/icon-192.png",
+    icon: photo || "/icons/icon-192.png",
     badge: "/icons/badge-72.png",
     dir: "rtl",
     lang: "ar",
     timestamp: Date.now(),
     // A customer message looks and sounds like a chat message: one slot per chat, alerting again for each new message.
-    ...(isMessage ? { vibrate: [120, 60, 120], requireInteraction: false } : {}),
+    ...(isMessage ? { vibrate: [120, 60, 120], requireInteraction: false, actions: [{ action: "open", title: "رد" }] } : {}),
     // The same tag replaces the earlier notification instead of stacking a duplicate.
     ...(data.tag ? { tag: data.tag, renotify: true } : {}),
     data: { url: data.url || "/", id: data.id || null },

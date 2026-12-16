@@ -19,6 +19,22 @@ async function contactName(organizationId: string, contactId?: string | null): P
   return data?.display_name || data?.full_name || null;
 }
 
+/** The customer's photo as a link a phone can load now (a stored copy is signed for an hour), or null. */
+async function contactPicture(organizationId: string, contactId?: string | null): Promise<string | null> {
+  if (!contactId) return null;
+  try {
+    const { data } = await db.from("crm_contacts").select("avatar_url,avatar_path").eq("organization_id", organizationId).eq("id", contactId).maybeSingle();
+    if (data?.avatar_path) {
+      const { signedAvatars } = await import("@/modules/messaging/avatar.server");
+      const signed = (await signedAvatars([data.avatar_path])).get(data.avatar_path);
+      if (signed) return signed;
+    }
+    return data?.avatar_url ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** A new customer: the person it belongs to, or the managers when nobody owns it yet. */
 export const notifyNewCustomer = safe(
   "new customer",
@@ -204,9 +220,10 @@ export const notifyIncomingMessage = safe(
     }
     const recipients = opp?.owner_agent_id ? [opp.owner_agent_id] : input.accountOwnerUserId ? [input.accountOwnerUserId] : await resolveManagerIds(input.organizationId, opp?.department_id);
     if (!recipients.length) return;
-    const [{ data: sess }, savedName] = await Promise.all([
-      db.from("msg_sessions").select("unread_count").eq("id", input.sessionId).maybeSingle(),
+    const [{ data: sess }, savedName, icon] = await Promise.all([
+      db.from("msg_sessions").select("unread_count,profile_pic_url").eq("id", input.sessionId).maybeSingle(),
       contactName(input.organizationId, opp?.contact_id),
+      contactPicture(input.organizationId, opp?.contact_id),
     ]);
     const name = savedName || input.pushName || String(input.peer ?? "").split("@")[0] || "عميل";
     const unread = Number(sess?.unread_count ?? 1);
@@ -216,7 +233,9 @@ export const notifyIncomingMessage = safe(
       type: "message_in",
       userIds: recipients,
       title: clip(name, 80),
-      body: unread > 1 ? clip(`${unread} رسائل جديدة · ${preview}`, 200) : preview,
+      // Like WhatsApp: the message, then how many are waiting.
+      body: unread > 1 ? `${clip(preview, 150)}\n✉️ ${unread} رسائل غير مقروءة` : preview,
+      icon: icon ?? sess?.profile_pic_url ?? null,
       url: opp?.id ? `/pipeline/${opp.id}` : `/chat/${input.sessionId}`,
       tag: `chat:${input.sessionId}`,
       urgency: "high",
