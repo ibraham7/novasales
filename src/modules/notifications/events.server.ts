@@ -5,7 +5,7 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { notifyInBackground, notifyUsers, resolveManagerIds } from "./notify.server";
-import { clip } from "./types";
+import { clip, incomingPreview } from "./types";
 
 const db = supabaseAdmin as any;
 const safe = <T extends unknown[]>(label: string, run: (...args: T) => Promise<void>) =>
@@ -187,3 +187,41 @@ export async function notifyDueTasks(): Promise<{ checked: number }> {
   if (handledDue.size > 5000) handledDue.clear();
   return { checked: fresh.length };
 }
+
+
+/**
+ * A customer wrote: the person who owns the ticket is told, like a WhatsApp message (the customer's name, then the text).
+ * Nobody owns it yet → the number's owner, else the managers. The same chat reuses one notification slot (`tag`).
+ */
+export const notifyIncomingMessage = safe(
+  "incoming message",
+  async (input: { organizationId: string; sessionId: string; externalId?: string | null; accountOwnerUserId?: string | null; pushName?: string | null; peer?: string | null; text?: string | null; mediaKind?: string | null }) => {
+    const { data: link } = await db.from("crm_opportunity_sessions").select("opportunity_id").eq("organization_id", input.organizationId).eq("session_ref", input.sessionId).maybeSingle();
+    let opp: any = null;
+    if (link?.opportunity_id) {
+      const { data } = await db.from("opp_opportunities").select("id,owner_agent_id,department_id,contact_id").eq("organization_id", input.organizationId).eq("id", link.opportunity_id).maybeSingle();
+      opp = data;
+    }
+    const recipients = opp?.owner_agent_id ? [opp.owner_agent_id] : input.accountOwnerUserId ? [input.accountOwnerUserId] : await resolveManagerIds(input.organizationId, opp?.department_id);
+    if (!recipients.length) return;
+    const [{ data: sess }, savedName] = await Promise.all([
+      db.from("msg_sessions").select("unread_count").eq("id", input.sessionId).maybeSingle(),
+      contactName(input.organizationId, opp?.contact_id),
+    ]);
+    const name = savedName || input.pushName || String(input.peer ?? "").split("@")[0] || "عميل";
+    const unread = Number(sess?.unread_count ?? 1);
+    const preview = incomingPreview(input.text, input.mediaKind);
+    await notifyUsers({
+      organizationId: input.organizationId,
+      type: "message_in",
+      userIds: recipients,
+      title: clip(name, 80),
+      body: unread > 1 ? clip(`${unread} رسائل جديدة · ${preview}`, 200) : preview,
+      url: opp?.id ? `/pipeline/${opp.id}` : `/chat/${input.sessionId}`,
+      tag: `chat:${input.sessionId}`,
+      urgency: "high",
+      ttlSeconds: 3600,
+      dedupeKey: `message_in:${input.externalId ?? crypto.randomUUID()}`,
+    });
+  },
+);

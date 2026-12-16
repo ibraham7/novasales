@@ -1,5 +1,6 @@
 import { usePlatformSettings } from "@/modules/superadmin/use-platform-settings";
 import { RealtimeNotifications } from "@/components/realtime-notifications";
+import { NotificationPrompt } from "@/components/notifications/notification-prompt";
 import { PushSync } from "@/components/notifications/push-sync";
 import { forgetThisDevice } from "@/lib/push-device";
 
@@ -496,6 +497,7 @@ export function AppShell({
           <RealtimeNotifications />
           <OnboardingTour />
           <PushSync />
+          <NotificationPrompt />
         </>
       ) : null}
 
