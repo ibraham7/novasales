@@ -61,6 +61,7 @@ import {
   sendMediaMessageFn,
   createChatMediaUploadFn,
 } from "@/modules/messaging";
+import { useMarkRead } from "@/hooks/use-mark-read";
 import { friendlySendError } from "@/modules/messaging/send-error";
 import { DIRECT_UPLOAD_OVER_BYTES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_LABEL, uploadChatMediaDirect } from "@/components/chat/direct-media-upload";
 import { ForwardDialog } from "@/components/chat/forward-dialog";
@@ -324,6 +325,8 @@ function ChatView() {
         },
       }),
   });
+
+  useMarkRead(data?.chat?.id ? [data.chat.id as string] : [], Number((data as any)?.chat?.unread_count ?? 0));
 
   const shellRef = useRef<HTMLDivElement>(null);
   const [awayFromBottom, setAwayFromBottom] = useState(false);

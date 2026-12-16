@@ -3,6 +3,7 @@
  * يستقبل أحداثاً موحّدة (NormalizedEvent) فقط: لا يعرف Evolution ولا WAHA.
  */
 import type { NormalizedEvent, NormalizedMessage } from "./provider";
+import { shouldClearOnPhoneRead } from "./read-rules";
 import { isFreshMessage } from "./agent-start";
 import { getProvider } from "./registry.server";
 
@@ -296,8 +297,12 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
       };
       if (!fromMe && pushName) patch.push_name = pushName;
       if (!fromMe && payloadPic) patch.profile_pic_url = payloadPic;
-      if (!fromMe) patch.unread_count = (existingSess.unread_count ?? 0) + 1;
       await db.from("msg_sessions").update(patch).eq("id", sessionId);
+      if (!fromMe) {
+        // One atomic +1 (two close messages no longer lose a count). Falls back to the old way until the SQL file is run.
+        const { error: bumpError } = await db.rpc("msg_session_bump_unread", { p_session: sessionId });
+        if (bumpError) await db.from("msg_sessions").update({ unread_count: (existingSess.unread_count ?? 0) + 1 }).eq("id", sessionId);
+      }
     } else {
       const { data: s, error: sErr } = await db
         .from("msg_sessions")
@@ -653,8 +658,19 @@ async function onStatus(
         await db.from("msg_messages").update({ status: event.status }).eq("id", chatMsg.id);
       }
     } else if (isRead) {
-      // صاحب الرقم قرأ رسالة العميل من جواله → صفّر عدّاد غير المقروء
-      await db.from("msg_sessions").update({ unread_count: 0 }).eq("id", chatMsg.session_id);
+      // The phone owner read a customer message: clear the counter only when it was the latest incoming one.
+      const { data: latest } = await db
+        .from("msg_messages")
+        .select("id")
+        .eq("session_id", chatMsg.session_id)
+        .eq("organization_id", ctx.orgId)
+        .eq("direction", "inbound")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (shouldClearOnPhoneRead({ readMessageId: chatMsg.id, latestInboundId: latest?.id ?? null })) {
+        await db.from("msg_sessions").update({ unread_count: 0 }).eq("id", chatMsg.session_id).eq("organization_id", ctx.orgId);
+      }
     }
   }
 
@@ -675,6 +691,8 @@ async function onStatus(
   }
 }
 
-async function onChatRead(db: Db, peer: string) {
-  await db.from("msg_sessions").update({ unread_count: 0 }).eq("peer_identifier", peer);
-}
+/**
+ * Providers' "chat unread = 0" updates fire for many reasons (sync, pin, mute...), so they no longer clear anything.
+ * Kept as a no-op so an event of this kind is accepted and ignored.
+ */
+async function onChatRead(_db: Db, _peer: string) {}

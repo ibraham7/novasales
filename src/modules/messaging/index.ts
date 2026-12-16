@@ -11,6 +11,7 @@ export {
   saveChatContactToCrm,
   updateChatContact,
   getMergedChatForOpportunity,
+  markSessionsReadFn,
   reactToMessageFn,
   forwardMessageFn,
   listForwardTargets,
