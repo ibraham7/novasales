@@ -173,15 +173,8 @@ export const getChatWithMessages = createServerFn({ method: "GET" })
       };
     });
 
-    void db
-      .from("msg_sessions")
-      .update({ unread_count: 0 })
-      .eq("id", data.chatId)
-      .eq("organization_id", organizationId)
-      .then(
-        () => undefined,
-        () => undefined,
-      );
+    // Reading is NOT recorded here: a fetch (hover, prefetch, background refresh) is not a person looking at the chat.
+    // The page calls markSessionsReadFn when the chat is open and visible.
     // The customer's picture for the header (the stored copy first, else the link WhatsApp gave); never holds the chat back.
     try {
       if (chat?.contact_id) {
@@ -765,7 +758,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     const linkedIds: string[] = (links ?? []).map((l: any) => l.session_ref).filter(Boolean);
 
     // 2) sessions matching those JIDs org-wide + linked ones, in one round trip
-    const sessionCols = "id, channel_account_id, peer_identifier, last_message_at";
+    const sessionCols = "id, channel_account_id, peer_identifier, last_message_at, unread_count";
     const [byJid, byId] = await Promise.all([
       jids.length
         ? db
@@ -860,16 +853,6 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
         new Date(b.last_message_at ?? 0).getTime() - new Date(a.last_message_at ?? 0).getTime(),
     )[0];
 
-    void db
-      .from("msg_sessions")
-      .update({ unread_count: 0 })
-      .in("id", sessionIds)
-      .eq("organization_id", organizationId)
-      .then(
-        () => undefined,
-        () => undefined,
-      );
-
     return {
       primary_session_id: primary?.id ?? null,
       sessions: sessions.map((s) => {
@@ -878,6 +861,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
           id: s.id,
           account_id: s.channel_account_id,
           account_name: accountLabel(s.channel_account_id, acc),
+          unread_count: Number(s.unread_count ?? 0),
           account_status: (acc?.status as string | undefined) ?? null,
           send_paused: Boolean(acc?.send_paused_at),
         };
@@ -909,6 +893,34 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
         };
       }),
     };
+  });
+
+/**
+ * Records that a person is looking at these chats (open page, visible tab). This is the only place the page clears the unread
+ * counter; fetching a chat never does.
+ */
+export const markSessionsReadFn = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ sessionIds: z.array(z.string().uuid()).min(1).max(20) }).parse(d))
+  .handler(async ({ data }) => {
+    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const db = supabaseAdmin as any;
+    const { organizationId } = await getWorkspace();
+    await requireAnyPermission([
+      "messaging.send",
+      "crm.opportunities.view",
+      "opportunities.view",
+      "opportunities.view_department",
+      "opportunities.view_own",
+    ]);
+    const { error } = await db
+      .from("msg_sessions")
+      .update({ unread_count: 0 })
+      .in("id", data.sessionIds)
+      .eq("organization_id", organizationId)
+      .gt("unread_count", 0);
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
   });
 
 const MAX_STORED_MEDIA_BYTES = 200 * 1024 * 1024;

@@ -73,6 +73,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useMarkRead } from "@/hooks/use-mark-read";
 import { friendlySendError } from "@/modules/messaging/send-error";
 import { AlertTriangle, Archive, Merge, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
 import {
@@ -618,6 +619,7 @@ function MergedChatPane({
 
   const primarySessionId: string | null = data?.primary_session_id ?? null;
   const sessionIds: string[] = (data?.sessions ?? []).map((s: any) => s.id);
+  useMarkRead(sessionIds, (data?.sessions ?? []).reduce((n: number, s: any) => n + Number(s.unread_count ?? 0), 0));
 
   useEffect(() => {
     if (sessionIds.length === 0) return;
