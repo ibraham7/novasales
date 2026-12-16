@@ -1,5 +1,5 @@
 import type { PushResult, VapidKeys } from "./webpush.ts";
-import { clip, safeInternalUrl, type NotificationType, type PushPayload } from "./types.ts";
+import { clip, safeIconUrl, safeInternalUrl, type NotificationType, type PushPayload } from "./types.ts";
 
 const CHUNK = 100;
 const SEND_CONCURRENCY = 6;
@@ -31,6 +31,8 @@ export type NotifyInput = {
   url?: string;
   /** Notifications with the same tag replace each other on the device instead of stacking. */
   tag?: string;
+  /** The customer's picture for a chat notification (https). */
+  icon?: string | null;
   /** The same key never notifies the same person twice (an event processed again, a retried request). */
   dedupeKey?: string;
   /** The person who caused the event does not need to be told about it. */
@@ -103,7 +105,7 @@ async function notifyUsers(input: NotifyInput): Promise<NotifyResult> {
   for (const s of subscriptions) devicesOf.set(s.user_id, [...(devicesOf.get(s.user_id) ?? []), s]);
 
   const title = clip(input.title, 120) || "NovaSales";
-  const body = clip(input.body, 240);
+  const body = clip(input.body, 240, { keepLines: true });
   const url = safeInternalUrl(input.url);
   const key = input.dedupeKey ?? `${input.type}:${crypto.randomUUID()}`;
 
@@ -143,7 +145,7 @@ async function notifyUsers(input: NotifyInput): Promise<NotifyResult> {
   const succeededIds: string[] = [];
   const failures: { id: string; count: number; error: string }[] = [];
   await mapLimit(jobs, SEND_CONCURRENCY, async (job) => {
-    const payload: PushPayload = { id: job.messageId, type: input.type, title, body, url, ...(input.tag ? { tag: input.tag } : {}) };
+    const payload: PushPayload = { id: job.messageId, type: input.type, title, body, url, ...(input.tag ? { tag: input.tag } : {}), ...(safeIconUrl(input.icon) ? { icon: safeIconUrl(input.icon) } : {}) };
     const sent = await sendWebPush({ endpoint: job.sub.endpoint, p256dh: job.sub.p256dh, auth: job.sub.auth }, payload, keys, {
       urgency: input.urgency,
       ttlSeconds: input.ttlSeconds,
