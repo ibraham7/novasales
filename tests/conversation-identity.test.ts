@@ -144,3 +144,32 @@ test("WhatsApp's stored messages: the number and the hidden id side by side are 
   assert.deepEqual(idsFromHistoryRecord({ key: { remoteJid: `${LID}@lid` } }), { phone: null, lid: LID });
   assert.deepEqual(idsFromHistoryRecord(null), { phone: null, lid: null });
 });
+
+test("a join never loses the customer's name: the card that stays takes it from the card that goes", async () => {
+  const db = withMergeRoutine(fakeDb({
+    crm_contacts: [{ id: "cPhone", organization_id: ORG, display_name: null, full_name: null }, { id: "cLid", organization_id: ORG, display_name: "Taha Yahya", full_name: "Taha Yahya" }],
+    crm_contact_points: [point("cPhone", PHONE), point("cLid", LID)],
+    opp_opportunities: [
+      { id: "oPhone", organization_id: ORG, contact_id: "cPhone", stage_id: "s4", opened_at: "2026-12-10T19:43:00Z", deleted_at: null, outcome: null },
+      { id: "oLid", organization_id: ORG, contact_id: "cLid", stage_id: "s1", opened_at: "2026-12-13T12:00:00Z", deleted_at: null, outcome: null },
+    ],
+    crm_pipeline_stages: [{ id: "s1", ord: 0 }, { id: "s4", ord: 3 }],
+    crm_opportunity_sessions: [],
+  }));
+  const kept = await joinCustomers(db, ORG, "cPhone", "cLid");
+  assert.equal(kept, "cPhone", "the ticket further along stays");
+  const card = db.tables.crm_contacts.find((c: any) => c.id === "cPhone");
+  assert.equal(card.display_name, "Taha Yahya");
+  assert.equal(card.full_name, "Taha Yahya");
+});
+
+test("joining two chats gives a nameless card the customer's WhatsApp name", async () => {
+  const db: any = fakeDb({
+    crm_contacts: [{ id: "c1", organization_id: ORG, display_name: null, full_name: null }],
+    crm_contact_points: [point("c1", PHONE), point("c1", LID, false)],
+    msg_sessions: [chat("chatPhone", `${PHONE}@s.whatsapp.net`, "2026-12-10T00:00:00Z"), chat("chatLid", `${LID}@lid`, "2026-12-13T00:00:00Z", { push_name: "Taha Yahya" })],
+  });
+  await joinChats(db, ORG, ACC, "c1");
+  assert.equal(db.tables.crm_contacts[0].display_name, "Taha Yahya");
+  assert.equal(db.tables.msg_sessions[0].push_name, "Taha Yahya");
+});

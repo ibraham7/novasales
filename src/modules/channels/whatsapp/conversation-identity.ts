@@ -130,6 +130,22 @@ export function pickKeeper<T extends { id: string; stage_ord: number; opened_at:
  * database routine the «merge tickets» button uses (chats, numbers, notes, tasks, files all move; the other ticket is archived).
  * Returns the customer that remains. Never throws: a failure only leaves the cards as they were, and is logged.
  */
+/** The name fields of a customer card, read before the card is folded into another one. */
+async function nameSnapshot(db: Db, org: string, contactId: string | null | undefined) {
+  if (!contactId) return null;
+  const { data } = await db.from("crm_contacts").select("display_name, full_name, avatar_url").eq("organization_id", org).eq("id", contactId).maybeSingle();
+  return (data ?? null) as { display_name: string | null; full_name: string | null; avatar_url: string | null } | null;
+}
+
+/** The card that stays takes the name (and picture) of the card that went, wherever its own are empty: the customer never loses their name in a join. */
+async function inheritNames(db: Db, org: string, keepId: string, snap: Awaited<ReturnType<typeof nameSnapshot>>) {
+  if (!snap) return;
+  for (const col of ["display_name", "full_name", "avatar_url"] as const) {
+    if (!snap[col]) continue;
+    await db.from("crm_contacts").update({ [col]: snap[col] }).eq("organization_id", org).eq("id", keepId).is(col, null);
+  }
+}
+
 export async function joinCustomers(db: Db, org: string, a: string, b: string): Promise<string> {
   if (a === b) return a;
   try {
@@ -155,17 +171,20 @@ export async function joinCustomers(db: Db, org: string, a: string, b: string): 
         { ...ob, stage_ord: orders.get(ob.stage_id) ?? -1 },
       );
       if (typeof db.rpc !== "function") return a;
+      const dropName = await nameSnapshot(db, org, drop.contact_id);
       const { error } = await db.rpc("crm_merge_tickets", { p_org: org, p_keep: keep.id, p_drop: drop.id, p_actor: null });
       if (error) {
         console.warn("[identity] could not merge the two tickets of the same customer (run the SQL file 20261214120000_crm_merge_tickets.sql)", error.message);
         return a;
       }
       console.log(`[identity] same customer under two WhatsApp ids: ticket ${drop.id} merged into ${keep.id}`);
+      await inheritNames(db, org, keep.contact_id as string, dropName);
       return keep.contact_id as string;
     }
 
     // At most one of them has an open ticket: that card stays, the other card's numbers move to it.
     const [keepId, dropId] = ob && !oa ? [b, a] : [a, b];
+    const dropName = await nameSnapshot(db, org, dropId);
     const { data: dropPoints } = await db
       .from("crm_contact_points")
       .select("identifier, channel_type")
@@ -190,6 +209,7 @@ export async function joinCustomers(db: Db, org: string, a: string, b: string): 
     await db.from("opp_opportunities").update({ contact_id: keepId }).eq("organization_id", org).eq("contact_id", dropId);
     const { error: delError } = await db.from("crm_contacts").delete().eq("organization_id", org).eq("id", dropId);
     if (delError) console.warn("[identity] the emptied customer card was kept", delError.message);
+    await inheritNames(db, org, keepId, dropName);
     console.log(`[identity] same customer under two WhatsApp ids: card ${dropId} joined into ${keepId}`);
     return keepId;
   } catch (e) {
@@ -256,7 +276,7 @@ export async function joinChats(db: Db, org: string, accountId: string, contactI
   if (forms.length < 2) return null;
   const { data: rows } = await db
     .from("msg_sessions")
-    .select("id, created_at, last_message_at, last_message_preview, unread_count")
+    .select("id, created_at, last_message_at, last_message_preview, unread_count, push_name")
     .eq("organization_id", org)
     .eq("channel_account_id", accountId)
     .in("peer_identifier", forms);
@@ -265,6 +285,7 @@ export async function joinChats(db: Db, org: string, accountId: string, contactI
   const keep = chats[0];
   let unread = Number(keep.unread_count ?? 0);
   let last = keep;
+  let pushName: string | null = keep.push_name ?? null;
   for (const drop of chats.slice(1)) {
     const { error: moveError } = await db.from("msg_messages").update({ session_id: keep.id }).eq("organization_id", org).eq("session_id", drop.id);
     if (moveError) {
@@ -272,6 +293,7 @@ export async function joinChats(db: Db, org: string, accountId: string, contactI
       continue;
     }
     unread += Number(drop.unread_count ?? 0);
+    pushName = pushName ?? drop.push_name ?? null;
     if (Date.parse(drop.last_message_at ?? 0) > Date.parse(last.last_message_at ?? 0)) last = drop;
     // The emptied chat's ticket link now points at the chat that remains (unless it is linked there already).
     const { data: links } = await db.from("crm_opportunity_sessions").select("opportunity_id").eq("organization_id", org).eq("session_ref", drop.id);
@@ -287,6 +309,11 @@ export async function joinChats(db: Db, org: string, accountId: string, contactI
     }
     console.log(`[identity] chat ${drop.id} joined into ${keep.id} (same customer, two WhatsApp ids)`);
   }
-  await db.from("msg_sessions").update({ unread_count: unread, last_message_at: last.last_message_at, last_message_preview: last.last_message_preview }).eq("id", keep.id);
+  await db.from("msg_sessions").update({ unread_count: unread, last_message_at: last.last_message_at, last_message_preview: last.last_message_preview, ...(pushName && !keep.push_name ? { push_name: pushName } : {}) }).eq("id", keep.id);
+  // A card with no name takes the customer's WhatsApp name from their chat.
+  if (pushName) {
+    await db.from("crm_contacts").update({ display_name: pushName }).eq("organization_id", org).eq("id", contactId).is("display_name", null);
+    await db.from("crm_contacts").update({ full_name: pushName }).eq("organization_id", org).eq("id", contactId).is("full_name", null);
+  }
   return keep.id as string;
 }
