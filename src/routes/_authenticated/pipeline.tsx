@@ -136,11 +136,12 @@ function PipelinePage() {
       /* storage can be unavailable */
     }
   }, []);
-  // A ticket with a new message goes to the top of its column (on by default; remembered on this device).
-  const [unreadFirst, setUnreadFirst] = useState(true);
+  // A ticket with a new message goes to the top of its column. Off by default (the order is then exactly the one chosen); a person
+  // who turns it on keeps it on this device.
+  const [unreadFirst, setUnreadFirst] = useState(false);
   useEffect(() => {
     try {
-      if (localStorage.getItem("pipeline-unread-first") === "0") setUnreadFirst(false);
+      if (localStorage.getItem("pipeline-unread-first") === "1") setUnreadFirst(true);
     } catch {
       /* storage can be unavailable */
     }
