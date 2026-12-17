@@ -37,22 +37,43 @@ export async function saveAvatarFromUrl(organizationId: string, contactId: strin
   await storeAvatar(db, avatarStorage, fetchBytes, { organizationId, contactId, sourceUrl }).catch(() => null);
 }
 
+async function pictureUrlFor({ organizationId, phone }: { organizationId: string; phone: string }): Promise<string | null> {
+  const { opGetProfilePicture } = await import("@/modules/channels/whatsapp/channel-ops.server");
+  // First the account that already talks with this customer, then any other connected account of the organization.
+  const { data: sessions } = await db.from("msg_sessions").select("channel_account_id").eq("organization_id", organizationId).like("peer_identifier", `${phone}@%`).not("channel_account_id", "is", null).order("last_message_at", { ascending: false, nullsFirst: false }).limit(3);
+  const ids: string[] = [...new Set<string>((sessions ?? []).map((s: any) => s.channel_account_id))];
+  const { data: others } = await db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).eq("status", "connected").limit(5);
+  for (const o of others ?? []) if (!ids.includes(o.id)) ids.push(o.id);
+  for (const id of ids) {
+    const { data: acc } = await db.from("msg_channel_accounts").select("id,status").eq("id", id).eq("organization_id", organizationId).maybeSingle();
+    if (acc?.status !== "connected") continue;
+    const url = await opGetProfilePicture(acc.id, phone);
+    if (url) return url;
+  }
+  console.info(`[avatar] no picture for ...${phone.slice(-4)} (hidden by the customer, or no connected account could read it)`);
+  return null;
+}
+
+const avatarDeps = () => ({ storage: avatarStorage, fetchBytes, pictureUrl: pictureUrlFor });
+
 /** The worker's round: a few customers at a time, from the account that already talks with them. */
 export async function tickAvatars(): Promise<{ saved: number }> {
-  const { opGetProfilePicture } = await import("@/modules/channels/whatsapp/channel-ops.server");
-  const r = await refreshDueAvatars(db, {
-    storage: avatarStorage,
-    fetchBytes,
-    pictureUrl: async ({ organizationId, phone }) => {
-      const { data: sessions } = await db.from("msg_sessions").select("channel_account_id").eq("organization_id", organizationId).like("peer_identifier", `${phone}@%`).not("channel_account_id", "is", null).order("last_message_at", { ascending: false, nullsFirst: false }).limit(3);
-      for (const s of sessions ?? []) {
-        const { data: acc } = await db.from("msg_channel_accounts").select("id,status").eq("id", s.channel_account_id).eq("organization_id", organizationId).maybeSingle();
-        if (acc?.status !== "connected") continue;
-        const url = await opGetProfilePicture(acc.id, phone);
-        if (url) return url;
-      }
-      return null;
-    },
-  });
+  const r = await refreshDueAvatars(db, avatarDeps());
   return { saved: r.saved };
+}
+
+const lastAsked = new Map<string, number>();
+const ASK_AGAIN_MS = 15 * 60_000;
+
+/** Customers shown on screen without a picture: ask WhatsApp for a few of them now, in the background (never slows the page, never throws). */
+export function requestMissingAvatars(organizationId: string, contactIds: (string | null | undefined)[], max = 3): void {
+  const now = Date.now();
+  const todo = [...new Set(contactIds.filter((x): x is string => !!x))].filter((id) => now - (lastAsked.get(id) ?? 0) > ASK_AGAIN_MS).slice(0, max);
+  if (!todo.length) return;
+  for (const id of todo) lastAsked.set(id, now);
+  if (lastAsked.size > 5000) lastAsked.clear();
+  void (async () => {
+    const { refreshContactAvatar } = await import("./avatar-core");
+    for (const id of todo) await refreshContactAvatar(db, avatarDeps(), { id, organization_id: organizationId }).catch(() => false);
+  })().catch(() => null);
 }

@@ -707,6 +707,12 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
           }
         }
 
+        if (contact && !(contact as any).avatar_path) {
+          try {
+            const { requestMissingAvatars } = await import("@/modules/messaging/avatar.server");
+            requestMissingAvatars(organizationId, [(contact as any).id]);
+          } catch { /* pictures are optional */ }
+        }
         const custom = ((contact as any)?.custom_fields ?? {}) as Record<string, unknown>;
         return {
           opportunity: {
