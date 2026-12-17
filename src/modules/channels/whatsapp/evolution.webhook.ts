@@ -110,6 +110,7 @@ function buildMessage(data: any): NormalizedMessage | null {
     mediaFileName,
     ptt: audioMsg?.ptt ? true : undefined,
     rawKind: read.rawKind,
+    rich: read.rich,
     pushName: typeof data?.pushName === "string" ? data.pushName : null,
     profilePicUrl,
     occurredAt: data?.messageTimestamp

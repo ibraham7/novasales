@@ -94,6 +94,7 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
           direction: fromMe ? "outbound" : "inbound",
           message_type: "text",
           content: String(text ?? ""),
+          media_meta: read.rich ? { rich: read.rich } : {},
           status: "received",
           created_at: ts,
         });

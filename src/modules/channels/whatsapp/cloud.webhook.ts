@@ -56,6 +56,18 @@ function textOf(msg: AnyRec): string {
   return caption || dataText(msg);
 }
 
+/** The official API's location / contacts as data, for the chat to draw. */
+function richOfCloud(msg: AnyRec): import("@/modules/messaging/rich").Rich | undefined {
+  if (msg.type === "location" && Number.isFinite(Number(msg.location?.latitude)) && Number.isFinite(Number(msg.location?.longitude))) {
+    const l = msg.location;
+    return { kind: "location", lat: Number(l.latitude), lng: Number(l.longitude), name: l.name ? String(l.name) : undefined, address: l.address ? String(l.address) : undefined };
+  }
+  if (msg.type === "contacts" && Array.isArray(msg.contacts)) {
+    return { kind: "contacts", items: (msg.contacts as AnyRec[]).slice(0, 10).map((c) => ({ name: String(c?.name?.formatted_name ?? "جهة اتصال"), phones: ((c?.phones ?? []) as AnyRec[]).map((p) => String(p?.phone ?? "")).filter(Boolean).slice(0, 5) })) };
+  }
+  return undefined;
+}
+
 function toNormalizedMessage(msg: AnyRec, contacts: AnyRec[], fromMe: boolean): NormalizedMessage | null {
   const peerId = fromMe ? msg.to ?? msg.recipient_id : msg.from;
   if (!peerId) return null;
@@ -70,6 +82,7 @@ function toNormalizedMessage(msg: AnyRec, contacts: AnyRec[], fromMe: boolean): 
     identifier: digits,
     fromMe,
     text: textOf(msg),
+    rich: richOfCloud(msg),
     mediaKind: kind,
     ...(kind ? { mediaId: media.id ? String(media.id) : undefined } : {}),
     mediaMime: media.mime_type ? String(media.mime_type) : undefined,

@@ -1,3 +1,5 @@
+import { RichMessage } from "@/components/chat/rich-message";
+import { asRich } from "@/modules/messaging/rich";
 import { dayKey, dayLabel } from "@/lib/chat-day";
 import { BookMeetingButton } from "@/components/calendar/book-meeting-button";
 import {
@@ -130,7 +132,7 @@ type MessageRow = {
   created_at: string;
   message_type?: string;
   media_url?: string | null;
-  media_meta?: { file_name?: string | null; send_error?: string | null } | null;
+  media_meta?: { file_name?: string | null; send_error?: string | null; rich?: unknown } | null;
 };
 
 /** What a media message is called when its file is not available (so a bubble is never just a time). */
@@ -962,7 +964,12 @@ function ChatView() {
                       <div className="text-xs text-muted-foreground py-1">رسالة غير معروضة (نوعها غير مدعوم، افتحها من واتساب)</div>
                     )}
 
-                    {message.content && (
+                    {(() => {
+                      const rich = asRich((message.media_meta as any)?.rich);
+                      return rich ? <RichMessage rich={rich} /> : null;
+                    })()}
+
+                    {message.content && !(message.media_meta as any)?.rich && (
                       <div className="whitespace-pre-wrap break-words">
                         {
                           message.content

@@ -148,6 +148,8 @@ export interface NormalizedMessage {
   ptt?: boolean | undefined;
   /** The WhatsApp message kind we could not show in full (kept with the message to recognise it later). */
   rawKind?: string | undefined;
+  /** The message as data (location, contacts, poll, card) for the chat to draw. */
+  rich?: import("@/modules/messaging/rich").Rich | undefined;
   pushName?: string | null;
   profilePicUrl?: string | null;
   occurredAt: string;

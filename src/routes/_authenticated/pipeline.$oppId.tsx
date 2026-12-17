@@ -1,4 +1,6 @@
 import { readBoardFilter } from "@/lib/board-filter";
+import { RichMessage } from "@/components/chat/rich-message";
+import { asRich } from "@/modules/messaging/rich";
 import { dayKey, dayLabel } from "@/lib/chat-day";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1024,7 +1026,11 @@ function MergedChatPane({
                     <span className="truncate">{m.media_meta?.file_name ?? "ملف"}</span>
                   </a>
                 )}
-                {m.content && editingId !== m.id && (
+                {(() => {
+                  const rich = asRich((m.media_meta as any)?.rich);
+                  return rich ? <RichMessage rich={rich} /> : null;
+                })()}
+                {m.content && editingId !== m.id && !(m.media_meta as any)?.rich && (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
                 {editingId === m.id && (
