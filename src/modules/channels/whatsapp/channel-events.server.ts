@@ -174,9 +174,28 @@ async function onReaction(
   await db.from("msg_messages").update({ reactions: next }).eq("id", target.id);
 }
 
-async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
+async function onMessage(db: Db, ctx: AccountCtx, incoming: NormalizedMessage) {
+  let msg = incoming;
   const { orgId, accountId } = ctx;
-  const { fromMe, externalId, peer, identifier: phone, pushName, profilePicUrl: payloadPic } = msg;
+  const { fromMe, externalId, pushName, profilePicUrl: payloadPic } = msg;
+  let { peer, identifier: phone } = msg;
+
+  // A message that came under the customer's real number while their chat is under a hidden id (…@lid), as when the
+  // doctor writes from the phone: it belongs in the existing chat, not in a new one.
+  if (msg.lidPeer) {
+    const { data: lidSession } = await db
+      .from("msg_sessions")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("channel_account_id", accountId)
+      .eq("peer_identifier", msg.lidPeer)
+      .maybeSingle();
+    if (lidSession?.id) {
+      msg = { ...msg, altIdentifier: msg.altIdentifier ?? phone };
+      peer = msg.lidPeer!;
+      phone = peer.split("@")[0] ?? phone;
+    }
+  }
 
   // 1) العميل + نقطة التواصل — runs alongside the session and duplicate lookups below.
   let fetchProfilePicture: (() => Promise<void>) | null = null;
@@ -346,6 +365,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   // 3) الوسائط → تنزيل من المزوّد ورفع للتخزين
   let mediaStoredUrl: string | null = null;
   const mediaMeta: Record<string, unknown> = {};
+  if (msg.rawKind) mediaMeta.raw_kind = msg.rawKind;
   if (msg.mediaKind && externalId) {
     try {
       const { opDownloadMedia } = await import("./channel-ops.server");

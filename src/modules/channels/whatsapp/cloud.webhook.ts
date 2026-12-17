@@ -24,16 +24,36 @@ function jidOf(waId: string) {
   return `${String(waId).replace(/\D/g, "")}@s.whatsapp.net`;
 }
 
+/** The official API's kinds that carry data but no caption, shown with their data (same idea as the Evolution reader). */
+function dataText(msg: AnyRec): string {
+  const join = (...p: (string | false | null | undefined)[]) => p.filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n");
+  if (msg.type === "location") {
+    const l = msg.location ?? {};
+    const link = l.latitude != null && l.longitude != null ? `https://maps.google.com/?q=${l.latitude},${l.longitude}` : "";
+    return join("📍 موقع", l.name, l.address, link);
+  }
+  if (msg.type === "contacts") {
+    const list = (msg.contacts ?? []) as AnyRec[];
+    return join("👥 جهات اتصال", ...list.slice(0, 10).map((c) => `• ${c?.name?.formatted_name ?? "جهة اتصال"}${c?.phones?.[0]?.phone ? ` · ${c.phones[0].phone}` : ""}`));
+  }
+  if (msg.type === "order") return join("🧾 طلب", msg.order?.text, Array.isArray(msg.order?.product_items) ? `${msg.order.product_items.length} عنصر` : "");
+  if (msg.type === "interactive" && msg.interactive?.nfm_reply) return join("↩️ ردّ على نموذج", msg.interactive.nfm_reply.body);
+  if (msg.type === "system") return join("ℹ️ إشعار نظام", msg.system?.body);
+  if (msg.type === "unsupported") return "رسالة غير مدعومة في العرض (افتحها من واتساب)";
+  if (msg.type === "request_welcome") return "👋 بدأ العميل المحادثة";
+  return "";
+}
+
 function textOf(msg: AnyRec): string {
   if (msg.type === "text") return String(msg.text?.body ?? "");
   if (msg.type === "button") return String(msg.button?.text ?? "");
   if (msg.type === "interactive") {
-    return String(
-      msg.interactive?.button_reply?.title ?? msg.interactive?.list_reply?.title ?? "",
-    );
+    const title = String(msg.interactive?.button_reply?.title ?? msg.interactive?.list_reply?.title ?? "");
+    return title || dataText(msg);
   }
   const media = msg[msg.type];
-  return String(media?.caption ?? "");
+  const caption = String(media?.caption ?? "");
+  return caption || dataText(msg);
 }
 
 function toNormalizedMessage(msg: AnyRec, contacts: AnyRec[], fromMe: boolean): NormalizedMessage | null {

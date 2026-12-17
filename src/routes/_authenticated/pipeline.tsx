@@ -41,7 +41,7 @@ import { TicketValueField } from "@/components/crm/ticket-value-field";
 import { ConflictsDialog, useAgentConflicts, useConflictOpportunityIds } from "@/components/pipeline-admin/conflicts-dialog";
 import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-dialog";
 import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
-import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
+import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, floatsUnreadFirst, isBoardSort, parseAmount, placeInColumn, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
 import { Textarea } from "@/components/ui/textarea";
@@ -137,11 +137,12 @@ function PipelinePage() {
       /* storage can be unavailable */
     }
   }, []);
-  // A ticket with a new message goes to the top of its column (on by default; remembered on this device).
-  const [unreadFirst, setUnreadFirst] = useState(true);
+  // A ticket with a new message goes to the top of its column. Off by default (the order is then exactly the one chosen); a person
+  // who turns it on keeps it on this device.
+  const [unreadFirst, setUnreadFirst] = useState(false);
   useEffect(() => {
     try {
-      if (localStorage.getItem("pipeline-unread-first") === "0") setUnreadFirst(false);
+      if (localStorage.getItem("pipeline-unread-first") === "1") setUnreadFirst(true);
     } catch {
       /* storage can be unavailable */
     }
@@ -166,8 +167,10 @@ function PipelinePage() {
   useEffect(() => {
     saveBoardFilter({ ownerAgentId: agentFilter, departmentId: deptFilter });
   }, [agentFilter, deptFilter]);
+  // The new-messages-first rule applies only to the default order (see floatsUnreadFirst).
+  const unreadOnTop = floatsUnreadFirst(sort, unreadFirst);
   const boardQ = useQuery({
-    queryKey: ["pipeline-board", deptFilter, agentFilter, loadAll, loadAll ? null : stageLimits, sort, unreadFirst, movedIds.join(",")],
+    queryKey: ["pipeline-board", deptFilter, agentFilter, loadAll, loadAll ? null : stageLimits, sort, unreadOnTop, movedIds.join(",")],
     queryFn: () =>
       listBoard({
         data: {
@@ -176,7 +179,7 @@ function PipelinePage() {
           all: loadAll,
           ...(sort !== "newest" ? { sort } : {}),
           ...(movedIds.length && !loadAll ? { include: movedIds } : {}),
-          ...(unreadFirst && !loadAll ? { withUnread: true } : {}),
+          ...(unreadOnTop && !loadAll ? { withUnread: true } : {}),
           ...(loadAll ? {} : { perStage: PER_STAGE, limits: stageLimits }),
         },
       }),
@@ -622,9 +625,9 @@ function PipelinePage() {
     if (sort === "stage_entered") for (const [stageId, arr] of map) map.set(stageId, sortByStageEntered(arr));
     // A hand-made order, or «last moved first», is the person's own choice: floating the tickets with new messages to the top would put a
     // ticket back where it was the moment it is dropped between two others.
-    if (unreadFirst && sort !== "manual" && sort !== "stage_entered") for (const [stageId, arr] of map) map.set(stageId, floatUnreadFirst(arr));
+    if (unreadOnTop) for (const [stageId, arr] of map) map.set(stageId, floatUnreadFirst(arr));
     return map;
-  }, [filtered, unreadFirst, sort]);
+  }, [filtered, unreadOnTop, sort]);
 
   const [dragOver, setDragOver] = useState<string | null>(null);
   // Dragging a card near a column's top or bottom (or the board's sides) scrolls it.
@@ -923,13 +926,13 @@ function PipelinePage() {
           </SelectContent>
         </Select>
         <Button
-          variant={unreadFirst ? "default" : "outline"}
+          variant={unreadOnTop ? "default" : "outline"}
           size="sm"
           onClick={toggleUnreadFirst}
           className="h-8 text-xs"
-          title={sort === "manual" || sort === "stage_entered" ? "لا يعمل مع ترتيبك اليدوي ولا مع «آخر نقل أولاً»: اختر ترتيبًا آخر ليصعد ما وصلته رسالة" : "التذكرة اللي تصلها رسالة جديدة تصعد فوراً لأول العمود"}
+          title={sort !== "newest" ? "يعمل فقط مع «الأحدث أولاً»: مع الترتيب الذي اخترته تبقى التذاكر بترتيبها كما هو" : "التذكرة اللي تصلها رسالة جديدة تصعد فوراً لأول العمود"}
           data-tour="pipeline-unread-first"
-          aria-pressed={unreadFirst}
+          aria-pressed={unreadOnTop}
         >
           الرسائل الجديدة أولاً
         </Button>

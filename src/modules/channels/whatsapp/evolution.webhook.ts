@@ -24,6 +24,7 @@ function buildMessage(data: any): NormalizedMessage | null {
     participant?: string;
     remoteJidAlt?: string;
     senderPn?: string;
+    senderLid?: string;
   };
   const remoteJid = key.remoteJid;
   if (!remoteJid) return null;
@@ -73,6 +74,7 @@ function buildMessage(data: any): NormalizedMessage | null {
   // Key exchange, deletes and the like are not chat messages: no empty bubble for them.
   if (read.ignore && !mediaKind) return null;
   const text: string = read.text;
+  if (read.rawKind) console.warn("[evolution] unshown message kind", read.rawKind);
 
   const profilePicUrl =
     data?.profilePicUrl ?? data?.profilePictureUrl ?? data?.contact?.profilePicUrl ?? data?.contact?.profilePictureUrl ?? null;
@@ -85,11 +87,20 @@ function buildMessage(data: any): NormalizedMessage | null {
     // Diagnostic (no message text): which fields did the provider send next to a hidden id?
     console.warn("[evolution] hidden-id message", JSON.stringify({ key, dataFields: Object.keys(data ?? {}) }));
   }
+  // The opposite case: the message came under the real number, with the hidden id next to it.
+  const lidAlt = [key.remoteJidAlt, data?.remoteJidAlt, key.senderLid, data?.senderLid].find(
+    (v): v is string => typeof v === "string" && v.endsWith("@lid"),
+  );
+  if (key.fromMe && !remoteJid.endsWith("@lid")) {
+    // Diagnostic (no message text): which fields came with a message sent from the phone?
+    console.warn("[evolution] outbound-from-phone", JSON.stringify({ key, dataFields: Object.keys(data ?? {}) }));
+  }
   const altDigits = altJid ? altJid.split("@")[0]!.replace(/\D/g, "") : "";
 
   return {
     externalId,
     altIdentifier: remoteJid.endsWith("@lid") && altDigits ? altDigits : undefined,
+    lidPeer: !remoteJid.endsWith("@lid") && lidAlt ? lidAlt : undefined,
     peer: remoteJid,
     identifier: remoteJid.split("@")[0] ?? "",
     fromMe: Boolean(key.fromMe),
@@ -98,6 +109,7 @@ function buildMessage(data: any): NormalizedMessage | null {
     mediaMime,
     mediaFileName,
     ptt: audioMsg?.ptt ? true : undefined,
+    rawKind: read.rawKind,
     pushName: typeof data?.pushName === "string" ? data.pushName : null,
     profilePicUrl,
     occurredAt: data?.messageTimestamp

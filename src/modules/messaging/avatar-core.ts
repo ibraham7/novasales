@@ -75,15 +75,23 @@ export async function refreshDueAvatars(db: any, deps: AvatarJobDeps): Promise<{
   const out = { checked: 0, saved: 0 };
   for (const c of due) {
     out.checked++;
-    const { data: points } = await db.from("crm_contact_points").select("identifier").eq("organization_id", c.organization_id).eq("contact_id", c.id).eq("channel_type", "whatsapp").limit(1);
-    const phone = String(points?.[0]?.identifier ?? "").split("@")[0] ?? "";
-    let saved = false;
-    if (phone && !/[a-zA-Z]/.test(phone)) {
-      const url = await deps.pictureUrl({ organizationId: c.organization_id, contactId: c.id, phone }).catch(() => null);
-      if (url) saved = !!(await storeAvatar(db, deps.storage, deps.fetchBytes, { organizationId: c.organization_id, contactId: c.id, sourceUrl: url, now }));
-    }
-    if (saved) out.saved++;
-    else await db.from("crm_contacts").update({ avatar_checked_at: now.toISOString() }).eq("id", c.id).eq("organization_id", c.organization_id);
+    if (await refreshContactAvatar(db, deps, c, now)) out.saved++;
   }
   return out;
+}
+
+/** Asks WhatsApp for one customer's picture and saves it. A miss is retried after a day (not two weeks): it is often a passing failure. */
+export async function refreshContactAvatar(db: any, deps: AvatarJobDeps, c: { id: string; organization_id: string }, now: Date = deps.now ?? new Date()): Promise<boolean> {
+  const { data: points } = await db.from("crm_contact_points").select("identifier").eq("organization_id", c.organization_id).eq("contact_id", c.id).eq("channel_type", "whatsapp").limit(1);
+  const phone = String(points?.[0]?.identifier ?? "").split("@")[0] ?? "";
+  let saved = false;
+  if (phone && !/[a-zA-Z]/.test(phone)) {
+    const url = await deps.pictureUrl({ organizationId: c.organization_id, contactId: c.id, phone }).catch(() => null);
+    if (url) saved = !!(await storeAvatar(db, deps.storage, deps.fetchBytes, { organizationId: c.organization_id, contactId: c.id, sourceUrl: url, now }));
+  }
+  if (!saved) {
+    const retryAt = new Date(now.getTime() - (RECHECK_DAYS - 1) * 86_400_000).toISOString();
+    await db.from("crm_contacts").update({ avatar_checked_at: retryAt }).eq("id", c.id).eq("organization_id", c.organization_id);
+  }
+  return saved;
 }

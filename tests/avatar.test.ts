@@ -67,3 +67,14 @@ test("a picture hidden by the customer's privacy does not stop the round from re
   const r = await refreshDueAvatars(db, { now: NOW, limit: 2, storage: mkStorage(), fetchBytes: image(), pictureUrl: async ({ phone }) => { if (phone.endsWith("567")) throw new Error("privacy"); return PIC; } });
   assert.deepEqual([r.checked, r.saved], [2, 1]);
 });
+
+test("a miss is asked again after a day, not after two weeks", async () => {
+  const db = world();
+  await refreshDueAvatars(db, { now: NOW, storage: mkStorage(), fetchBytes: image(), pictureUrl: async () => null });
+  const day = 86_400_000;
+  const later = (d: number) => new Date(NOW.getTime() + d * day);
+  const soon = await refreshDueAvatars(db, { now: later(0.5), storage: mkStorage(), fetchBytes: image(), pictureUrl: async () => null });
+  assert.equal(soon.checked, 0);
+  const next = await refreshDueAvatars(db, { now: later(1.5), storage: mkStorage(), fetchBytes: image(), pictureUrl: async () => null });
+  assert.ok(next.checked > 0);
+});

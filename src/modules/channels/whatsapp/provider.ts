@@ -136,6 +136,8 @@ export interface NormalizedMessage {
   identifier: string; // أرقام فقط
   /** الرقم الحقيقي عندما يصل المعرّف بصيغة @lid (إن أرسله المزوّد) — لتتبع ردود الحملات فقط. */
   altIdentifier?: string;
+  /** The hidden (@lid) id of the same customer, when the message came under their real number: lets it join the customer's existing chat. */
+  lidPeer?: string;
   fromMe: boolean;
   text: string;
   mediaKind: MediaKind | null;
@@ -144,6 +146,8 @@ export interface NormalizedMessage {
   mediaMime?: string | undefined;
   mediaFileName?: string | undefined;
   ptt?: boolean | undefined;
+  /** The WhatsApp message kind we could not show in full (kept with the message to recognise it later). */
+  rawKind?: string | undefined;
   pushName?: string | null;
   profilePicUrl?: string | null;
   occurredAt: string;

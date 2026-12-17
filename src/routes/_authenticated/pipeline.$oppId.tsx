@@ -1,8 +1,9 @@
 import { readBoardFilter } from "@/lib/board-filter";
+import { dayKey, dayLabel } from "@/lib/chat-day";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { MediaPreviewDialog, makeItems, type PreviewItem } from "@/components/chat/media-preview-dialog";
 
@@ -850,13 +851,21 @@ function MergedChatPane({
             {search ? "لا يوجد نتائج" : "لا توجد رسائل بعد"}
           </div>
         ) : (
-          filteredMessages.map((m: any) => {
+          filteredMessages.map((m: any, mi: number) => {
             const kind = m.message_type ?? "text";
             const isDeleted = m.status === "deleted";
             const hasMedia = !isDeleted && kind !== "text" && m.media_url;
+            const newDay = dayKey(m.created_at) !== dayKey(filteredMessages[mi - 1]?.created_at);
             return (
+            <Fragment key={m.id}>
+            {newDay && (
+              <div className="flex justify-center py-2">
+                <span className="rounded-full bg-chat-in/90 px-3.5 py-1 text-[11px] font-medium text-chat-meta shadow-sm backdrop-blur">
+                  {dayLabel(m.created_at)}
+                </span>
+              </div>
+            )}
             <div
-              key={m.id}
               id={`msg-${m.id}`}
               className={cn(
                 "group flex items-center gap-1 rounded-lg transition-colors duration-500",
@@ -1106,6 +1115,7 @@ function MergedChatPane({
                 )}
               </div>
             </div>
+            </Fragment>
             );
           })
         )}
