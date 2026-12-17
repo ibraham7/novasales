@@ -550,6 +550,9 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
         }
       }
       const signed = await signedAvatars([...paths.values()]);
+      // Customers in the list without a stored picture: ask WhatsApp for a few now, in the background.
+      const { requestMissingAvatars } = await import("@/modules/messaging/avatar.server");
+      requestMissingAvatars(organizationId, contactIds.filter((id) => !paths.has(id)));
       for (const [id, link] of links) avatarOf.set(id, link);
       for (const [id, path] of paths) if (signed.get(path)) avatarOf.set(id, signed.get(path)!);
     } catch (e) {
