@@ -1,3 +1,4 @@
+import { saveBoardFilter } from "@/lib/board-filter";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -163,6 +164,9 @@ function PipelinePage() {
       /* storage can be unavailable */
     }
   };
+  useEffect(() => {
+    saveBoardFilter({ ownerAgentId: agentFilter, departmentId: deptFilter });
+  }, [agentFilter, deptFilter]);
   // The new-messages-first rule applies only to the default order (see floatsUnreadFirst).
   const unreadOnTop = floatsUnreadFirst(sort, unreadFirst);
   const boardQ = useQuery({
