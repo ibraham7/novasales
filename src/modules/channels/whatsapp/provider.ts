@@ -136,6 +136,8 @@ export interface NormalizedMessage {
   identifier: string; // أرقام فقط
   /** الرقم الحقيقي عندما يصل المعرّف بصيغة @lid (إن أرسله المزوّد) — لتتبع ردود الحملات فقط. */
   altIdentifier?: string;
+  /** The hidden (@lid) id of the same customer, when the message came under their real number: lets it join the customer's existing chat. */
+  lidPeer?: string;
   fromMe: boolean;
   text: string;
   mediaKind: MediaKind | null;

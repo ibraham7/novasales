@@ -754,7 +754,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
         (cps ?? []).map((c: any) => String(c.identifier ?? "").replace(/\D/g, "")).filter(Boolean),
       ),
     ) as string[];
-    const jids: string[] = phones.flatMap((p) => [`${p}@s.whatsapp.net`, p, `${p}@c.us`]);
+    const jids: string[] = phones.flatMap((p) => [`${p}@s.whatsapp.net`, p, `${p}@c.us`, `${p}@lid`]);
     const linkedIds: string[] = (links ?? []).map((l: any) => l.session_ref).filter(Boolean);
 
     // 2) sessions matching those JIDs org-wide + linked ones, in one round trip
