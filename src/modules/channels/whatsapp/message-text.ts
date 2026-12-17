@@ -27,7 +27,9 @@ export function unwrapMessage(message: Record<string, any> | null | undefined): 
 /** Message kinds that are not chat content at all (key exchange, deleting, history sync). */
 const SILENT = ["protocolMessage", "senderKeyDistributionMessage", "messageContextInfo", "reactionMessage", "pollUpdateMessage", "keepInChatMessage"];
 
-export type ReadText = { text: string; ignore: boolean; /** The WhatsApp kind we could not show, so it can be recognised later. */ rawKind?: string };
+import type { Rich } from "@/modules/messaging/rich";
+
+export type ReadText = { text: string; ignore: boolean; /** The same message as data, so the chat can draw it like WhatsApp. */ rich?: Rich; /** The WhatsApp kind we could not show, so it can be recognised later. */ rawKind?: string };
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const lines = (...parts: (string | null | undefined | false)[]): string => parts.filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n");
@@ -110,6 +112,50 @@ function describe(m: Record<string, any>): string | null {
   return null;
 }
 
+
+const cardOf = (icon: string, title: string, lines: string[], buttons: string[] = []): Rich => ({ kind: "card", icon, title, lines: lines.filter(Boolean), buttons });
+
+/** The message as data (location, contacts, poll, or a card for the rest); null for plain texts and media. */
+function richOf(m: Record<string, any>): Rich | null {
+  const loc = m.locationMessage ?? m.liveLocationMessage;
+  if (loc && Number.isFinite(Number(loc.degreesLatitude)) && Number.isFinite(Number(loc.degreesLongitude))) {
+    return { kind: "location", lat: Number(loc.degreesLatitude), lng: Number(loc.degreesLongitude), name: str(loc.name) || undefined, address: str(loc.address) || undefined, live: !!m.liveLocationMessage };
+  }
+  const one = (c: any) => {
+    const v = vcardInfo(c?.vcard);
+    return { name: str(c?.displayName) || v.name || "جهة اتصال", phones: v.phones };
+  };
+  if (m.contactMessage) return { kind: "contacts", items: [one(m.contactMessage)] };
+  if (m.contactsArrayMessage) return { kind: "contacts", items: ((m.contactsArrayMessage.contacts ?? []) as any[]).slice(0, 10).map(one) };
+  const poll = m.pollCreationMessage ?? m.pollCreationMessageV2 ?? m.pollCreationMessageV3;
+  if (poll) return { kind: "poll", question: str(poll.name), options: ((poll.options ?? []) as any[]).slice(0, 12).map((o) => str(o?.optionName)).filter(Boolean) };
+  if (m.listMessage) {
+    const rows = ((m.listMessage.sections ?? []) as any[]).flatMap((sec) => (sec?.rows ?? []) as any[]).map((r) => str(r?.title)).filter(Boolean);
+    return cardOf("📋", str(m.listMessage.title) || "قائمة", [str(m.listMessage.description), ...rows.slice(0, 12)], str(m.listMessage.buttonText) ? [str(m.listMessage.buttonText)] : []);
+  }
+  if (m.buttonsMessage) return cardOf("", str(m.buttonsMessage.contentText), [], buttonTitles(m.buttonsMessage.buttons));
+  if (m.templateMessage) {
+    const t = m.templateMessage.hydratedTemplate ?? m.templateMessage.hydratedFourRowTemplate ?? {};
+    return cardOf("", str(t.hydratedTitleText) || str(t.hydratedContentText), [str(t.hydratedTitleText) ? str(t.hydratedContentText) : "", str(t.hydratedFooterText)], buttonTitles(t.hydratedButtons));
+  }
+  if (m.interactiveMessage) {
+    const im = m.interactiveMessage;
+    const btns = ((im.nativeFlowMessage?.buttons ?? []) as any[]).map((b) => {
+      try {
+        return str(JSON.parse(b?.buttonParamsJson ?? "{}")?.display_text) || str(b?.name);
+      } catch {
+        return str(b?.name);
+      }
+    });
+    return cardOf("", str(im.header?.title) || str(im.body?.text), [str(im.header?.title) ? str(im.body?.text) : "", str(im.footer?.text)], btns.filter(Boolean));
+  }
+  if (m.productMessage) return cardOf("🛍️", str(m.productMessage.product?.title) || "منتج", [money(m.productMessage.product?.priceAmount1000, m.productMessage.product?.currencyCode)]);
+  if (m.orderMessage) return cardOf("🧾", "طلب", [str(m.orderMessage.message), m.orderMessage.itemCount ? `${m.orderMessage.itemCount} عنصر` : "", money(m.orderMessage.totalAmount1000, m.orderMessage.totalCurrencyCode)]);
+  if (m.groupInviteMessage) return cardOf("👥", str(m.groupInviteMessage.groupName) || "دعوة لمجموعة", [str(m.groupInviteMessage.caption)]);
+  if (m.eventMessage) return cardOf("📅", str(m.eventMessage.name) || "حدث", [clock(m.eventMessage.startTime), str(m.eventMessage.location?.name), str(m.eventMessage.description)]);
+  return null;
+}
+
 export function readMessageText(raw: Record<string, any> | null | undefined): ReadText {
   const m = unwrapMessage(raw);
   const plain =
@@ -131,7 +177,10 @@ export function readMessageText(raw: Record<string, any> | null | undefined): Re
   const hasMedia = ["imageMessage", "videoMessage", "audioMessage", "documentMessage", "stickerMessage", "ptvMessage"].some((k) => m[k]);
   if (hasMedia) return { text: "", ignore: false };
   const detail = describe(m);
-  if (detail && detail.trim()) return { text: detail, ignore: false };
+  if (detail && detail.trim()) {
+    const rich = richOf(m);
+    return rich ? { text: detail, ignore: false, rich } : { text: detail, ignore: false };
+  }
 
   const kinds = Object.keys(m).filter((k) => !SILENT.includes(k));
   if (kinds.length === 0) return { text: "", ignore: true };

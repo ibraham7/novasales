@@ -366,6 +366,7 @@ async function onMessage(db: Db, ctx: AccountCtx, incoming: NormalizedMessage) {
   let mediaStoredUrl: string | null = null;
   const mediaMeta: Record<string, unknown> = {};
   if (msg.rawKind) mediaMeta.raw_kind = msg.rawKind;
+  if (msg.rich) mediaMeta.rich = msg.rich;
   if (msg.mediaKind && externalId) {
     try {
       const { opDownloadMedia } = await import("./channel-ops.server");
