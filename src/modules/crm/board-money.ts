@@ -78,6 +78,14 @@ export function placeInColumn(columnIds: string[], draggedId: string, targetId: 
 }
 
 /**
+ * «New messages first» only makes sense with the default (newest) order. With «oldest first», by value or by stage move, the
+ * person asked for a specific order: floating newer tickets (the ones with new messages) to the top breaks it.
+ */
+export function floatsUnreadFirst(sort: BoardSort, enabled: boolean): boolean {
+  return enabled && sort === "newest";
+}
+
+/**
  * A column's tickets with the ones that have a new (unread) message first, the latest message on top; the
  * others follow in the order they came in. Keeps the input untouched.
  */
