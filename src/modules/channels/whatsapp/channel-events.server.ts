@@ -346,6 +346,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   // 3) الوسائط → تنزيل من المزوّد ورفع للتخزين
   let mediaStoredUrl: string | null = null;
   const mediaMeta: Record<string, unknown> = {};
+  if (msg.rawKind) mediaMeta.raw_kind = msg.rawKind;
   if (msg.mediaKind && externalId) {
     try {
       const { opDownloadMedia } = await import("./channel-ops.server");

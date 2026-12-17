@@ -27,7 +27,25 @@ export function unwrapMessage(message: Record<string, any> | null | undefined): 
 /** Message kinds that are not chat content at all (key exchange, deleting, history sync). */
 const SILENT = ["protocolMessage", "senderKeyDistributionMessage", "messageContextInfo", "reactionMessage", "pollUpdateMessage", "keepInChatMessage"];
 
-export type ReadText = { text: string; ignore: boolean };
+export type ReadText = { text: string; ignore: boolean; /** The WhatsApp kind we could not show, so it can be recognised later. */ rawKind?: string };
+
+/** Kinds we know by name but cannot show in full: a short Arabic label beats «unsupported». */
+const KNOWN_LABELS: Record<string, string> = {
+  albumMessage: "🖼️ ألبوم صور",
+  groupInviteMessage: "👥 دعوة لمجموعة",
+  eventMessage: "📅 حدث",
+  callLogMesssage: "📞 مكالمة",
+  callLogMessage: "📞 مكالمة",
+  scheduledCallCreationMessage: "📞 مكالمة مجدولة",
+  lottieStickerMessage: "🙂 ملصق متحرّك",
+  interactiveResponseMessage: "↩️ ردّ على قائمة",
+  requestPhoneNumberMessage: "📱 طلب رقم الهاتف",
+  placeholderMessage: "رسالة لم تصل كاملة (افتحها من واتساب)",
+  statusMentionMessage: "@ إشارة في حالة",
+  paymentInviteMessage: "💳 دعوة دفع",
+  sendPaymentMessage: "💳 دفع",
+  requestPaymentMessage: "💳 طلب دفع",
+};
 
 export function readMessageText(raw: Record<string, any> | null | undefined): ReadText {
   const m = unwrapMessage(raw);
@@ -68,5 +86,7 @@ export function readMessageText(raw: Record<string, any> | null | undefined): Re
   const hasMedia = ["imageMessage", "videoMessage", "audioMessage", "documentMessage", "stickerMessage", "ptvMessage"].some((k) => m[k]);
   if (hasMedia) return { text: "", ignore: false };
   if (kinds.length === 0) return { text: "", ignore: true };
-  return { text: "رسالة غير مدعومة في العرض (افتحها من واتساب)", ignore: false };
+  const known = kinds.find((k) => KNOWN_LABELS[k]);
+  if (known) return { text: KNOWN_LABELS[known]!, ignore: false, rawKind: known };
+  return { text: "رسالة غير مدعومة في العرض (افتحها من واتساب)", ignore: false, rawKind: kinds.slice(0, 3).join(",") };
 }

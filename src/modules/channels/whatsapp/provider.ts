@@ -144,6 +144,8 @@ export interface NormalizedMessage {
   mediaMime?: string | undefined;
   mediaFileName?: string | undefined;
   ptt?: boolean | undefined;
+  /** The WhatsApp message kind we could not show in full (kept with the message to recognise it later). */
+  rawKind?: string | undefined;
   pushName?: string | null;
   profilePicUrl?: string | null;
   occurredAt: string;

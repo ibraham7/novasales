@@ -73,6 +73,7 @@ function buildMessage(data: any): NormalizedMessage | null {
   // Key exchange, deletes and the like are not chat messages: no empty bubble for them.
   if (read.ignore && !mediaKind) return null;
   const text: string = read.text;
+  if (read.rawKind) console.warn("[evolution] unshown message kind", read.rawKind);
 
   const profilePicUrl =
     data?.profilePicUrl ?? data?.profilePictureUrl ?? data?.contact?.profilePicUrl ?? data?.contact?.profilePictureUrl ?? null;
@@ -98,6 +99,7 @@ function buildMessage(data: any): NormalizedMessage | null {
     mediaMime,
     mediaFileName,
     ptt: audioMsg?.ptt ? true : undefined,
+    rawKind: read.rawKind,
     pushName: typeof data?.pushName === "string" ? data.pushName : null,
     profilePicUrl,
     occurredAt: data?.messageTimestamp
