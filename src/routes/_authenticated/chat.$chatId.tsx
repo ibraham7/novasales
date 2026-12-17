@@ -1,3 +1,4 @@
+import { dayKey, dayLabel } from "@/lib/chat-day";
 import { BookMeetingButton } from "@/components/calendar/book-meeting-button";
 import {
   Link,
@@ -1384,18 +1385,4 @@ function PhotoAlbum({ photos }: { photos: MessageRow[] }) {
       ))}
     </div>
   );
-}
-
-function dayKey(iso: string | undefined) {
-  return iso ? new Date(iso).toDateString() : "";
-}
-
-function dayLabel(iso: string) {
-  const date = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "اليوم";
-  if (date.toDateString() === yesterday.toDateString()) return "أمس";
-  return date.toLocaleDateString("ar", { day: "numeric", month: "long", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
