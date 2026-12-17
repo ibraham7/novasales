@@ -589,7 +589,13 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
 
 // Full workspace payload for the 3-column pipeline detail view.
     export const getOpportunityWorkspace = createServerFn({ method: "GET" })
-      .inputValidator((d: unknown) => z.object({ opportunityId: z.string().uuid() }).parse(d))
+      .inputValidator((d: unknown) =>
+        z.object({
+          opportunityId: z.string().uuid(),
+          // The board's filters: the «same stage» list follows the same person / department the board was filtered by.
+          ownerAgentId: z.string().uuid().optional(),
+          departmentId: z.string().uuid().optional(),
+        }).parse(d))
       .handler(async ({ data }) => {
         const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
         const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
@@ -654,14 +660,15 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
         // Siblings: other opps in same stage
         const siblings: any[] = [];
         if (opp.stage_id) {
-          const { data: sibs } = await db
+          let sibQuery = db
             .from("opp_opportunities")
             .select("id, contact_id, owner_agent_id, opened_at, source, value")
             .eq("organization_id", organizationId)
             .eq("stage_id", opp.stage_id)
-            .is("deleted_at", null)
-            .order("opened_at", { ascending: false })
-            .limit(100);
+            .is("deleted_at", null);
+          if (data.ownerAgentId) sibQuery = sibQuery.eq("owner_agent_id", data.ownerAgentId);
+          if (data.departmentId) sibQuery = sibQuery.eq("department_id", data.departmentId);
+          const { data: sibs } = await sibQuery.order("opened_at", { ascending: false }).limit(100);
           // The open ticket stays in the list (highlighted), so the list keeps its order while moving through it.
           const sibList: any[] = [...(sibs ?? [])];
           if (!sibList.some((x: any) => x.id === opp.id)) sibList.unshift({ id: opp.id, contact_id: opp.contact_id, owner_agent_id: opp.owner_agent_id, opened_at: opp.opened_at, source: opp.source, value: opp.value, department_id: opp.department_id });

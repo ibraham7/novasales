@@ -1,3 +1,4 @@
+import { readBoardFilter } from "@/lib/board-filter";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -105,9 +106,11 @@ function PipelineOppDetail() {
   const [mobileTab, setMobileTab] = useState<"chat" | "info" | "siblings">("chat");
 
   const qc = useQueryClient();
+  // The board's filters (employee / department) are kept for this tab, so the «same stage» list matches what the board showed.
+  const boardFilter = readBoardFilter();
   const wsQ = useQuery({
-    queryKey: ["opp-workspace", oppId],
-    queryFn: () => getWs({ data: { opportunityId: oppId } }),
+    queryKey: ["opp-workspace", oppId, boardFilter.ownerAgentId ?? "", boardFilter.departmentId ?? ""],
+    queryFn: () => getWs({ data: { opportunityId: oppId, ...boardFilter } }),
     // Moving to another ticket keeps the page on screen (dimmed) until the new one arrives, instead of a blank «loading» page.
     placeholderData: (prev: any) => prev,
     staleTime: 15_000,
@@ -117,8 +120,8 @@ function PipelineOppDetail() {
   const getMerged = useServerFn(getMergedChatForOpportunity);
   const prefetchTicket = (id: string) => {
     void qc.prefetchQuery({
-      queryKey: ["opp-workspace", id],
-      queryFn: () => getWs({ data: { opportunityId: id } }),
+      queryKey: ["opp-workspace", id, boardFilter.ownerAgentId ?? "", boardFilter.departmentId ?? ""],
+      queryFn: () => getWs({ data: { opportunityId: id, ...boardFilter } }),
       staleTime: 15_000,
     });
     void qc.prefetchQuery({

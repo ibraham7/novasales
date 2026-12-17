@@ -1,3 +1,4 @@
+import { saveBoardFilter } from "@/lib/board-filter";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -162,6 +163,9 @@ function PipelinePage() {
       /* storage can be unavailable */
     }
   };
+  useEffect(() => {
+    saveBoardFilter({ ownerAgentId: agentFilter, departmentId: deptFilter });
+  }, [agentFilter, deptFilter]);
   const boardQ = useQuery({
     queryKey: ["pipeline-board", deptFilter, agentFilter, loadAll, loadAll ? null : stageLimits, sort, unreadFirst, movedIds.join(",")],
     queryFn: () =>
