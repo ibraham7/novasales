@@ -18,3 +18,12 @@ test("technical messages are ignored, media is kept", () => {
   assert.equal(readMessageText({ senderKeyDistributionMessage: {} }).ignore, true);
   assert.equal(readMessageText({ videoMessage: {} }).ignore, false);
 });
+
+test("a known but unshowable kind gets its own label, an unknown one keeps its name", () => {
+  const album = readMessageText({ albumMessage: { expectedImageCount: 3 } });
+  assert.match(album.text, /ألبوم/);
+  assert.equal(album.rawKind, "albumMessage");
+  const odd = readMessageText({ somethingNew: {} });
+  assert.match(odd.text, /غير مدعومة/);
+  assert.equal(odd.rawKind, "somethingNew");
+});
