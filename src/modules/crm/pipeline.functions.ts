@@ -225,6 +225,10 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       const { signedAvatars } = await import("@/modules/messaging/avatar.server");
       const signed = await signedAvatars(withPath.map(c => c.avatar_path));
       for (const c of withPath) if (c.avatar_path && signed.get(c.avatar_path)) storedAvatar.set(c.id, signed.get(c.avatar_path)!);
+      // Cards without any picture: ask WhatsApp for a few now (in the background), the next refresh shows them.
+      const have = new Set(withPath.filter(c => c.avatar_path).map(c => c.id));
+      const { requestMissingAvatars } = await import("@/modules/messaging/avatar.server");
+      requestMissingAvatars(organizationId, rows.map(o => o.contact_id).filter(id => !have.has(id)));
     } catch {
       /* the pictures SQL is not installed yet */
     }
