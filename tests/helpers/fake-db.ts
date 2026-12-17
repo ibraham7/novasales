@@ -35,6 +35,10 @@ export function fakeDb(seed: Record<string, any[]> = {}, unique: Record<string, 
     eq(c: string, v: unknown) {
       return this.add("eq", c, v, (r) => r[c] === v);
     }
+    like(c: string, pattern: string) {
+      const re = new RegExp(`^${String(pattern).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`);
+      return this.add("like", c, pattern, (r) => typeof r[c] === "string" && re.test(r[c]));
+    }
     in(c: string, vs: unknown[]) {
       return this.add("in", c, vs, (r) => vs.includes(r[c]));
     }

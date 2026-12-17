@@ -174,115 +174,79 @@ async function onReaction(
   await db.from("msg_messages").update({ reactions: next }).eq("id", target.id);
 }
 
-async function onMessage(db: Db, ctx: AccountCtx, incoming: NormalizedMessage) {
-  let msg = incoming;
+async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   const { orgId, accountId } = ctx;
-  const { fromMe, externalId, pushName, profilePicUrl: payloadPic } = msg;
-  let { peer, identifier: phone } = msg;
+  const { fromMe, externalId, peer, identifier: phone, pushName, profilePicUrl: payloadPic } = msg;
+  const identity = await import("./conversation-identity");
+  const ids = identity.identityOf(msg);
 
-  // A message that came under the customer's real number while their chat is under a hidden id (…@lid), as when the
-  // doctor writes from the phone: it belongs in the existing chat, not in a new one.
-  if (msg.lidPeer) {
-    const { data: lidSession } = await db
-      .from("msg_sessions")
-      .select("id")
-      .eq("organization_id", orgId)
-      .eq("channel_account_id", accountId)
-      .eq("peer_identifier", msg.lidPeer)
-      .maybeSingle();
-    if (lidSession?.id) {
-      msg = { ...msg, altIdentifier: msg.altIdentifier ?? phone };
-      peer = msg.lidPeer!;
-      phone = peer.split("@")[0] ?? phone;
-    }
-  }
+  // Echo of one of our own outgoing messages? (checked alongside the customer lookup)
+  const duplicateStep = externalId
+    ? db.from("msg_messages").select("id").eq("external_id", externalId).limit(1)
+    : Promise.resolve({ data: null });
 
-  // 1) العميل + نقطة التواصل — runs alongside the session and duplicate lookups below.
+  // 1) The customer: found by ANY id the message carries (number, hidden id, or the number WhatsApp gives next to it), so the
+  //    two halves of one conversation never open two customer cards. Two cards found to be one person are joined.
   let fetchProfilePicture: (() => Promise<void>) | null = null;
-  const contactStep = (async () => {
-    // The number as the team typed it may differ from the one WhatsApp sends (0505…, +90 505…): the same customer is found by
-    // the last nine digits, and WhatsApp's own number is saved next to it so the next message matches exactly.
-    const { findContactByPhone } = await import("@/modules/crm/phone-match.server");
-    const found = await findContactByPhone(db, orgId, "whatsapp", phone);
-    const cp = found ? { contact_id: found.contactId } : null;
-    if (found && !found.exact) {
-      await db
-        .from("crm_contact_points")
-        .insert({ organization_id: orgId, contact_id: found.contactId, channel_type: "whatsapp", identifier: phone, is_primary: false, verified: true })
-        .then(() => {}, () => {});
+  const contactStep = (async (): Promise<string | null> => {
+    const found = await identity.findCustomer(db, orgId, ids);
+    let contactId = found.contactId;
+    for (const other of found.duplicates) {
+      if (contactId) contactId = await identity.joinCustomers(db, orgId, contactId, other);
     }
-    // The provider gave the real number next to a hidden id: remember it on this customer (never blocks the message).
-    if (cp?.contact_id && msg.altIdentifier) {
-      void import("./real-phone")
-        .then((m) => m.rememberRealPhone(db, orgId, cp.contact_id, phone, msg.altIdentifier!))
-        .catch((e) => console.warn("[WA_WEBHOOK] real number not saved", e instanceof Error ? e.message : e));
-    }
-    if (!cp?.contact_id) {
-      const safeName = !fromMe && pushName ? pushName : null;
-      const safeAvatar = !fromMe ? (payloadPic ?? null) : null;
-      const { data: c } = await db
-        .from("crm_contacts")
-        .insert({
-          organization_id: orgId,
-          display_name: safeName,
-          full_name: safeName,
-          avatar_url: safeAvatar,
-          lifecycle_stage: "lead",
-          last_activity_at: new Date().toISOString(),
-        })
-        .select()
-        .single();
-      if (c) {
-        await db.from("crm_contact_points").insert({
-          organization_id: orgId,
-          contact_id: c.id,
-          channel_type: "whatsapp",
-          identifier: phone,
-          is_primary: true,
-          verified: true,
-        });
-        if (msg.altIdentifier) {
-          void import("./real-phone")
-            .then((m) => m.rememberRealPhone(db, orgId, c.id, phone, msg.altIdentifier!))
-            .catch((e) => console.warn("[WA_WEBHOOK] real number not saved", e instanceof Error ? e.message : e));
-        }
-        if (!safeAvatar) {
-          // A call to WhatsApp: done after the message is stored.
-          fetchProfilePicture = async () => {
-            const { opGetProfilePicture } = await import("./channel-ops.server");
-            const url = await opGetProfilePicture(accountId, phone);
-            if (url) {
-              await db.from("crm_contacts").update({ avatar_url: url }).eq("id", c.id);
-              // WhatsApp's link stops working after a while: keep our own copy too.
-              const { saveAvatarFromUrl } = await import("@/modules/messaging/avatar.server");
-              await saveAvatarFromUrl(orgId, c.id, url);
-            }
-          };
-        }
+    if (contactId) {
+      const learned = await identity.rememberIds(db, orgId, contactId, ids).catch((e) => {
+        console.warn("[identity] ids not saved", e instanceof Error ? e.message : e);
+        return false;
+      });
+      // We just learned this customer has a second id: their two chats on this account (if any) become one.
+      if (learned || found.duplicates.length) {
+        await identity.joinChats(db, orgId, accountId, contactId).catch((e) => console.warn("[identity] chats not joined", e instanceof Error ? e.message : e));
       }
-    } else if (!fromMe) {
-      const patch: Record<string, unknown> = { last_activity_at: new Date().toISOString() };
-      if (payloadPic) patch.avatar_url = payloadPic;
-      await Promise.all([
-        db.from("crm_contacts").update(patch).eq("id", cp.contact_id),
-        // Contacts first seen through our own message have no name; take the customer's
-        // WhatsApp name, but never overwrite a name the team entered.
-        pushName
-          ? db
-              .from("crm_contacts")
-              .update({ display_name: pushName })
-              .eq("id", cp.contact_id)
-              .is("display_name", null)
-          : null,
-        pushName
-          ? db
-              .from("crm_contacts")
-              .update({ full_name: pushName })
-              .eq("id", cp.contact_id)
-              .is("full_name", null)
-          : null,
-      ]);
+      if (!fromMe) {
+        const patch: Record<string, unknown> = { last_activity_at: new Date().toISOString() };
+        if (payloadPic) patch.avatar_url = payloadPic;
+        await Promise.all([
+          db.from("crm_contacts").update(patch).eq("id", contactId),
+          // Contacts first seen through our own message have no name; take the customer's
+          // WhatsApp name, but never overwrite a name the team entered.
+          pushName ? db.from("crm_contacts").update({ display_name: pushName }).eq("id", contactId).is("display_name", null) : null,
+          pushName ? db.from("crm_contacts").update({ full_name: pushName }).eq("id", contactId).is("full_name", null) : null,
+        ]);
+      }
+      return contactId;
     }
+    const safeName = !fromMe && pushName ? pushName : null;
+    const safeAvatar = !fromMe ? (payloadPic ?? null) : null;
+    const { data: c } = await db
+      .from("crm_contacts")
+      .insert({
+        organization_id: orgId,
+        display_name: safeName,
+        full_name: safeName,
+        avatar_url: safeAvatar,
+        lifecycle_stage: "lead",
+        last_activity_at: new Date().toISOString(),
+      })
+      .select()
+      .single();
+    if (!c) return null;
+    await identity.rememberIds(db, orgId, c.id, ids).catch((e) => console.warn("[identity] ids not saved", e instanceof Error ? e.message : e));
+    if (!safeAvatar) {
+      // A call to WhatsApp: done after the message is stored. The real number gives a picture more often than a hidden id.
+      const askFor = ids.phone ?? phone;
+      fetchProfilePicture = async () => {
+        const { opGetProfilePicture } = await import("./channel-ops.server");
+        const url = await opGetProfilePicture(accountId, askFor);
+        if (url) {
+          await db.from("crm_contacts").update({ avatar_url: url }).eq("id", c.id);
+          // WhatsApp's link stops working after a while: keep our own copy too.
+          const { saveAvatarFromUrl } = await import("@/modules/messaging/avatar.server");
+          await saveAvatarFromUrl(orgId, c.id, url);
+        }
+      };
+    }
+    return c.id as string;
   })();
 
   // 2) الجلسة
@@ -298,18 +262,16 @@ async function onMessage(db: Db, ctx: AccountCtx, incoming: NormalizedMessage) {
             ? `📎 ${msg.mediaFileName ?? "ملف"}`
             : "");
 
+  const [contactId, { data: dupe }] = await Promise.all([contactStep, duplicateStep]);
+
+  // The chat: the one under this message's own id, else the chat this customer already has under their other id.
   const sessionStep = (async (): Promise<string | null> => {
-    const { data: existingSess } = await db
-      .from("msg_sessions")
-      .select("id, unread_count")
-      .eq("organization_id", orgId)
-      .eq("channel_account_id", accountId)
-      .eq("peer_identifier", peer)
-      .maybeSingle();
+    const existingSess = await identity.findChat(db, orgId, accountId, peer, contactId);
 
     let sessionId: string;
     if (existingSess?.id) {
       sessionId = existingSess.id;
+      if (existingSess.peer_identifier !== peer) console.log(`[identity] message under ${peer.split("@")[1] ?? "id"} joined the customer's existing chat ${sessionId}`);
       const patch: Record<string, unknown> = {
         last_message_preview: previewText.slice(0, 500),
         last_message_at: new Date().toISOString(),
@@ -345,16 +307,7 @@ async function onMessage(db: Db, ctx: AccountCtx, incoming: NormalizedMessage) {
     return sessionId;
   })();
 
-  // Echo of one of our own outgoing messages?
-  const duplicateStep = externalId
-    ? db.from("msg_messages").select("id").eq("external_id", externalId).limit(1)
-    : Promise.resolve({ data: null });
-
-  const [, resolvedSessionId, { data: dupe }] = await Promise.all([
-    contactStep,
-    sessionStep,
-    duplicateStep,
-  ]);
+  const resolvedSessionId = await sessionStep;
   if (!resolvedSessionId) return;
   const sessionId = resolvedSessionId;
   if (dupe && dupe.length > 0) {
@@ -439,7 +392,7 @@ async function onMessage(db: Db, ctx: AccountCtx, incoming: NormalizedMessage) {
     },
   });
 
-  await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt });
+  await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt, contactId: contactId ?? undefined });
 
   // The person who owns the ticket hears about the customer's message on their phone/computer (Web Push).
   // Only live messages (not history replayed after a reconnect).
@@ -484,6 +437,8 @@ export async function ensureOpportunity(
     channelType?: string;
     source?: string;
     sourceLabel?: string;
+    /** The customer, when the caller already knows them (found by any of their WhatsApp ids). */
+    contactId?: string;
   },
 ) {
   const channelType = args.channelType ?? "whatsapp";
@@ -493,8 +448,7 @@ export async function ensureOpportunity(
   const source = agentStart ? "whatsapp_outbound" : (args.source ?? "whatsapp_inbound");
   const { orgId, accountId, ownerUserId } = ctx;
   const { findContactByPhone } = await import("@/modules/crm/phone-match.server");
-  const cp2 = await findContactByPhone(db, orgId, channelType, args.phone);
-  const contactId = cp2?.contactId;
+  const contactId = args.contactId ?? (await findContactByPhone(db, orgId, channelType, args.phone))?.contactId;
   if (!contactId) return;
 
   let ownerIsSales = false;

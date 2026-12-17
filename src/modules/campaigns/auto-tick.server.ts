@@ -84,6 +84,13 @@ export function startCampaignTicker() {
       console.error("[avatars] run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { tickHiddenIdChats } = await import("@/modules/channels/whatsapp/identity-heal.server");
+      const { joined } = await tickHiddenIdChats();
+      if (joined) console.log(`[identity] healed ${joined} split conversations`);
+    } catch (error) {
+      console.error("[identity] heal run failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { tickRedistributionSends } = await import("@/modules/assignments/redistribute-send.server");
       const { processed } = await tickRedistributionSends();
       if (processed) console.log(`[redistribute] sent ${processed}`);
