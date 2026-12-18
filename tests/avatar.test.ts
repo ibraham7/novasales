@@ -78,3 +78,15 @@ test("a miss is asked again after a day, not after two weeks", async () => {
   const next = await refreshDueAvatars(db, { now: later(1.5), storage: mkStorage(), fetchBytes: image(), pictureUrl: async () => null });
   assert.ok(next.checked > 0);
 });
+
+test("the picture is asked for the customer's real number, never a hidden id's bare digits", async () => {
+  const { pictureAddress } = await import("../src/modules/messaging/avatar-core.ts");
+  // Since hidden ids are kept on the card next to the number, the hidden id can come first: the number still wins.
+  assert.equal(pictureAddress([{ identifier: "150706174582835", is_primary: false }, { identifier: "905558899445", is_primary: true }]), "905558899445");
+  assert.equal(pictureAddress([{ identifier: "150706174582835", is_primary: true }, { identifier: "905558899445", is_primary: false }]), "905558899445");
+  // Only a hidden id: asked as a full hidden-id address.
+  assert.equal(pictureAddress([{ identifier: "150706174582835", is_primary: true }]), "150706174582835@lid");
+  assert.equal(pictureAddress([{ identifier: "905321234567@s.whatsapp.net" }]), "905321234567");
+  assert.equal(pictureAddress([{ identifier: "someone@instagram" }]), null);
+  assert.equal(pictureAddress([]), null);
+});

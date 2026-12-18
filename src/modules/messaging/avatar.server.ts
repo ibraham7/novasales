@@ -40,7 +40,7 @@ export async function saveAvatarFromUrl(organizationId: string, contactId: strin
 async function pictureUrlFor({ organizationId, phone }: { organizationId: string; phone: string }): Promise<string | null> {
   const { opGetProfilePicture } = await import("@/modules/channels/whatsapp/channel-ops.server");
   // First the account that already talks with this customer, then any other connected account of the organization.
-  const { data: sessions } = await db.from("msg_sessions").select("channel_account_id").eq("organization_id", organizationId).like("peer_identifier", `${phone}@%`).not("channel_account_id", "is", null).order("last_message_at", { ascending: false, nullsFirst: false }).limit(3);
+  const { data: sessions } = await db.from("msg_sessions").select("channel_account_id").eq("organization_id", organizationId).like("peer_identifier", `${phone.split("@")[0]}@%`).not("channel_account_id", "is", null).order("last_message_at", { ascending: false, nullsFirst: false }).limit(3);
   const ids: string[] = [...new Set<string>((sessions ?? []).map((s: any) => s.channel_account_id))];
   const { data: others } = await db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).eq("status", "connected").limit(5);
   for (const o of others ?? []) if (!ids.includes(o.id)) ids.push(o.id);
@@ -50,7 +50,7 @@ async function pictureUrlFor({ organizationId, phone }: { organizationId: string
     const url = await opGetProfilePicture(acc.id, phone);
     if (url) return url;
   }
-  console.info(`[avatar] no picture for ...${phone.slice(-4)} (hidden by the customer, or no connected account could read it)`);
+  console.info(`[avatar] no picture for ...${phone.split("@")[0].slice(-4)}${phone.includes("@lid") ? " (hidden id)" : ""} (hidden by the customer, or no connected account could read it)`);
   return null;
 }
 
