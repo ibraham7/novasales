@@ -17,7 +17,8 @@ services:
       BROWSER_CHANNEL: "${BROWSER_CHANNEL:-}"
     volumes:
       - ./data:/data
-    shm_size: 1gb
-    mem_limit: 1500m
-    cpus: 1
+    shm_size: 512mb
+    # Kept below the whole server: the live sites run on the same machine (one CPU core, 3.8 GB RAM).
+    mem_limit: "${SPIKE_MEM:-1200m}"
+    cpus: "${SPIKE_CPUS:-0.7}"
     restart: "no"
