@@ -234,7 +234,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     await identity.rememberIds(db, orgId, c.id, ids).catch((e) => console.warn("[identity] ids not saved", e instanceof Error ? e.message : e));
     if (!safeAvatar) {
       // A call to WhatsApp: done after the message is stored. The real number gives a picture more often than a hidden id.
-      const askFor = ids.phone ?? phone;
+      const askFor = ids.phone ?? (peer.endsWith("@lid") ? peer : phone);
       fetchProfilePicture = async () => {
         const { opGetProfilePicture } = await import("./channel-ops.server");
         const url = await opGetProfilePicture(accountId, askFor);

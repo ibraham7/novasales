@@ -1,3 +1,4 @@
+import { looksLikeHiddenId } from "../crm/phone-match";
 /**
  * Customers' WhatsApp profile pictures. WhatsApp gives a temporary link; the picture is copied into our storage so it keeps
  * showing. Only WhatsApp/Meta picture hosts are fetched (never an address of someone else's choosing), at most 1.5 MB, images only.
@@ -80,12 +81,25 @@ export async function refreshDueAvatars(db: any, deps: AvatarJobDeps): Promise<{
   return out;
 }
 
+/**
+ * Which of a customer's WhatsApp ids to ask the picture for: their real number (the main one first), else their hidden id as a
+ * full address (…@lid). A hidden id's bare digits are not a phone number: WhatsApp answers nothing for them.
+ */
+export function pictureAddress(points: { identifier: string | null; is_primary?: boolean | null }[]): string | null {
+  const digits = (p: { identifier: string | null }) => String(p.identifier ?? "").split("@")[0].replace(/\D/g, "");
+  const ordered = [...points].sort((a, b) => Number(!!b.is_primary) - Number(!!a.is_primary)).filter((p) => digits(p) && !/[a-zA-Z]/.test(String(p.identifier ?? "").split("@")[0]));
+  const real = ordered.find((p) => !looksLikeHiddenId(digits(p)));
+  if (real) return digits(real);
+  const hidden = ordered[0];
+  return hidden ? `${digits(hidden)}@lid` : null;
+}
+
 /** Asks WhatsApp for one customer's picture and saves it. A miss is retried after a day (not two weeks): it is often a passing failure. */
 export async function refreshContactAvatar(db: any, deps: AvatarJobDeps, c: { id: string; organization_id: string }, now: Date = deps.now ?? new Date()): Promise<boolean> {
-  const { data: points } = await db.from("crm_contact_points").select("identifier").eq("organization_id", c.organization_id).eq("contact_id", c.id).eq("channel_type", "whatsapp").limit(1);
-  const phone = String(points?.[0]?.identifier ?? "").split("@")[0] ?? "";
+  const { data: points } = await db.from("crm_contact_points").select("identifier, is_primary").eq("organization_id", c.organization_id).eq("contact_id", c.id).eq("channel_type", "whatsapp");
+  const phone = pictureAddress((points ?? []) as { identifier: string | null; is_primary?: boolean | null }[]);
   let saved = false;
-  if (phone && !/[a-zA-Z]/.test(phone)) {
+  if (phone) {
     const url = await deps.pictureUrl({ organizationId: c.organization_id, contactId: c.id, phone }).catch(() => null);
     if (url) saved = !!(await storeAvatar(db, deps.storage, deps.fetchBytes, { organizationId: c.organization_id, contactId: c.id, sourceUrl: url, now }));
   }
