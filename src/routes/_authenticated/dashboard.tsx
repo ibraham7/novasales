@@ -364,26 +364,22 @@ function Dashboard() {
             <CardTitle className="text-base">اتجاه قيمة الفرص الناجحة</CardTitle>
           </CardHeader>
           <CardContent className="h-72">
-            {(revenueTrend ?? []).some((point: any) => Number(point.revenue) > 0) ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={revenueTrend ?? []}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                  <XAxis dataKey="date" fontSize={11} tickFormatter={(value) => shortDay(value)} />
-                  <YAxis fontSize={11} />
-                  <Tooltip labelFormatter={(value) => shortDay(value)} formatter={(value: any) => money(Number(value))} />
-                  <Line
-                    name="قيمة الفرص الناجحة"
-                    type="monotone"
-                    dataKey="revenue"
-                    stroke="var(--primary)"
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">ما في صفقات ناجحة بهالفترة. أول ما تنغلق صفقة ناجحة بيبين خطها هون.</div>
-            )}
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={revenueTrend ?? []}>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                <XAxis dataKey="date" fontSize={11} tickFormatter={(value) => shortDay(value)} />
+                <YAxis fontSize={11} />
+                <Tooltip labelFormatter={(value) => shortDay(value)} formatter={(value: any) => money(Number(value))} />
+                <Line
+                  name="قيمة الفرص الناجحة"
+                  type="monotone"
+                  dataKey="revenue"
+                  stroke="var(--primary)"
+                  strokeWidth={2}
+                  dot={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
           </CardContent>
         </Card>
         <Card data-tour="dash-stages">
