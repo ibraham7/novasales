@@ -92,6 +92,12 @@ function formatCurrency(v: number, currency = "USD") {
 }
 
 /** `lowerIsBetter`: for numbers like lost deals, a drop is the good news (green) and a rise the bad news (red), the arrow still shows the direction. */
+/** «2026-11-20» → «20 نوفمبر», so a day is never read as month/day by guess. */
+const shortDay = (value: unknown) => {
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" });
+};
+
 function DeltaBadge({ value, lowerIsBetter = false }: { value: number | null; lowerIsBetter?: boolean }) {
   if (!value) return null;
   const positive = value >= 0;
@@ -358,22 +364,26 @@ function Dashboard() {
             <CardTitle className="text-base">اتجاه قيمة الفرص الناجحة</CardTitle>
           </CardHeader>
           <CardContent className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={revenueTrend ?? []}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                <XAxis dataKey="date" fontSize={11} />
-                <YAxis fontSize={11} />
-                <Tooltip formatter={(value: any) => money(Number(value))} />
-                <Line
-                  name="قيمة الفرص الناجحة"
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="var(--primary)"
-                  strokeWidth={2}
-                  dot={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            {(revenueTrend ?? []).some((point: any) => Number(point.revenue) > 0) ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={revenueTrend ?? []}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <XAxis dataKey="date" fontSize={11} tickFormatter={(value) => shortDay(value)} />
+                  <YAxis fontSize={11} />
+                  <Tooltip labelFormatter={(value) => shortDay(value)} formatter={(value: any) => money(Number(value))} />
+                  <Line
+                    name="قيمة الفرص الناجحة"
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="var(--primary)"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">ما في صفقات ناجحة بهالفترة. أول ما تنغلق صفقة ناجحة بيبين خطها هون.</div>
+            )}
           </CardContent>
         </Card>
         <Card data-tour="dash-stages">
