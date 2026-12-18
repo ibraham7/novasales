@@ -1,0 +1,16 @@
+# Run on the server: docker compose up --build   (stop: Ctrl+C, then docker compose down)
+services:
+  call-spike:
+    build: .
+    container_name: novasales-call-spike
+    environment:
+      # Your OWN second phone, digits only with country code (e.g. 905551112233). Never a customer.
+      TARGET: "${TARGET:-}"
+      # 1 = really place a test call to TARGET (only after the first run showed a call button).
+      DIAL: "${DIAL:-0}"
+    volumes:
+      - ./data:/data
+    shm_size: 1gb
+    mem_limit: 1500m
+    cpus: 1
+    restart: "no"
