@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { formatDate, formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -81,7 +82,7 @@ function OpportunityDetailPage() {
               {oppQ.data?.title || contactQ.data?.display_name || contactQ.data?.full_name || "فرصة"}
             </h1>
             <div className="text-sm text-muted-foreground mt-1 flex items-center gap-3 flex-wrap">
-              <span>الفتح: {oppQ.data?.opened_at ? new Date(oppQ.data.opened_at).toLocaleDateString("ar-EG") : "—"}</span>
+              <span>الفتح: {oppQ.data?.opened_at ? formatDate(oppQ.data.opened_at) : "—"}</span>
               {oppQ.data?.value != null && (
                 <span>القيمة: {Number(oppQ.data.value).toLocaleString()} {oppQ.data?.currency ?? ""}</span>
               )}
@@ -176,7 +177,7 @@ function TimelineTab({ entityId }: { entityId: string }) {
               <div className="font-medium text-sm">{e.title}</div>
               {e.description && <div className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap">{e.description}</div>}
               <div className="text-[11px] text-muted-foreground mt-1">
-                {new Date(e.occurred_at).toLocaleString("ar-EG")}
+                {formatDateTime(e.occurred_at)}
               </div>
             </div>
           </Card>
@@ -264,7 +265,7 @@ function ActivitiesTab({ entityId }: { entityId: string }) {
           </div>
           {a.body && <div className="text-sm text-muted-foreground mt-2 whitespace-pre-wrap">{a.body}</div>}
           <div className="text-[11px] text-muted-foreground mt-2">
-            {new Date(a.occurred_at).toLocaleString("ar-EG")}
+            {formatDateTime(a.occurred_at)}
           </div>
         </Card>
       ))}
@@ -340,7 +341,7 @@ function TasksTab({ entityId }: { entityId: string }) {
             </div>
             {t.due_at && (
               <div className="text-[11px] text-muted-foreground mt-0.5">
-                استحقاق: {new Date(t.due_at).toLocaleString("ar-EG")}
+                استحقاق: {formatDateTime(t.due_at)}
               </div>
             )}
           </div>

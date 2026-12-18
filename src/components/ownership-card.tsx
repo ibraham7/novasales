@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "@/lib/toast";
@@ -145,7 +146,7 @@ function HistoryList({ leadId }: { leadId: string }) {
               {r.assigned_by_name && <span className="text-muted-foreground"> بواسطة {r.assigned_by_name}</span>}
             </div>
             {r.reason && <div className="text-muted-foreground">{r.reason}</div>}
-            <div className="text-muted-foreground">{new Date(r.assigned_at).toLocaleString("ar-EG")}</div>
+            <div className="text-muted-foreground">{formatDateTime(r.assigned_at)}</div>
           </div>
         </div>
       ))}

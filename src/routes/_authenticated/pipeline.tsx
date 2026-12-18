@@ -46,7 +46,7 @@ import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
-import { cn } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 
 function formatRelativeShort(iso: string) {
   const d = new Date(iso).getTime();
@@ -1263,7 +1263,7 @@ const KanbanCard = memo(function KanbanCard({
                   {opp.labels.map((l: any) => <LabelChip key={l.id} label={l} small />)}
                 </div>
               )}
-              <div className="font-medium text-sm truncate">{opp.contact_name ?? (opp.contact_phone ? `+${opp.contact_phone}` : "بدون اسم")}</div>
+              <div className="font-medium text-sm line-clamp-2 break-words" title={opp.contact_name ?? undefined}>{opp.contact_name ?? (opp.contact_phone ? `+${opp.contact_phone}` : "بدون اسم")}</div>
               {Number(opp.value) > 0 && (
                 <div className="mt-0.5 text-[11px] font-semibold tabular-nums text-emerald-700" title="قيمة التذكرة">
                   {formatMoney(Number(opp.value), opp.currency || "USD")}
@@ -1300,7 +1300,7 @@ const KanbanCard = memo(function KanbanCard({
                   </span>
                 ) : opp.created_at ? (
                   // A ticket made by hand has no message yet: show when it was created instead of nothing.
-                  <span className="text-[10px] text-muted-foreground" title={new Date(opp.created_at).toLocaleString("ar")}>
+                  <span className="text-[10px] text-muted-foreground" title={formatDateTime(opp.created_at)}>
                     أُنشئت {formatRelativeShort(opp.created_at)}
                   </span>
                 ) : null}

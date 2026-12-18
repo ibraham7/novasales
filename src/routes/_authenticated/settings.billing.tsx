@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { formatDate } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -96,11 +97,11 @@ function BillingPage() {
                 </p>
                 {sub.current_period_end && (
                   <p>
-                    نهاية فترة الاشتراك: {new Date(sub.current_period_end).toLocaleDateString("ar")}
+                    نهاية فترة الاشتراك: {formatDate(sub.current_period_end)}
                   </p>
                 )}
                 {sub.trial_ends_at && (
-                  <p>نهاية التجربة: {new Date(sub.trial_ends_at).toLocaleDateString("ar")}</p>
+                  <p>نهاية التجربة: {formatDate(sub.trial_ends_at)}</p>
                 )}
                 {sub.cancel_at_period_end && (
                   <Badge variant="destructive">سيتم الإلغاء في نهاية الفترة</Badge>
@@ -210,7 +211,7 @@ function BillingPage() {
                           <td className="py-3 font-mono">{i.number}</td>
                           <td>{billingMoney(Number(i.amount), i.currency)}</td>
                           <td>{STATUS_LABELS[i.status] ?? i.status}</td>
-                          <td>{new Date(i.issued_at).toLocaleDateString("ar")}</td>
+                          <td>{formatDate(i.issued_at)}</td>
                         </tr>
                       ))}
                   </tbody>

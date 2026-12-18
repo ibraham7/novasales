@@ -1,4 +1,5 @@
 import { performanceSortKey, performanceLeader } from "@/modules/commerce/performance-model";
+import { formatMoneyShort } from "@/lib/utils";
 import { useMemo, useState } from "react";
 
 import { createFileRoute } from "@tanstack/react-router";
@@ -43,15 +44,7 @@ function formatNumber(value: number) {
 }
 
 function formatMoney(value: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("ar", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${value.toFixed(2)} ${currency}`;
-  }
+  return formatMoneyShort(value, currency);
 }
 
 function responseTimeLabel(minutes: number | null) {

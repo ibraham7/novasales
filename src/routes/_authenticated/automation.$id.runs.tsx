@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -82,7 +83,7 @@ function RunsPage() {
                   <Icon className={`h-4 w-4 ${STATUS_COLOR[r.status]}`} />
                   <Badge variant="outline">{RUN_STATUS_LABELS[r.status] ?? r.status}</Badge>
                   <span className="text-xs text-muted-foreground">
-                    {new Date(r.started_at).toLocaleString()}
+                    {formatDateTime(r.started_at)}
                   </span>
                 </div>
                 {r.error && <div className="text-xs text-red-500 mt-1">{r.error}</div>}

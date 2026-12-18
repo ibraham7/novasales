@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -129,7 +130,7 @@ function DetailPage() {
                   {r.error && <span className="text-xs text-red-500 mr-auto">{r.error}</span>}
                   {r.sent_at && (
                     <span className="text-xs text-muted-foreground mr-auto">
-                      {new Date(r.sent_at).toLocaleString()}
+                      {formatDateTime(r.sent_at)}
                     </span>
                   )}
                 </div>

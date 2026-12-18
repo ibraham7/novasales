@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { formatDate } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { listSubscriptions, listPlanRequests, resolvePlanRequest } from "@/modules/billing";
@@ -198,7 +199,7 @@ function SubsPage() {
                   </td>
                   <td className="py-2 px-2 text-muted-foreground">
                     {s.current_period_end
-                      ? new Date(s.current_period_end).toLocaleDateString("ar")
+                      ? formatDate(s.current_period_end)
                       : "—"}
                   </td>
                 </tr>

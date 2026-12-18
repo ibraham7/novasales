@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, formatDate, formatMoneyShort } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
@@ -88,21 +88,19 @@ const COLORS = [
 ];
 
 function formatCurrency(v: number, currency = "USD") {
-  return new Intl.NumberFormat("ar", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format(v || 0);
+  return formatMoneyShort(v || 0, currency);
 }
 
-function DeltaBadge({ value }: { value: number | null }) {
+/** `lowerIsBetter`: for numbers like lost deals, a drop is the good news (green) and a rise the bad news (red), the arrow still shows the direction. */
+function DeltaBadge({ value, lowerIsBetter = false }: { value: number | null; lowerIsBetter?: boolean }) {
   if (!value) return null;
   const positive = value >= 0;
+  const good = lowerIsBetter ? !positive : positive;
   const Icon = positive ? TrendingUp : TrendingDown;
   return (
     <Badge
       variant="outline"
-      className={`gap-1 ${positive ? "text-emerald-600 border-emerald-200" : "text-red-600 border-red-200"}`}
+      className={`gap-1 ${good ? "text-emerald-600 border-emerald-200" : "text-red-600 border-red-200"}`}
     >
       <Icon className="h-3 w-3" />
       {Math.abs(value)}%
@@ -185,6 +183,7 @@ function Dashboard() {
       label: "صفقات مفقودة",
       value: kpis?.lostDeals.value ?? 0,
       delta: kpis?.lostDeals.delta ?? null,
+      lowerIsBetter: true,
       icon: XCircle,
       color: "text-red-600 bg-red-500/10",
     },
@@ -330,6 +329,12 @@ function Dashboard() {
         </div>
       </header>
 
+      {!(kpis?.newLeads.value || kpis?.wonDeals.value || kpis?.lostDeals.value || kpis?.activities.value || kpis?.pipelineValue.value) && (
+        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+          ما في بيانات بهالفترة لسا. أول خطوة: اربط رقم واتساب من «القنوات»، وأول رسالة بتوصل بتظهر هون.
+        </p>
+      )}
+
       <section data-tour="dash-kpis" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
         {kpiCards.map((c) => (
           <Card key={c.label}>
@@ -338,7 +343,7 @@ function Dashboard() {
                 <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${c.color}`}>
                   <c.icon className="h-4 w-4" />
                 </div>
-                <DeltaBadge value={c.delta} />
+                <DeltaBadge value={c.delta} lowerIsBetter={(c as { lowerIsBetter?: boolean }).lowerIsBetter} />
               </div>
               <div className="text-xs text-muted-foreground">{c.label}</div>
               <div className="text-lg font-bold mt-1 break-words">{c.value}</div>
@@ -558,7 +563,7 @@ function Dashboard() {
               >
                 <span className="truncate">{t.title}</span>
                 <span className="text-xs text-muted-foreground shrink-0">
-                  {new Date(t.due_at).toLocaleDateString("ar")}
+                  {formatDate(t.due_at)}
                 </span>
               </div>
             ))}
@@ -579,7 +584,7 @@ function Dashboard() {
               >
                 <span className="truncate">{t.title}</span>
                 <span className="text-xs text-red-600 shrink-0">
-                  {new Date(t.due_at).toLocaleDateString("ar")}
+                  {formatDate(t.due_at)}
                 </span>
               </div>
             ))}
