@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { formatDate } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -101,7 +102,7 @@ function ApiKeysTab() {
                   <div className="font-medium">{k.name} {k.revoked_at && <Badge variant="destructive" className="mr-2">ملغى</Badge>}</div>
                   <div className="text-xs text-muted-foreground font-mono">{k.key_prefix}••••</div>
                   <div className="text-xs text-muted-foreground mt-1">
-                    الصلاحيات: {(k.scopes ?? []).join("، ") || "لا يوجد"} · آخر استخدام: {k.last_used_at ? new Date(k.last_used_at).toLocaleDateString("ar") : "لم يُستخدم"}
+                    الصلاحيات: {(k.scopes ?? []).join("، ") || "لا يوجد"} · آخر استخدام: {k.last_used_at ? formatDate(k.last_used_at) : "لم يُستخدم"}
                   </div>
                 </div>
                 <div className="flex gap-2">

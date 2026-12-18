@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { formatDate } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -93,7 +94,7 @@ function InvitationsPage() {
               <div className="flex-1">
                 <div className="font-medium text-sm">{i.email}</div>
                 <div className="text-xs text-muted-foreground">
-                  {i.role_name} · تنتهي {new Date(i.expires_at).toLocaleDateString("ar")}
+                  {i.role_name} · تنتهي {formatDate(i.expires_at)}
                 </div>
               </div>
               <Badge variant={variant as any}>{status}</Badge>

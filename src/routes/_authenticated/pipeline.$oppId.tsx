@@ -88,7 +88,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { markSelfSend } from "@/lib/self-send-guard";
 
 export const Route = createFileRoute("/_authenticated/pipeline/$oppId")({
@@ -435,7 +435,7 @@ function ContactColumn({ ws, oppId, className }: { ws: any; oppId: string; class
         <InfoRow
           icon={<Calendar className="h-3.5 w-3.5" />}
           label="افتُتحت"
-          value={new Date(o.opened_at).toLocaleDateString("ar")}
+          value={formatDate(o.opened_at)}
         />
         {ws.channel && <InfoRow icon={<MessageSquare className="h-3.5 w-3.5" />} label="القناة" value={ws.channel} />}
       </Section>
@@ -2040,7 +2040,7 @@ function MergeTicketButton({ oppId, contactName }: { oppId: string; contactName:
                 {(found.data ?? []).map((t: any) => (
                   <button key={t.id} type="button" onClick={() => setPicked({ id: t.id, name: t.name })} className="block w-full rounded-md border p-2.5 text-right hover:border-primary/50">
                     <div className="truncate text-sm font-medium">{t.name}</div>
-                    <div className="text-[11px] text-muted-foreground">{[t.source, t.opened_at ? new Date(t.opened_at).toLocaleDateString("ar") : null].filter(Boolean).join(" · ")}</div>
+                    <div className="text-[11px] text-muted-foreground">{[t.source, t.opened_at ? formatDate(t.opened_at) : null].filter(Boolean).join(" · ")}</div>
                   </button>
                 ))}
               </div>

@@ -76,3 +76,11 @@ test("the latest move into a stage comes first; tickets without a date keep thei
   assert.equal(items[0]!.id, "old", "the input is not changed");
   assert.ok(isBoardSort("stage_entered") && BOARD_SORTS.includes("stage_entered"));
 });
+
+test("millions are written short, smaller amounts as before", async () => {
+  const { formatMoney } = await import("../src/modules/crm/board-money.ts");
+  assert.equal(formatMoney(1_284_950.75, "USD"), "1.28 مليون USD");
+  assert.equal(formatMoney(2_000_000, "TRY"), "2 مليون TRY");
+  assert.equal(formatMoney(12_400, "USD"), "12,400 USD");
+  assert.equal(formatMoney(890.5, "USD"), "890.50 USD");
+});

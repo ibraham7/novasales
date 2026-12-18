@@ -36,6 +36,8 @@ export function sumByCurrency(items: { value?: number | string | null; currency?
 
 /** «12,400 USD»: whole numbers when whole, two decimals otherwise. */
 export function formatMoney(amount: number, currency: string): string {
+  // Millions are written short: «1.28 مليون USD», not «1,284,950.75 USD».
+  if (Math.abs(amount) >= 1_000_000) return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Math.round((amount / 1_000_000) * 100) / 100)} مليون ${currency}`;
   const text = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount);
   return `${text} ${currency}`;
 }

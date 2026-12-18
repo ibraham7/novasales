@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { formatDate, formatMoneyShort } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 
 import { useServerFn } from "@tanstack/react-start";
@@ -367,7 +368,7 @@ function ReportsPage() {
                       .map((row) => (
                         <tr key={row.date}>
                           <td className="p-3 font-medium">
-                            {new Date(`${row.date}T00:00:00`).toLocaleDateString("ar")}
+                            {formatDate(`${row.date}T00:00:00`)}
                           </td>
 
                           <td className="p-3">{row.orders}</td>
@@ -437,17 +438,7 @@ function formatCurrencyMap(values: Record<string, number>) {
 
   return entries
     .map(([currency, value]) => {
-      try {
-        return new Intl.NumberFormat("ar", {
-          style: "currency",
-
-          currency,
-
-          maximumFractionDigits: 2,
-        }).format(Number(value));
-      } catch {
-        return `${Number(value).toFixed(2)} ${currency}`;
-      }
+      return formatMoneyShort(Number(value), currency);
     })
     .join(" · ");
 }

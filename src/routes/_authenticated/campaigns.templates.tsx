@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -229,7 +230,7 @@ function TemplatesPage() {
                 <div className="flex items-center gap-2">
                   <Badge>v{v.version}</Badge>
                   <span className="text-xs text-muted-foreground">
-                    {new Date(v.created_at).toLocaleString()}
+                    {formatDateTime(v.created_at)}
                   </span>
                 </div>
                 <pre className="text-xs whitespace-pre-wrap mt-2">{v.body}</pre>

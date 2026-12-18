@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { formatDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, ArrowLeft, ArrowRight, Loader2, Send } from "lucide-react";
@@ -287,7 +288,7 @@ export function CampaignWizard({ open, onOpenChange, onDone }: { open: boolean; 
                 <b>{name}</b>
               </p>
               <p>{eligible} جهة · من الرقم: {account?.name} · {schedule ? `${daily} ${messageWord(daily)} باليوم من ${from} إلى ${to}${ramp ? ` (تسخين: ${rampStart} ثم +${rampStep} كل يوم)` : ""}، تنتهي خلال حوالي ${days} ${days === 1 ? "يوم" : "أيام"}` : `${throttle} ${messageWord(throttle)} بالدقيقة (حوالي ${minutes} دقيقة)`}</p>
-              <p>{later && scheduledAt ? `الموعد: ${new Date(scheduledAt).toLocaleString("ar")}` : "تبدأ بعد الاعتماد مباشرة"}</p>
+              <p>{later && scheduledAt ? `الموعد: ${formatDateTime(scheduledAt)}` : "تبدأ بعد الاعتماد مباشرة"}</p>
             </div>
             <div className="whitespace-pre-wrap rounded-lg bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">{shown}</div>
             {(

@@ -769,8 +769,9 @@ function ChatLayout() {
                       <div className="flex-1 min-w-0 border-b border-border/60 pb-2 -mb-2">
                         <div className="flex items-start gap-2">
                           <div
+                            title={chat.title}
                             className={cn(
-                              "flex-1 truncate text-sm",
+                              "flex-1 line-clamp-2 break-words text-sm",
                               unread >
                                 0
                                 ? "font-bold text-foreground"

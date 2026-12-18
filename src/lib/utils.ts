@@ -29,3 +29,30 @@ export function toLatinDigits(value: string) {
     .replace(/٫/g, ".")
     .replace(/٬/g, "");
 }
+
+const arabicDate = new Intl.DateTimeFormat("ar-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
+
+/** A date for Arabic screens, e.g. "8 ديسمبر 2026": the month is a word, so «12/08» can never be read as August. */
+export function formatDate(value: string | number | Date) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : arabicDate.format(date);
+}
+
+/**
+ * An amount of money for a card: millions are written short («1.28 مليون US$» instead of «1,284,950.75 US$»), and amounts from a
+ * thousand up carry no cents. Small amounts keep up to two decimals. Falls back to «12 USD» for a currency code the browser does not know.
+ */
+export function formatMoneyShort(value: number, currency: string) {
+  const amount = Number(value) || 0;
+  try {
+    const big = Math.abs(amount) >= 1_000_000;
+    return new Intl.NumberFormat("ar", {
+      style: "currency",
+      currency,
+      ...(big ? { notation: "compact", compactDisplay: "long" } : {}),
+      maximumFractionDigits: big ? 2 : Math.abs(amount) >= 1000 ? 0 : 2,
+    } as Intl.NumberFormatOptions).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}

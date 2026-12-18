@@ -1,4 +1,5 @@
 import { createFileRoute, useParams } from "@tanstack/react-router";
+import { formatDate } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getOrganizationDetails, deleteOrganization } from "@/modules/superadmin";
@@ -77,7 +78,7 @@ function OrgDetailPage() {
               </div>
               {d.subscription.trial_ends_at && (
                 <div className="text-sm">
-                  <span className="text-muted-foreground">تجربة تنتهي:</span> {new Date(d.subscription.trial_ends_at).toLocaleDateString("ar")}
+                  <span className="text-muted-foreground">تجربة تنتهي:</span> {formatDate(d.subscription.trial_ends_at)}
                 </div>
               )}
             </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDateTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
@@ -32,7 +33,7 @@ export function MessageLogTab() {
             <Badge variant="outline">{KIND_LABELS[m.kind] ?? m.kind}</Badge>
             <span className="font-medium">{m.contact_name || m.to_address || "—"}</span>
             {m.workflow_name && <span className="text-xs text-muted-foreground">· {m.workflow_name}</span>}
-            <span className="text-xs text-muted-foreground ms-auto">{new Date(m.created_at).toLocaleString("ar")}</span>
+            <span className="text-xs text-muted-foreground ms-auto">{formatDateTime(m.created_at)}</span>
           </div>
           {m.reason && <div className="text-xs text-muted-foreground">السبب: {m.reason}</div>}
           {m.body && <div className="text-xs line-clamp-2">{m.body}</div>}

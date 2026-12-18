@@ -1,5 +1,5 @@
 import { stockCatalog } from "@/modules/commerce/stock-catalog";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, formatMoneyShort } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -102,15 +102,7 @@ function stockOf(product: Product) {
 }
 
 function money(value: number, currency = "USD") {
-  try {
-    return new Intl.NumberFormat("ar", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${value.toFixed(2)} ${currency}`;
-  }
+  return formatMoneyShort(value, currency);
 }
 
 function SalesPage() {

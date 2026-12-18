@@ -37,7 +37,7 @@ import {
 import { CustomFieldInput } from "@/components/crm/custom-field-input";
 import { leadCreateSchema, leadUpdateSchema } from "@/modules/crm/lead-input";
 import { CURRENCY_CODES } from "@/modules/commerce/currencies";
-import { toLatinDigits } from "@/lib/utils";
+import { toLatinDigits, formatDate } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/leads")({
   head: () => ({ meta: [{ title: "العملاء المحتملون - NovaSales" }] }),
   component: LeadsPage,
@@ -381,7 +381,7 @@ function LeadsPage() {
                     </td>
                     <td className="p-3">{l.source || "—"}</td>
                     <td className="p-3 whitespace-nowrap">
-                      {new Date(l.opened_at).toLocaleDateString("ar")}
+                      {formatDate(l.opened_at)}
                     </td>
                     <td className="p-3">
                       <div className="flex gap-2">
