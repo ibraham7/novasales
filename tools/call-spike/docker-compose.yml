@@ -6,6 +6,8 @@ services:
       args:
         WITH_CHROME: "${WITH_CHROME:-0}"
     container_name: novasales-call-spike
+    # A small init process, so «docker compose down» stops the browser cleanly.
+    init: true
     environment:
       # Your OWN second phone, digits only with country code (e.g. 905551112233). Never a customer.
       TARGET: "${TARGET:-}"

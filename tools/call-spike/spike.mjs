@@ -98,6 +98,7 @@ const WEBRTC_PROBE = () => {
   Object.setPrototypeOf(window.RTCPeerConnection, Orig);
 };
 
+log(`starting the browser${TARGET ? ` (test chat: ...${TARGET.slice(-2)})` : ""}${DIAL ? ", DIAL=1" : ""}`);
 const context = await chromium.launchPersistentContext(`${DATA}/profile`, {
   channel: CHANNEL,
   headless: process.env.SPIKE_HEADLESS === "1",
