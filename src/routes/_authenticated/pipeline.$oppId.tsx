@@ -70,6 +70,7 @@ import { getMergedChatForOpportunity, sendMessageFn, sendMediaMessageFn, createC
 import { ForwardDialog } from "@/components/chat/forward-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { BookMeetingButton } from "@/components/calendar/book-meeting-button";
+import { CallButton } from "@/components/calls/call-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -180,6 +181,7 @@ function PipelineOppDetail() {
         )}
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
           <SyncHistoryButton oppId={oppId} />
+          <CallButton iconOnly opportunityId={oppId} />
           <BookMeetingButton iconOnly opportunityId={oppId} ownerId={ws.owner?.id ?? null} contactId={ws.contact?.id ?? null} contactName={ws.contact?.name ?? null} />
           <MergeTicketButton oppId={oppId} contactName={ws.contact?.name ?? null} />
           <DeleteOpportunityButton oppId={oppId} contactName={ws.contact?.name ?? null} onDeleted={() => nav({ to: "/pipeline" })} />

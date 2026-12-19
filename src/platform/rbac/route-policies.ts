@@ -66,6 +66,7 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
     label: "الإعدادات",
   },
   { prefix: "/calendar", label: "التقويم", anyOf: ["calendar.view", "calendar.view_all", "calendar.book", "calendar.manage"] },
+  { prefix: "/calls", label: "المكالمات", anyOf: ["crm.opportunities.view", "opportunities.view", "opportunities.view_department", "opportunities.view_own"] },
 
   {
     prefix: "/automation",
