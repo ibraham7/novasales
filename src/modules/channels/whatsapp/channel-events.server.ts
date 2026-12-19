@@ -338,9 +338,9 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
       if (dl?.base64) {
         const buf = Buffer.from(dl.base64, "base64");
         const mime = dl.mimetype ?? msg.mediaMime ?? "application/octet-stream";
+        const { withExtension } = await import("@/modules/messaging/file-name");
         const safeName =
-          (msg.mediaFileName ?? `file-${externalId}`).replace(/[^\w.\-]+/g, "_").slice(0, 120) ||
-          "file";
+          withExtension((msg.mediaFileName ?? `file-${externalId}`).replace(/[^\w.\-]+/g, "_").slice(0, 120) || "file", mime);
         const path = `chat-media/${orgId}/${sessionId}/${Date.now()}-${safeName}`;
         const { error: upErr } = await db.storage
           .from("crm-files")
