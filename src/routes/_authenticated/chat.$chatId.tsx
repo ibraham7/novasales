@@ -85,6 +85,7 @@ import {
 import { ContactInfoPage } from "@/components/chat/contact-info-page";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
 import { VoicePlayer } from "@/components/chat/voice-player";
+import { MissingMedia } from "@/components/chat/missing-media";
 import { HoldMicButton, IDLE_HOLD, type HoldState } from "@/components/chat/hold-mic-button";
 import { useVoiceRecorder } from "@/components/chat/use-voice-recorder";
 import { clock, recordingFileName } from "@/lib/voice-recording";
@@ -946,9 +947,7 @@ function ChatView() {
                       message.message_type !== "text" &&
                       !message.media_url &&
                       !message.content ? (
-                      <div className="text-xs text-muted-foreground py-1">
-                        {MEDIA_LABELS[message.message_type] ?? "رسالة"} (تعذّر تحميل الملف)
-                      </div>
+                      <MissingMedia label={MEDIA_LABELS[message.message_type] ?? "رسالة"} messageId={message.id} meta={message.media_meta} chatId={chatId} />
                     ) : message.message_type ===
                       "image" &&
                       message.media_url && (

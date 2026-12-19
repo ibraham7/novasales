@@ -320,6 +320,12 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   const mediaMeta: Record<string, unknown> = {};
   if (msg.rawKind) mediaMeta.raw_kind = msg.rawKind;
   if (msg.rich) mediaMeta.rich = msg.rich;
+  if (msg.mediaKind) {
+    // What the file is, kept even when the download below fails, so the chat can say it and fetch it again later.
+    if (msg.mediaFileName) mediaMeta.file_name = msg.mediaFileName;
+    if (msg.mediaMime) mediaMeta.mime_type = msg.mediaMime;
+    if (msg.mediaId) mediaMeta.media_id = msg.mediaId;
+  }
   if (msg.mediaKind && externalId) {
     try {
       const { opDownloadMedia } = await import("./channel-ops.server");
@@ -353,6 +359,8 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
       console.warn("[WA_WEBHOOK] media download error", e);
     }
   }
+
+  if (msg.mediaKind && !mediaStoredUrl) mediaMeta.download_failed = true;
 
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
   const { error: msgErr } = await db.from("msg_messages").insert({
