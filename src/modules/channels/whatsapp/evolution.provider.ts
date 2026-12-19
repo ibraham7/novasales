@@ -155,8 +155,8 @@ export const evolutionProvider: IWhatsAppProvider = {
     return evo.fetchMessagesHistory(externalRef, peer, limit);
   },
 
-  async downloadMedia(externalRef: string, key: MessageKeyRef) {
-    return evo.getBase64FromMediaMessage(externalRef, key);
+  async downloadMedia(externalRef: string, key: MessageKeyRef, opts?: { timeoutMs?: number }) {
+    return evo.getBase64FromMediaMessage(externalRef, key, opts);
   },
 
   async getProfilePicture(externalRef: string, identifier: string) {

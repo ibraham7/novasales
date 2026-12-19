@@ -37,11 +37,27 @@ export const retryMessageMediaFn = createServerFn({ method: "POST" })
 
     const meta: Record<string, any> = { ...(msg.media_meta ?? {}) };
     const { opDownloadMedia } = await import("@/modules/channels/whatsapp/channel-ops.server");
-    const dl: any = await opDownloadMedia(sess.channel_account_id, { id: meta.media_id ?? msg.external_id, remoteJid: sess.peer_identifier, fromMe: msg.direction === "outbound" }).catch((e: unknown) => {
-      console.warn("[media-retry] download failed", e instanceof Error ? e.message : e);
+    // Someone is waiting on the button, so a big file gets up to 90 seconds (the webhook only waits 8).
+    const failed: { text: string | null } = { text: null };
+    const dl: any = await opDownloadMedia(
+      sess.channel_account_id,
+      { id: meta.media_id ?? msg.external_id, remoteJid: sess.peer_identifier, fromMe: msg.direction === "outbound" },
+      { timeoutMs: 90_000 },
+    ).catch((e: unknown) => {
+      failed.text = e instanceof Error ? e.message : String(e);
+      console.warn("[media-retry] download failed", failed.text);
       return null;
     });
-    if (!dl?.base64) return { ok: false, reason: "واتساب ما رجّع الملف (ممكن انحذف من عنده أو انتهت صلاحيته)" };
+    if (!dl?.base64) {
+      return {
+        ok: false,
+        reason: failed.text?.includes("لم يستجب")
+          ? "واتساب تأخّر بالرد (الملف كبير أو الاتصال بطيء). جرّب مرة تانية بعد شوي"
+          : failed.text
+            ? "صار خطأ وقت طلب الملف من واتساب. جرّب مرة تانية، وإذا تكرر ابعتلي اللوغ"
+            : "واتساب ما رجّع الملف (ممكن انحذف من عنده أو انتهت صلاحيته)",
+      };
+    }
 
     const bytes = Uint8Array.from(atob(dl.base64), (c) => c.charCodeAt(0));
     const mime = dl.mimetype ?? meta.mime_type ?? "application/octet-stream";

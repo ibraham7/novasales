@@ -37,10 +37,10 @@ export function providerReason(body: unknown): string | null {
 
 const DEFAULT_TIMEOUT_MS = 8000;
 
-async function evoFetch(path: string, init: RequestInit = {}, attempt = 0): Promise<unknown> {
+async function evoFetch(path: string, init: RequestInit = {}, attempt = 0, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
   const { url, key } = getConfig();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch(`${url}${path}`, {
@@ -51,7 +51,7 @@ async function evoFetch(path: string, init: RequestInit = {}, attempt = 0): Prom
   } catch (e) {
     clearTimeout(timer);
     // One retry for timeouts / transient network failures (weak networks).
-    if (attempt < 1) return evoFetch(path, init, attempt + 1);
+    if (attempt < 1) return evoFetch(path, init, attempt + 1, timeoutMs);
     throw new Error(
       (e as Error)?.name === "AbortError"
         ? "Evolution API لم يستجب في الوقت المحدد"
@@ -67,7 +67,7 @@ async function evoFetch(path: string, init: RequestInit = {}, attempt = 0): Prom
     body = text;
   }
   if (!res.ok) {
-    if (res.status >= 500 && attempt < 1) return evoFetch(path, init, attempt + 1);
+    if (res.status >= 500 && attempt < 1) return evoFetch(path, init, attempt + 1, timeoutMs);
     const reason = providerReason(body);
     throw new Error(reason ? `Evolution API خطأ ${res.status}: ${reason}` : `Evolution API خطأ ${res.status}`);
   }
@@ -225,15 +225,22 @@ export async function fetchMessagesHistory(
 export async function getBase64FromMediaMessage(
   instance: string,
   messageKey: { id: string; remoteJid: string; fromMe?: boolean },
+  // `timeoutMs`: for a person waiting on the «retry» button, a big file gets longer than the 8 seconds a webhook can afford; a failure is then thrown (with its reason) instead of hidden.
+  opts?: { timeoutMs?: number },
 ): Promise<{ base64: string; mimetype?: string; fileName?: string } | null> {
   try {
-    const body = await evoFetch(`/chat/getBase64FromMediaMessage/${encodeURIComponent(instance)}`, {
-      method: "POST",
-      body: JSON.stringify({
-        message: { key: messageKey },
-        convertToMp4: false,
-      }),
-    });
+    const body = await evoFetch(
+      `/chat/getBase64FromMediaMessage/${encodeURIComponent(instance)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          message: { key: messageKey },
+          convertToMp4: false,
+        }),
+      },
+      opts?.timeoutMs ? 1 : 0,
+      opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    );
     const anyBody: any = body;
     const b64: string | undefined = anyBody?.base64 ?? anyBody?.data?.base64 ?? anyBody?.buffer;
     if (!b64) return null;
@@ -244,6 +251,7 @@ export async function getBase64FromMediaMessage(
     };
   } catch (e) {
     console.warn("[evolution] getBase64FromMediaMessage failed", e);
+    if (opts?.timeoutMs) throw e;
     return null;
   }
 }
