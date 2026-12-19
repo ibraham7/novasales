@@ -61,7 +61,8 @@ export const retryMessageMediaFn = createServerFn({ method: "POST" })
 
     const bytes = Uint8Array.from(atob(dl.base64), (c) => c.charCodeAt(0));
     const mime = dl.mimetype ?? meta.mime_type ?? "application/octet-stream";
-    const safeName = (String(meta.file_name ?? "") || `file-${msg.external_id}`).replace(/[^\w.\-]+/g, "_").slice(0, 120) || "file";
+    const { withExtension } = await import("./file-name");
+    const safeName = withExtension((String(meta.file_name ?? "") || `file-${msg.external_id}`).replace(/[^\w.\-]+/g, "_").slice(0, 120) || "file", mime);
     const path = `chat-media/${organizationId}/${sess.id}/${Date.now()}-${safeName}`;
     const { error: upErr } = await db.storage.from("crm-files").upload(path, bytes, { contentType: mime, upsert: false });
     if (upErr) return { ok: false, reason: "ما قدرنا نحفظ الملف" };
