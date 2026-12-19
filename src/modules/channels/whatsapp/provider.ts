@@ -260,6 +260,7 @@ export interface IWhatsAppProvider {
   downloadMedia?(
     externalRef: string,
     key: MessageKeyRef,
+    opts?: { timeoutMs?: number },
   ): Promise<{ base64: string; mimetype?: string; fileName?: string } | null>;
   getProfilePicture?(externalRef: string, identifier: string): Promise<string | null>;
 

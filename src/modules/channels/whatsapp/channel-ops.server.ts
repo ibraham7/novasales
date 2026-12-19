@@ -142,9 +142,9 @@ export async function opFetchHistory(accountId: string, peer: string, limit = 10
   );
 }
 
-export async function opDownloadMedia(accountId: string, key: MessageKeyRef) {
+export async function opDownloadMedia(accountId: string, key: MessageKeyRef, opts?: { timeoutMs?: number }) {
   return withProvider(accountId, "supportsMedia", "downloadMedia", ({ ref }) =>
-    ref.provider.downloadMedia!(ref.externalRef, key),
+    ref.provider.downloadMedia!(ref.externalRef, key, opts),
   );
 }
 
