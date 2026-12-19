@@ -15,45 +15,57 @@ async function resolveFromToken(token: string): Promise<{ userId: string; organi
   if (error || !data.user) throw new Error("Unauthorized: invalid session");
   const userId = data.user.id;
 
-  const { data: prof } = await supabaseAdmin
+  // Every lookup below must succeed. When the database does not answer (an outage), a failed read
+  // looks like «no organization»: the person would be moved into the default organization, see an
+  // almost empty app, and that wrong answer would be kept for ten minutes. So a failed read stops here
+  // with an error (the app retries), and nothing is changed or remembered.
+  const failed = (error: { message: string } | null) => {
+    if (error) throw new Error(`تعذر الوصول إلى قاعدة البيانات، أعد المحاولة (${error.message})`);
+  };
+  const { data: prof, error: profError } = await supabaseAdmin
     .from("profiles")
     .select("active_organization_id")
     .eq("id", userId)
     .maybeSingle();
+  failed(profError);
   let orgId = (prof as any)?.active_organization_id as string | null;
 
   let activeMembership = null as { organization_id: string } | null;
   if (orgId) {
-    const { data: mem } = await supabaseAdmin
+    const { data: mem, error: memError } = await supabaseAdmin
       .from("org_memberships")
       .select("organization_id")
       .eq("user_id", userId)
       .eq("organization_id", orgId)
       .eq("is_active", true)
       .maybeSingle();
+    failed(memError);
     activeMembership = mem as { organization_id: string } | null;
   }
 
   if (!activeMembership) {
-    const { data: mem } = await supabaseAdmin
+    const { data: mem, error: anyMemError } = await supabaseAdmin
       .from("org_memberships")
       .select("organization_id")
       .eq("user_id", userId)
       .eq("is_active", true)
       .limit(1)
       .maybeSingle();
+    failed(anyMemError);
     orgId = (mem as any)?.organization_id ?? null;
     if (!orgId) {
       // Auto-provision membership in the default org (direct-workspace mode).
       orgId = DEFAULT_ORG_ID;
-      await supabaseAdmin
+      const { error: joinError } = await supabaseAdmin
         .from("org_memberships")
         .upsert(
           { user_id: userId, organization_id: orgId, is_active: true },
           { onConflict: "user_id,organization_id" },
         );
+      failed(joinError);
     }
-    await supabaseAdmin.from("profiles").upsert({ id: userId, active_organization_id: orgId }, { onConflict: "id" });
+    const { error: activeError } = await supabaseAdmin.from("profiles").upsert({ id: userId, active_organization_id: orgId }, { onConflict: "id" });
+    failed(activeError);
   }
 
   tokenCache.set(token, { userId, orgId: orgId!, exp: Date.now() + 600_000 });
