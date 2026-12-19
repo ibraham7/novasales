@@ -45,7 +45,8 @@ fs.mkdirSync(DATA, { recursive: true });
 const log = (...a) => console.log(`[spike ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const save = () => fs.writeFileSync(`${DATA}/result.json`, JSON.stringify(result, null, 2));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const shot = (p, name) => p.screenshot({ path: `${DATA}/${name}.png` }).catch(() => {});
+// A screenshot may hang while a call is on screen: it gets a few seconds, never more, so the call always ends on time.
+const shot = (p, name) => p.screenshot({ path: `${DATA}/${name}.png`, timeout: 4000 }).catch(() => {});
 
 const LOGGED_IN = '#pane-side, [aria-label="Chat list"], [data-icon="new-chat-outline"], [data-icon="chat"]';
 const CALL_BUTTON =
@@ -192,15 +193,22 @@ if (TARGET) {
     await sleep(1500);
     await page.locator('[role="dialog"] button:has-text("Call"), [role="dialog"] button:has-text("Voice call")').first().click({ timeout: 2000 }).catch(() => {});
     const seen = [];
-    for (let i = 0; i < Math.ceil(CALL_SECONDS / 3); i++) {
+    // The call ends at this time whatever happens on screen (a hang must never keep the other phone ringing).
+    const hangUpAt = Date.now() + CALL_SECONDS * 1000;
+    for (let i = 0; Date.now() < hangUpAt; i++) {
       await sleep(3000);
-      for (const [n, p] of context.pages().entries()) await shot(p, `call-${String(i).padStart(2, "0")}-w${n}`);
+      for (const [n, p] of context.pages().entries()) if (Date.now() < hangUpAt) await shot(p, `call-${String(i).padStart(2, "0")}-w${n}`);
       for (const p of context.pages()) {
-        const text = await p.locator('[role="dialog"], [data-animate-modal-popup="true"], [role="alert"]').allInnerTexts().catch(() => []);
+        const text = await Promise.race([
+          p.locator('[role="dialog"], [data-animate-modal-popup="true"], [role="alert"]').allInnerTexts().catch(() => []),
+          sleep(2000).then(() => []),
+        ]);
         if (text.length) seen.push(text.join(" / ").slice(0, 300));
       }
+      if (lastAudio.size) log("audio so far:", JSON.stringify([...lastAudio.values()].map((a) => ({ id: a.id, in: a.inBytes, out: a.outBytes, level: a.level }))));
     }
     for (const p of context.pages()) await p.locator(END_BUTTON).first().click({ timeout: 2000 }).catch(() => {});
+    log("hung up");
     await sleep(2000);
     result.dial = { clicked: true, dialogs: [...new Set(seen)], audio: [...lastAudio.values()] };
     log("call attempt done. Dialogs seen:", JSON.stringify(result.dial.dialogs));
