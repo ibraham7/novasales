@@ -2,6 +2,7 @@ import { RichMessage } from "@/components/chat/rich-message";
 import { asRich } from "@/modules/messaging/rich";
 import { dayKey, dayLabel } from "@/lib/chat-day";
 import { BookMeetingButton } from "@/components/calendar/book-meeting-button";
+import { CallButton } from "@/components/calls/call-button";
 import {
   Link,
   createFileRoute,
@@ -1091,6 +1092,10 @@ function ChatView() {
             <div data-tour="chat-product" className="inline-flex"><ProductPickerDialog
               chatId={chatId}
             /></div>
+
+            {opp?.contact?.id && (
+              <div data-tour="chat-call" className="inline-flex"><CallButton className="flex items-center gap-1" opportunityId={opp.opportunity?.id ?? null} contactId={opp.contact.id} /></div>
+            )}
 
             {opp?.contact?.id && (
               <div data-tour="chat-book" className="inline-flex"><BookMeetingButton className="flex items-center gap-1" contactId={opp.contact.id} contactName={opp.contact.name} opportunityId={opp.opportunity?.id ?? null} ownerId={opp.owner?.id ?? null} onInsertText={(value) => setText((current) => (current ? `${current} ${value}` : value))} /></div>

@@ -33,6 +33,7 @@ import {
   X,
   Zap,
   KanbanSquare,
+  PhoneCall,
   Sun,
 } from "lucide-react";
 
@@ -105,6 +106,18 @@ const NAV = [
     to: "/pipeline",
     icon: KanbanSquare,
     label: "المراحل",
+    anyOf: [
+      "crm.opportunities.view",
+      "opportunities.view",
+      "opportunities.view_department",
+      "opportunities.view_own",
+    ],
+  },
+
+  {
+    to: "/calls",
+    icon: PhoneCall,
+    label: "المكالمات",
     anyOf: [
       "crm.opportunities.view",
       "opportunities.view",
