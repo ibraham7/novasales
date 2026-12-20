@@ -32,7 +32,7 @@ export const updateMyProfile = createServerFn({ method: "POST" })
 
 export const listMyOrganizations = createServerFn({ method: "GET" }).handler(async () => {
   const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
-  const { userId } = await getWorkspace();
+  const { userId, organizationId: currentId } = await getWorkspace();
   const db = supabaseAdmin as any;
   const { data: memberships, error } = await db
     .from("org_memberships")
@@ -47,14 +47,16 @@ export const listMyOrganizations = createServerFn({ method: "GET" }).handler(asy
     .select("id, name, slug")
     .in("id", orgIds);
   if (e2) throw new Error(e2.message);
-  return orgs ?? [];
+  return ((orgs ?? []) as { id: string; name: string; slug: string }[])
+    .map((o) => ({ ...o, is_current: o.id === currentId }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ar"));
 });
 
 export const switchActiveOrganization = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ organizationId: z.string().uuid() }).parse(d))
   .handler(async ({ data }) => {
     const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
-    const { userId } = await getWorkspace();
+    const { userId, organizationId: fromOrg } = await getWorkspace();
     const db = supabaseAdmin as any;
     // verify membership
     const { data: m, error: em } = await db
@@ -71,6 +73,14 @@ export const switchActiveOrganization = createServerFn({ method: "POST" })
       .update({ active_organization_id: data.organizationId })
       .eq("id", userId);
     if (error) throw new Error(error.message);
+    await db.from("platform_audit_log").insert({
+      action: "organization.switched",
+      actor_user_id: userId,
+      target_type: "organization",
+      target_id: data.organizationId,
+      organization_id: data.organizationId,
+      metadata: { from_organization_id: fromOrg },
+    });
     return { ok: true };
   });
 

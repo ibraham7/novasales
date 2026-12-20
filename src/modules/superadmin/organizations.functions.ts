@@ -33,6 +33,9 @@ export const createOrganization = createServerFn({ method: "POST" })
     // A new organization starts with the standard roles, or nobody added to it gets any permission.
     const { ensureOrgRoles } = await import("./org-roles.server");
     await ensureOrgRoles(db, org.id);
+    // …and with a ready pipeline, or its pipeline page opens empty.
+    const { ensureDefaultPipeline } = await import("./default-pipeline.server");
+    try { await ensureDefaultPipeline(db, org.id); } catch (e) { console.error("[org] default pipeline failed", org.id, e instanceof Error ? e.message : e); }
     await db.from("platform_audit_log").insert({
       action: "organization.created",
       target_type: "organization",
