@@ -59,9 +59,9 @@ export const getPipelinePageMeta = createServerFn({ method: "GET" }).handler(asy
     visibility === "department" && access.departmentIds.length
       ? checkedRows(db.from("org_department_members").select("user_id").eq("organization_id", organizationId).eq("is_active", true).in("department_id", access.departmentIds))
       : Promise.resolve([] as any[]),
-    // The platform's super admins oversee organizations; they are not sales agents in them.
+    // The platform's super admins and the owners oversee organizations; they are not sales agents in them.
     memberIds.length
-      ? db.from("user_roles").select("user_id").eq("role", "admin").in("user_id", memberIds)
+      ? db.from("user_roles").select("user_id").in("role", ["admin", "owner"]).in("user_id", memberIds)
           .then((r: any) => (r.data ?? []) as { user_id: string }[], () => [] as { user_id: string }[])
       : Promise.resolve([] as { user_id: string }[]),
   ]);
