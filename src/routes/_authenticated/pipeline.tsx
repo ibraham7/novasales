@@ -679,7 +679,8 @@ function PipelinePage() {
   const stageTotal = (id: string) => (countsExact ? stageCounts[id] ?? byStage.get(id)?.length ?? 0 : byStage.get(id)?.length ?? 0);
   const grandTotal = stages.reduce((sum: number, st: any) => sum + stageTotal(st.id), 0);
 
-  const members = membersQ.data ?? [];
+  // The platform super admin oversees the organization and is not offered as an agent.
+  const members = (membersQ.data ?? []).filter((m: any) => !m.is_platform_admin);
   // Filter choices limited to what this user can see (null = everything).
   const allowedMemberIds: string[] | null = metaQ.data?.filterMemberIds ?? null;
   const allowedDepartmentIds: string[] | null = metaQ.data?.filterDepartmentIds ?? null;
