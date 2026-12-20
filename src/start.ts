@@ -79,6 +79,8 @@ const clearAccessAfterChanges = createMiddleware({ type: "function" }).server(as
   if (ACCESS_CHANGING_FNS.has(serverFnMeta?.name ?? "")) {
     const { forgetWorkspaceAccess } = await import("@/platform/rbac/rbac.server");
     forgetWorkspaceAccess();
+    const { forgetWorkspaceSessions } = await import("@/platform/workspace/workspace.server");
+    forgetWorkspaceSessions();
   }
   return result;
 });

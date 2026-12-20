@@ -6,6 +6,12 @@ export const WHATSAPP_CHANNEL_ID = "a103f9f7-e070-4e8d-8463-55c34c1659d1";
 
 const tokenCache = new Map<string, { userId: string; orgId: string; exp: number }>();
 
+/** Forget which organization each signed-in session works in, so a switch (or a membership
+ * change) applies on the very next request instead of after the cache expires. */
+export function forgetWorkspaceSessions() {
+  tokenCache.clear();
+}
+
 async function resolveFromToken(token: string): Promise<{ userId: string; organizationId: string }> {
   const cached = tokenCache.get(token);
   if (cached && cached.exp > Date.now()) {

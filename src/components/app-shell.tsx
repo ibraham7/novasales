@@ -51,6 +51,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { AvailabilityWidget } from "@/components/availability-widget";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { OrgSwitcher } from "@/components/org-switcher";
 import { NovaSalesLogo } from "@/components/novasales-logo";
 
 import { cn } from "@/lib/utils";
@@ -431,6 +432,8 @@ export function AppShell({
           </Button>
         )}
       </div>
+
+      <OrgSwitcher />
 
       <nav data-tour="sidebar" className="flex-1 p-3 space-y-1 overflow-y-auto">
         {items.map(
