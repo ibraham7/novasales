@@ -73,6 +73,12 @@ export const switchActiveOrganization = createServerFn({ method: "POST" })
       .update({ active_organization_id: data.organizationId })
       .eq("id", userId);
     if (error) throw new Error(error.message);
+    // Forget the session's old organization here, not only in the start.ts middleware: that one
+    // matches functions by name, and the production build may name them differently.
+    const { forgetWorkspaceSessions } = await import("@/platform/workspace/workspace.server");
+    forgetWorkspaceSessions();
+    const { forgetWorkspaceAccess } = await import("@/platform/rbac/rbac.server");
+    forgetWorkspaceAccess();
     await db.from("platform_audit_log").insert({
       action: "organization.switched",
       actor_user_id: userId,
