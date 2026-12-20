@@ -256,6 +256,8 @@ function ChatLayout() {
     const allowed: string[] | null = meta?.filterMemberIds ?? null;
     for (const m of (meta?.members ?? []) as any[]) {
       if (allowed && !allowed.includes(m.user_id)) continue;
+      // The platform super admin is not an agent; they show up only if they hold chats themselves.
+      if (m.is_platform_admin) continue;
       byId.set(m.user_id, { id: m.user_id, name: m.full_name || "مندوب", count: 0 });
     }
     for (const chat of chats as any[]) {

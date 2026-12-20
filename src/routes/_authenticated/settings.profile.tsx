@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ThemeChoice } from "@/components/theme-toggle";
+import { clearPersistedQueries } from "@/lib/query-persist";
 import { getMyProfile, updateMyProfile, listMyOrganizations, switchActiveOrganization } from "@/modules/identity";
 
 export const Route = createFileRoute("/_authenticated/settings/profile")({
@@ -42,8 +43,10 @@ function ProfilePage() {
   const switchMut = useMutation({
     mutationFn: (id: string) => switchOrg({ data: { organizationId: id } }),
     onSuccess: () => {
-      toast.success("تم تبديل المؤسسة");
-      qc.invalidateQueries();
+      // Same as the sidebar switcher: nothing of the old organization may stay on screen.
+      qc.clear();
+      clearPersistedQueries();
+      window.location.assign("/dashboard");
     },
     onError: (e: Error) => toast.error(e.message),
   });

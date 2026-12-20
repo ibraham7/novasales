@@ -53,12 +53,19 @@ export const getPipelinePageMeta = createServerFn({ method: "GET" }).handler(asy
   // opportunities gets no agent or department filter, a department supervisor only their departments.
   // The member list itself stays whole: chat transfer and assignment use it.
   const visibility = getOpportunityVisibility(access);
-  const [profiles, departmentMembers] = await Promise.all([
-    readByIds(db, "profiles", "id,full_name,avatar_url", memberships.map(m => m.user_id)),
+  const memberIds = memberships.map(m => m.user_id);
+  const [profiles, departmentMembers, platformAdmins] = await Promise.all([
+    readByIds(db, "profiles", "id,full_name,avatar_url", memberIds),
     visibility === "department" && access.departmentIds.length
       ? checkedRows(db.from("org_department_members").select("user_id").eq("organization_id", organizationId).eq("is_active", true).in("department_id", access.departmentIds))
       : Promise.resolve([] as any[]),
+    // The platform's super admins oversee organizations; they are not sales agents in them.
+    memberIds.length
+      ? db.from("user_roles").select("user_id").eq("role", "admin").in("user_id", memberIds)
+          .then((r: any) => (r.data ?? []) as { user_id: string }[], () => [] as { user_id: string }[])
+      : Promise.resolve([] as { user_id: string }[]),
   ]);
+  const adminIds = new Set(platformAdmins.map((r: { user_id: string }) => r.user_id));
   const filterDepartmentIds = visibility === "all" ? null : visibility === "department" ? access.departmentIds : [];
   const filterMemberIds =
     visibility === "all" ? null : visibility === "department" ? Array.from(new Set([access.userId, ...departmentMembers.map((m: any) => m.user_id)])) : [];
@@ -71,7 +78,7 @@ export const getPipelinePageMeta = createServerFn({ method: "GET" }).handler(asy
     defaultCurrency,
     pipelines,
     departments,
-    members: profiles.map(p => ({ ...p, user_id: p.id, profile_name: p.full_name })),
+    members: profiles.map(p => ({ ...p, user_id: p.id, profile_name: p.full_name, is_platform_admin: adminIds.has(p.id) })),
     visibility,
     filterDepartmentIds,
     filterMemberIds,

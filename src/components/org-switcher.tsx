@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Building2, Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -12,18 +12,23 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { sectionPath } from "@/lib/section-path";
+import { clearPersistedQueries } from "@/lib/query-persist";
 
 /** Shows the current organization at the top of the menu. Someone in more than one
  * organization can switch from here; everyone else just sees the name. */
 export function OrgSwitcher() {
   const listOrgs = useServerFn(listMyOrganizations);
   const switchOrg = useServerFn(switchActiveOrganization);
+  const qc = useQueryClient();
   const orgsQ = useQuery({ queryKey: ["my-orgs"], queryFn: () => listOrgs(), staleTime: 60_000 });
 
   const switchMut = useMutation({
     mutationFn: (id: string) => switchOrg({ data: { organizationId: id } }),
     onSuccess: () => {
-      // A full reload drops every cached list of the old organization at once.
+      // Nothing of the old organization may show after the switch: drop the lists kept in memory
+      // and the copy saved in the browser (restored on load), then reload.
+      qc.clear();
+      clearPersistedQueries();
       window.location.assign(sectionPath(window.location.pathname));
     },
     onError: (e: Error) => toast.error(e.message || "تعذّر تبديل المؤسسة"),
