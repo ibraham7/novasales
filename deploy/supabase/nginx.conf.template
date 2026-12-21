@@ -6,6 +6,10 @@ server {
     server_name __DOMAIN__;
 
     client_max_body_size 210m;
+    # PostgREST يعيد عنوان الطلب في ترويسة الرد؛ مع قوائم طويلة يتجاوز حجمها الافتراضي فيرد nginx بـ 502.
+    proxy_buffer_size 64k;
+    proxy_buffers 8 64k;
+    proxy_busy_buffers_size 128k;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
