@@ -8,7 +8,7 @@ fi
 dir="${BACKUP_DIR:-/root/backups/novasales-db}"; umask 077; mkdir -p "$dir"
 f="$dir/$(date +%Y%m%d-%H%M%S).dump"
 docker exec "$DB" pg_dump -h localhost -U supabase_admin -Fc -d postgres > "$f.part" || { rm -f "$f.part"; die "فشلت النسخة"; }
-docker exec -i "$DB" pg_restore --list < "$f.part" | grep -q 'TABLE DATA auth users' || { rm -f "$f.part"; die "النسخة غير صالحة"; }
+docker exec -i "$DB" pg_restore --list < "$f.part" | grep -c 'TABLE DATA auth users' >/dev/null || { rm -f "$f.part"; die "النسخة غير صالحة"; }
 mv "$f.part" "$f"
 ls -1t "$dir"/*.dump | tail -n +15 | xargs -r rm -f
 echo "✅ $(date '+%F %T') $f ($(du -h "$f" | cut -f1))"
