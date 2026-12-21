@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # فحص بعد النقل: يقارن إعدادات القديمة والجديدة ويعرض الأخطاء الحقيقية. قراءة فقط.
 . "$(dirname "$0")/lib.sh"
+# فحص فقط: يكمل حتى لو فشل جزء.
+set +e +o pipefail
+same() { if diff "$1" "$2" > work/check.diff; then echo "   ✅ متطابقة"; else sed 's/^/   /' work/check.diff; fi; }
+mkdir -p work
 bak="$APP_ENV.before-db-move"; NEW_URL="$(envget .env PUBLIC_URL)"; anon="$(envget .env ANON_KEY)"
 q="select 'role '||coalesce(r.rolname,'*')||' '||array_to_string(s.setconfig,' ') from pg_db_role_setting s left join pg_roles r on r.oid=s.setrole where coalesce(r.rolname,'*') in ('*','anon','authenticated','service_role','authenticator','postgres')
 union all select 'db '||datcollate||' '||datctype from pg_database where datname='postgres'
@@ -10,12 +14,12 @@ union all select 'publication '||p.pubname||' '||coalesce(t.schemaname||'.'||t.t
 union all select 'bucket '||id||' public='||public||' limit='||coalesce(file_size_limit::text,'-')||' types='||coalesce(array_to_string(allowed_mime_types,','),'-') from storage.buckets
 order by 1"
 echo "1) إعدادات القاعدة (< القديمة  > الجديدة):"
-if [ -f old-db.env ]; then diff <(oldsql -At -c "$q") <(newsql -At -c "$q") | sed 's/^/   /' && echo "   ✅ متطابقة"; else echo "   (old-db.env محذوف، تخطيت)"; fi
+if [ -f old-db.env ]; then same <(oldsql -At -c "$q") <(newsql -At -c "$q"); else echo "   (old-db.env محذوف، تخطيت)"; fi
 echo "2) إعدادات الدخول (< القديمة  > الجديدة):"
 if [ -f "$bak" ]; then
   o="$(envget "$bak" SUPABASE_URL)"; ok="$(envget "$bak" SUPABASE_PUBLISHABLE_KEY)"
   flat() { tr -d ' \n' | sed 's/[{,]/\n/g' | tr -d '}"' | grep -E ':(true|false|[0-9]+)$' | sort; }
-  diff <(curl -fsS -m 20 -H "apikey: $ok" "${o%/}/auth/v1/settings" | flat) <(curl -fsS -m 20 -H "apikey: $anon" "$NEW_URL/auth/v1/settings" | flat) | sed 's/^/   /' && echo "   ✅ متطابقة"
+  same <(curl -fsS -m 20 -H "apikey: $ok" "${o%/}/auth/v1/settings" | flat) <(curl -fsS -m 20 -H "apikey: $anon" "$NEW_URL/auth/v1/settings" | flat)
 fi
 echo "3) طلب بقائمة 600 معرّف:"
 ids="$(for i in $(seq 600); do cat /proc/sys/kernel/random/uuid; done | paste -sd, | sed 's/,/%2C/g')"
