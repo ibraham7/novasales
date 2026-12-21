@@ -312,12 +312,26 @@ export function AppShell({
   const calendarState = useQuery({
     queryKey: ["cal-state"],
     queryFn: () => calendarStateFn(),
-    enabled: calendarAllowed && !isSuperAdmin,
+    enabled: calendarAllowed || isSuperAdmin,
     staleTime: 5 * 60_000,
     retry: false,
   });
   const calendarOn = calendarState.data?.enabled === true;
 
+  // Everyday pages: those the user's permissions allow (a super admin passes every check).
+  const workItems = NAV.filter(
+    (item) =>
+      (item.to !== "/marketing" || marketingAllowed) &&
+      (item.to !== "/calendar" || calendarOn) &&
+      (isSuperAdmin ||
+        item.anyOf === null ||
+        hasAnyPermission(
+          perms,
+          item.anyOf,
+        )),
+  );
+  // A super admin also works inside the organizations: the admin panel comes first, then the same
+  // pages everyone else has.
   const items = isSuperAdmin
     ? [
       {
@@ -326,18 +340,9 @@ export function AppShell({
         label: "لوحة المشرف",
         anyOf: null as any,
       },
-      ...NAV.filter((item) => item.to === "/marketing" && marketingAllowed),
+      ...workItems,
     ]
-    : NAV.filter(
-      (item) =>
-        (item.to !== "/marketing" || marketingAllowed) &&
-        (item.to !== "/calendar" || calendarOn) &&
-        (item.anyOf === null ||
-        hasAnyPermission(
-          perms,
-          item.anyOf,
-        )),
-    );
+    : workItems;
 
   async function signOut() {
     setMobileMenuOpen(
