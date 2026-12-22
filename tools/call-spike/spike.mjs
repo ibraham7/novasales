@@ -83,15 +83,23 @@ const WEBRTC_PROBE = () => {
       if (pc.connectionState === "closed") return clearInterval(timer);
       try {
         const stats = await pc.getStats();
-        let inBytes = 0, outBytes = 0, level = null;
+        let inBytes = 0, outBytes = 0, level = null, netIn = 0, netOut = 0;
+        const kinds = {};
         stats.forEach((s) => {
-          if (s.type === "inbound-rtp" && s.kind === "audio") {
+          kinds[s.type] = (kinds[s.type] || 0) + 1;
+          const media = s.kind || s.mediaType;
+          if (s.type === "inbound-rtp" && media !== "video") {
             inBytes += s.bytesReceived || 0;
             if (typeof s.audioLevel === "number") level = s.audioLevel;
           }
-          if (s.type === "outbound-rtp" && s.kind === "audio") outBytes += s.bytesSent || 0;
+          if (s.type === "outbound-rtp" && media !== "video") outBytes += s.bytesSent || 0;
+          // Everything on the wire, whatever carries the voice (RTP or a data channel).
+          if (s.type === "transport" || s.type === "candidate-pair") {
+            netIn = Math.max(netIn, s.bytesReceived || 0);
+            netOut = Math.max(netOut, s.bytesSent || 0);
+          }
         });
-        if (inBytes || outBytes) report({ kind: "pc.audio", id, inBytes, outBytes, level });
+        if (inBytes || outBytes || netIn || netOut) report({ kind: "pc.audio", id, inBytes, outBytes, level, netIn, netOut, types: Object.keys(kinds).sort().join(",") });
       } catch {}
     }, 5000);
     return pc;
@@ -206,7 +214,7 @@ if (TARGET) {
         ]);
         if (text.length) seen.push(text.join(" / ").slice(0, 300));
       }
-      if (lastAudio.size) log("audio so far:", JSON.stringify([...lastAudio.values()].map((a) => ({ id: a.id, in: a.inBytes, out: a.outBytes, level: a.level }))));
+      if (lastAudio.size) log("audio so far:", JSON.stringify([...lastAudio.values()].map((a) => ({ id: a.id, in: a.inBytes, out: a.outBytes, level: a.level, netIn: a.netIn, netOut: a.netOut, types: a.types }))));
     }
     for (const p of context.pages()) await p.locator(END_BUTTON).first().click({ timeout: 2000 }).catch(() => {});
     log("hung up");
