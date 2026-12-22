@@ -50,7 +50,8 @@ const shot = (p, name) => p.screenshot({ path: `${DATA}/${name}.png`, timeout: 4
 
 const LOGGED_IN = '#pane-side, [aria-label="Chat list"], [data-icon="new-chat-outline"], [data-icon="chat"]';
 const CALL_BUTTON =
-  '#main header [aria-label*="voice call" i], #main header [aria-label*="audio call" i], #main header [aria-label="Call" i], #main header [data-icon*="voice-call"], #main header [data-icon*="audio-call"], #main header [aria-label*="مكالمة"]';
+  '#main header [aria-label*="voice call" i], #main header [aria-label*="audio call" i], #main header [aria-label="Call" i], #main header [data-icon*="voice-call"], #main header [data-icon*="audio-call"], #main header [aria-label="مكالمة صوتية"], #main header [aria-label*="مكالمة صوتية"]';
+// Never the video button: in Arabic both labels start with «مكالمة», and a loose match picked the video call first.
 const END_BUTTON = '[aria-label*="End call" i], [aria-label*="Leave call" i], [data-icon*="end-call"], [aria-label*="إنهاء"]';
 
 // Watches, inside every page, whether the microphone is asked for and whether WebRTC connections are made, and how much audio
