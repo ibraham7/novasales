@@ -6,7 +6,8 @@ WORKDIR /spike
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 RUN if [ "$WITH_CHROME" = "1" ]; then npx playwright install --with-deps chrome; fi
-COPY spike.mjs ./
+RUN apt-get update && apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils && rm -rf /var/lib/apt/lists/*
+COPY spike.mjs start.sh ./
 # The virtual screen is started by hand: xvfb-run waits forever inside a container and node never starts.
 ENV DISPLAY=:99
-CMD ["sh", "-c", "Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; exec node spike.mjs"]
+CMD ["sh", "start.sh"]

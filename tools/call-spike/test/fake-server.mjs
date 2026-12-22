@@ -25,8 +25,11 @@ const CHAT = page(`<div id="pane-side">chats</div><div id="main"><header>
     mic.getTracks().forEach((t) => a.addTrack(t, mic));
     await a.setLocalDescription(await a.createOffer()); await b.setRemoteDescription(a.localDescription);
     await b.setLocalDescription(await b.createAnswer()); await a.setRemoteDescription(b.localDescription);
+    // The "customer": a 700 Hz tone, played the way a page plays sound. heard.wav must contain it.
+    const ctx = new AudioContext(), tone = ctx.createOscillator(), vol = ctx.createGain();
+    tone.frequency.value = 700; vol.gain.value = 0.3; tone.connect(vol).connect(ctx.destination); tone.start();
     const d = document.createElement("div"); d.setAttribute("role", "dialog"); d.textContent = "Calling test…";
-    const end = document.createElement("button"); end.setAttribute("aria-label", "End call"); end.onclick = () => { a.close(); b.close(); d.remove(); };
+    const end = document.createElement("button"); end.setAttribute("aria-label", "End call"); end.onclick = () => { a.close(); b.close(); ctx.close(); d.remove(); };
     d.appendChild(end); document.body.appendChild(d);
   };
 </script>`);

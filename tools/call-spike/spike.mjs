@@ -10,6 +10,7 @@
 import { chromium } from "playwright";
 import qrcode from "qrcode-terminal";
 import fs from "node:fs";
+import { spawn } from "node:child_process";
 
 const DATA = process.env.SPIKE_DATA || "/data";
 // Only for checking this script against the fake page in test/; on the server it is always WhatsApp Web.
@@ -108,6 +109,37 @@ const WEBRTC_PROBE = () => {
   Object.setPrototypeOf(window.RTCPeerConnection, Orig);
 };
 
+// The other side's voice: everything the browser plays goes to a virtual sound card (see start.sh), recorded only during a test call.
+const RATE = 16000;
+function recordHeard() {
+  const parts = [];
+  const rec = spawn("parec", ["-d", "call.monitor", "--format=s16le", `--rate=${RATE}`, "--channels=1", "--latency-msec=50"]);
+  rec.stdout.on("data", (d) => parts.push(d));
+  rec.stderr.on("data", (d) => log("recorder:", String(d).trim().slice(0, 200)));
+  rec.on("error", (e) => log("recorder failed:", e.message));
+  return async () => {
+    const closed = new Promise((ok) => rec.once("close", ok));
+    rec.kill("SIGINT");
+    await Promise.race([closed, sleep(3000)]);
+    const raw = Buffer.concat(parts);
+    const pcm = raw.subarray(0, raw.length - (raw.length % 2));
+    const head = Buffer.alloc(44);
+    head.write("RIFF", 0); head.writeUInt32LE(36 + pcm.length, 4); head.write("WAVEfmt ", 8); head.writeUInt32LE(16, 16);
+    head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(RATE, 24); head.writeUInt32LE(RATE * 2, 28);
+    head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(pcm.length, 40);
+    fs.writeFileSync(`${DATA}/heard.wav`, Buffer.concat([head, pcm]));
+    // Loudness of each second (0 = silence, 32767 = full scale).
+    const perSecond = [];
+    for (let at = 0; at < pcm.length; at += RATE * 2) {
+      const n = Math.min(RATE, (pcm.length - at) / 2);
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += pcm.readInt16LE(at + i * 2) ** 2;
+      perSecond.push(Math.round(Math.sqrt(sum / n)));
+    }
+    return { seconds: +(pcm.length / 2 / RATE).toFixed(1), perSecond };
+  };
+}
+
 log(`starting the browser${TARGET ? ` (test chat: ...${TARGET.slice(-2)})` : ""}${DIAL ? ", DIAL=1" : ""}`);
 const context = await chromium.launchPersistentContext(`${DATA}/profile`, {
   channel: CHANNEL,
@@ -197,6 +229,7 @@ if (TARGET) {
   // 3+4+5) A real test call to our own phone, only when asked.
   if (DIAL && result.callButton) {
     log(`DIALING the test phone for ${CALL_SECONDS}s. On the phone: answer, and listen for a beep tone.`);
+    const stopRecording = recordHeard();
     await call.click().catch((e) => log("click failed", e.message));
     // Some versions ask "Voice call?" first: confirm only a button that says so.
     await sleep(1500);
@@ -218,8 +251,10 @@ if (TARGET) {
     }
     for (const p of context.pages()) await p.locator(END_BUTTON).first().click({ timeout: 2000 }).catch(() => {});
     log("hung up");
+    const heard = await stopRecording().catch((e) => ({ error: e.message }));
+    log("recorded the other side to data/heard.wav; loudness per second:", JSON.stringify(heard));
     await sleep(2000);
-    result.dial = { clicked: true, dialogs: [...new Set(seen)], audio: [...lastAudio.values()] };
+    result.dial = { clicked: true, dialogs: [...new Set(seen)], audio: [...lastAudio.values()], heard };
     log("call attempt done. Dialogs seen:", JSON.stringify(result.dial.dialogs));
     log(
       result.webrtc.peerConnections
