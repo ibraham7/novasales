@@ -92,7 +92,7 @@ export async function connectCall(input: { ticket: string; url: string; name: st
     // Hung up while the browser was asking for the microphone.
     if (done) { mic.getTracks().forEach((t) => t.stop()); input.onUnplaced("أُلغيت قبل الاتصال"); return; }
     stream = mic;
-    await audio.audioWorklet.addModule("/call-audio-worklet.js");
+    await audio.audioWorklet.addModule("/call-audio-worklet.js?v=2");
     await audio.resume();
     if (done) { input.onUnplaced("أُلغيت قبل الاتصال"); return; }
     const micNode = new AudioWorkletNode(audio, "call-mic", { numberOfOutputs: 0 });

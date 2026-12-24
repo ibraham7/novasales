@@ -38,11 +38,12 @@ export function outcome({ answered, by, busyText }) {
 
 /**
  * The employee's voice arrives in uneven bursts; the sound card needs an even stream. Bytes are handed out by the clock:
- * silence fills gaps, and after a network stall old sound is dropped so the delay never builds up.
+ * it starts once a little sound is waiting (so a late piece leaves no hole), silence fills real gaps, and after a network stall
+ * old sound is dropped so the delay never builds up.
  */
 export class Pacer {
-  constructor(bytesPerMs = 32, maxMs = 240, keepMs = 60) {
-    Object.assign(this, { rate: bytesPerMs, max: maxMs * bytesPerMs, keep: keepMs * bytesPerMs, queue: Buffer.alloc(0), last: null });
+  constructor(bytesPerMs = 32, maxMs = 400, keepMs = 100) {
+    Object.assign(this, { rate: bytesPerMs, max: maxMs * bytesPerMs, keep: keepMs * bytesPerMs, queue: Buffer.alloc(0), last: null, playing: false });
   }
   push(chunk) {
     this.queue = Buffer.concat([this.queue, chunk.subarray(0, chunk.length - (chunk.length % 2))]);
@@ -54,7 +55,10 @@ export class Pacer {
     this.last += ms;
     const want = Math.min(ms, 100) * this.rate;
     const out = Buffer.alloc(want);
+    if (this.queue.length >= this.keep) this.playing = true;
+    if (!this.playing) return out;
     const n = Math.min(want, this.queue.length);
+    if (n < want) this.playing = false;
     this.queue.copy(out, 0, 0, n);
     this.queue = this.queue.subarray(n);
     return out;

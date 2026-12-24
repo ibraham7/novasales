@@ -13,7 +13,8 @@ services:
     shm_size: 512mb
     # The live sites share this machine (one CPU core, 3.8 GB RAM).
     mem_limit: "1200m"
-    cpus: "0.9"
+    # No fixed limit: being paused even briefly breaks up the voice. When the machine is busy, the call goes first.
+    cpu_shares: 4096
     restart: unless-stopped
     stop_grace_period: 15s
     logging:
