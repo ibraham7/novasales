@@ -1,0 +1,20 @@
+# On the server, in /opt/call-line:  docker compose up -d --build     Logs (and the QR, if logged out):  docker compose logs -f
+name: novasales-call-line
+services:
+  call-line:
+    build: .
+    container_name: novasales-call-line
+    init: true
+    env_file: .env
+    ports:
+      - "127.0.0.1:18095:8095"
+    volumes:
+      - ./data:/data
+    shm_size: 512mb
+    # The live sites share this machine (one CPU core, 3.8 GB RAM).
+    mem_limit: "1200m"
+    cpus: "0.9"
+    restart: unless-stopped
+    stop_grace_period: 15s
+    logging:
+      options: { max-size: "5m", max-file: "2" }

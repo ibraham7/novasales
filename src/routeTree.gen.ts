@@ -53,6 +53,7 @@ import { Route as ApiPublicPushReceiptRouteImport } from './routes/api/public/pu
 import { Route as ApiPublicMetaWebhookRouteImport } from './routes/api/public/meta-webhook'
 import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram-webhook'
 import { Route as ApiPublicCmpTickRouteImport } from './routes/api/public/cmp-tick'
+import { Route as ApiPublicCallLineRouteImport } from './routes/api/public/call-line'
 import { Route as AuthenticatedSettingsSocialRouteImport } from './routes/_authenticated/settings.social'
 import { Route as AuthenticatedSettingsRolesRouteImport } from './routes/_authenticated/settings.roles'
 import { Route as AuthenticatedSettingsProfileRouteImport } from './routes/_authenticated/settings.profile'
@@ -311,6 +312,11 @@ const ApiPublicInstagramWebhookRoute =
 const ApiPublicCmpTickRoute = ApiPublicCmpTickRouteImport.update({
   id: '/api/public/cmp-tick',
   path: '/api/public/cmp-tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCallLineRoute = ApiPublicCallLineRouteImport.update({
+  id: '/api/public/call-line',
+  path: '/api/public/call-line',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedSettingsSocialRoute =
@@ -577,6 +583,7 @@ export interface FileRoutesByFullPath {
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
   '/settings/roles': typeof AuthenticatedSettingsRolesRoute
   '/settings/social': typeof AuthenticatedSettingsSocialRoute
+  '/api/public/call-line': typeof ApiPublicCallLineRoute
   '/api/public/cmp-tick': typeof ApiPublicCmpTickRoute
   '/api/public/instagram-webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
@@ -654,6 +661,7 @@ export interface FileRoutesByTo {
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
   '/settings/roles': typeof AuthenticatedSettingsRolesRoute
   '/settings/social': typeof AuthenticatedSettingsSocialRoute
+  '/api/public/call-line': typeof ApiPublicCallLineRoute
   '/api/public/cmp-tick': typeof ApiPublicCmpTickRoute
   '/api/public/instagram-webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
@@ -736,6 +744,7 @@ export interface FileRoutesById {
   '/_authenticated/settings/profile': typeof AuthenticatedSettingsProfileRoute
   '/_authenticated/settings/roles': typeof AuthenticatedSettingsRolesRoute
   '/_authenticated/settings/social': typeof AuthenticatedSettingsSocialRoute
+  '/api/public/call-line': typeof ApiPublicCallLineRoute
   '/api/public/cmp-tick': typeof ApiPublicCmpTickRoute
   '/api/public/instagram-webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
@@ -818,6 +827,7 @@ export interface FileRouteTypes {
     | '/settings/profile'
     | '/settings/roles'
     | '/settings/social'
+    | '/api/public/call-line'
     | '/api/public/cmp-tick'
     | '/api/public/instagram-webhook'
     | '/api/public/meta-webhook'
@@ -895,6 +905,7 @@ export interface FileRouteTypes {
     | '/settings/profile'
     | '/settings/roles'
     | '/settings/social'
+    | '/api/public/call-line'
     | '/api/public/cmp-tick'
     | '/api/public/instagram-webhook'
     | '/api/public/meta-webhook'
@@ -976,6 +987,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/profile'
     | '/_authenticated/settings/roles'
     | '/_authenticated/settings/social'
+    | '/api/public/call-line'
     | '/api/public/cmp-tick'
     | '/api/public/instagram-webhook'
     | '/api/public/meta-webhook'
@@ -1009,6 +1021,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   InviteTokenRoute: typeof InviteTokenRoute
   StopTokenRoute: typeof StopTokenRoute
+  ApiPublicCallLineRoute: typeof ApiPublicCallLineRoute
   ApiPublicCmpTickRoute: typeof ApiPublicCmpTickRoute
   ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
   ApiPublicMetaWebhookRoute: typeof ApiPublicMetaWebhookRoute
@@ -1333,6 +1346,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/cmp-tick'
       fullPath: '/api/public/cmp-tick'
       preLoaderRoute: typeof ApiPublicCmpTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/call-line': {
+      id: '/api/public/call-line'
+      path: '/api/public/call-line'
+      fullPath: '/api/public/call-line'
+      preLoaderRoute: typeof ApiPublicCallLineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/settings/social': {
@@ -1761,6 +1781,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   InviteTokenRoute: InviteTokenRoute,
   StopTokenRoute: StopTokenRoute,
+  ApiPublicCallLineRoute: ApiPublicCallLineRoute,
   ApiPublicCmpTickRoute: ApiPublicCmpTickRoute,
   ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
   ApiPublicMetaWebhookRoute: ApiPublicMetaWebhookRoute,
