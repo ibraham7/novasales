@@ -1,3 +1,4 @@
+import { CallWindow } from "@/components/calls/call-window";
 import { createFileRoute, Navigate, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { useEffect, useMemo, useState } from "react";
@@ -244,6 +245,7 @@ function AuthGate() {
   return (
     <AppShell permissions={permissions} isSuperAdmin={isSuperAdmin}>
       <Outlet />
+      <CallWindow />
     </AppShell>
   );
 }

@@ -22,14 +22,34 @@ export const ACTIVE_STATUSES: readonly CallStatus[] = ["requested", "ringing", "
 /** A call left «active» longer than this (a crash, a lost update) no longer blocks the line. */
 export const STALE_ACTIVE_MS = 2 * 60 * 60_000;
 
+/** Before the customer answers a call lasts at most about a minute; an older one was lost on the way. */
+export const STALE_REQUESTED_MS = 2 * 60_000;
+export const STALE_RINGING_MS = 3 * 60_000;
+
 /** Why a call did not go out while the calling service is not running yet (phase 1 only records the attempt). */
 export const SERVICE_OFF_REASON = "خدمة الاتصال غير مفعّلة بعد: سُجّلت المحاولة فقط";
 
 export const isCallStatus = (v: unknown): v is CallStatus => typeof v === "string" && (CALL_STATUSES as readonly string[]).includes(v);
 
+/** True for an «active» call that cannot really be on the line any more. */
+export function isLostCall(call: { status: string; started_at: string }, now: number): boolean {
+  if (!(ACTIVE_STATUSES as readonly string[]).includes(call.status)) return false;
+  const limit = call.status === "requested" ? STALE_REQUESTED_MS : call.status === "ringing" ? STALE_RINGING_MS : STALE_ACTIVE_MS;
+  return now - Date.parse(call.started_at) >= limit;
+}
+
 /** True when one of these calls still holds the shared line at `now`. */
 export function lineBusy(calls: { status: string; started_at: string }[], now: number): boolean {
-  return calls.some((c) => (ACTIVE_STATUSES as readonly string[]).includes(c.status) && now - Date.parse(c.started_at) < STALE_ACTIVE_MS);
+  return calls.some((c) => (ACTIVE_STATUSES as readonly string[]).includes(c.status) && !isLostCall(c, now));
+}
+
+/** What a report from the calling service changes, and from which statuses: a call only moves forward. */
+export function reportPatch(r: { status: CallStatus; seconds?: number | null; reason?: string | null; at: number }): { from: CallStatus[]; patch: Record<string, unknown> } {
+  const at = new Date(r.at).toISOString();
+  const patch: Record<string, unknown> = { status: r.status, updated_at: at };
+  if (r.status === "ringing") return { from: ["requested"], patch };
+  if (r.status === "in_call") return { from: ["requested", "ringing"], patch: { ...patch, answered_at: at } };
+  return { from: [...ACTIVE_STATUSES], patch: { ...patch, ended_at: at, duration_seconds: r.seconds ?? null, failure_reason: r.reason ?? null } };
 }
 
 /**
