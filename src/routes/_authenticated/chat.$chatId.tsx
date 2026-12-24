@@ -86,9 +86,7 @@ import { ContactInfoPage } from "@/components/chat/contact-info-page";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
 import { VoicePlayer } from "@/components/chat/voice-player";
 import { MissingMedia } from "@/components/chat/missing-media";
-import { HoldMicButton, IDLE_HOLD, type HoldState } from "@/components/chat/hold-mic-button";
-import { useVoiceRecorder } from "@/components/chat/use-voice-recorder";
-import { clock, recordingFileName } from "@/lib/voice-recording";
+import { VoiceRecorder } from "@/components/chat/voice-recorder";
 
 import {
   Button,
@@ -234,13 +232,16 @@ function ChatView() {
 
   function sendAttachments() {
     if (previewItems.length === 0) return;
-    const items = previewItems;
-    const caption = previewCaption.trim() || undefined;
-    const replyId = replyMessage?.id && !String(replyMessage.id).startsWith("pending-") ? replyMessage.id : undefined;
     setPreviewItems([]);
     setPreviewCaption("");
-    setReplyMessage(null);
     setProgress({});
+    queueAttachments(previewItems, previewCaption.trim() || undefined);
+  }
+
+  /** Shows the files in the chat as «sending» at once and delivers them; also used for a recorded voice note. */
+  function queueAttachments(items: PreviewItem[], caption?: string) {
+    const replyId = replyMessage?.id && !String(replyMessage.id).startsWith("pending-") ? replyMessage.id : undefined;
+    setReplyMessage(null);
     items.forEach((item, idx) => {
       const pendingId = `pending-${crypto.randomUUID()}`;
       const itemCaption = idx === 0 ? caption : undefined;
@@ -261,49 +262,6 @@ function ChatView() {
       deliverAttachment(item, pendingId, itemCaption, replyId);
     });
   }
-
-  // Voice notes: record in the browser and send as an audio message.
-  const [sendingVoice, setSendingVoice] = useState(false);
-  const [hold, setHold] = useState<HoldState>(IDLE_HOLD);
-  const voice = useVoiceRecorder(async (blob, mime) => {
-    setSendingVoice(true);
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(reader.error);
-        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-        reader.readAsDataURL(blob);
-      });
-      await sendMedia({
-        data: {
-          chatId,
-          kind: "audio",
-          fileName: recordingFileName(mime, Date.now()),
-          mimeType: mime,
-          base64,
-          replyToMessageId: replyMessage?.id,
-        },
-      });
-      setReplyMessage(null);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "فشل إرسال الرسالة الصوتية");
-    } finally {
-      setSendingVoice(false);
-      qc.invalidateQueries({ queryKey: ["chat", chatId] });
-      qc.invalidateQueries({ queryKey: ["chats-enriched"] });
-    }
-  });
-  // A recording that ends by itself (the time limit, leaving the chat) clears the hold state.
-  const wasRecording = useRef(false);
-  useEffect(() => {
-    if (wasRecording.current && !voice.recording) setHold(IDLE_HOLD);
-    wasRecording.current = voice.recording;
-  }, [voice.recording]);
-
-  // Changing chat drops a recording in progress.
-  useEffect(() => {
-    voice.stop(false);
-  }, [chatId]);
 
   const scrollRef =
     useRef<HTMLDivElement>(
@@ -1156,27 +1114,11 @@ function ChatView() {
 
               sendText();
             }}
-            className="p-2 sm:p-3 flex gap-2 items-end"
+            className="relative overflow-x-clip p-2 sm:p-3 flex gap-2 items-end"
           >
             <Button type="button" size="icon" variant="ghost" aria-label="أدوات الرسالة" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)} className="h-10 w-10 shrink-0 rounded-full text-muted-foreground lg:hidden">
               <Plus className={cn("h-5 w-5 transition-transform duration-200", toolsOpen && "rotate-45")} />
             </Button>
-            {voice.recording ? (
-              <div className="flex flex-1 items-center gap-3 rounded-2xl border bg-muted/40 px-3 h-10" role="status" aria-live="polite">
-                <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse" />
-                <span className="text-sm font-semibold tabular-nums">{clock(voice.seconds)}</span>
-                {hold.holding && !hold.locked ? (
-                  <span className={cn("text-xs", hold.dx >= 90 ? "text-destructive font-semibold" : "text-muted-foreground")}>
-                    {hold.dx >= 90 ? "أفلت للإلغاء" : "اسحب يميناً للإلغاء • لأعلى للقفل"}
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-xs text-muted-foreground">جارٍ التسجيل...</span>
-                    <button type="button" onClick={() => { voice.stop(false); setHold(IDLE_HOLD); }} className="ms-auto text-xs text-destructive underline">إلغاء</button>
-                  </>
-                )}
-              </div>
-            ) : (
               <Textarea
                 disabled={igBlocked}
                 value={text}
@@ -1207,18 +1149,13 @@ function ChatView() {
                 placeholder={igBlocked ? "لا يمكن الرد الآن" : "اكتب رسالة..."}
                 className="min-h-10 max-h-32 resize-none rounded-3xl border-0 bg-muted px-4 py-2.5 shadow-none focus-visible:ring-1"
               />
-            )}
 
-            {voice.recording && hold.locked ? (
-              <Button type="button" size="icon" onClick={() => { voice.stop(true); setHold(IDLE_HOLD); }} aria-label="إرسال الرسالة الصوتية" className="h-10 w-10 rounded-full shrink-0">
-                <Send className="h-4 w-4" />
-              </Button>
-            ) : text.trim() || igBlocked ? (
+            {text.trim() || igBlocked ? (
               <Button data-tour="chat-send" type="submit" size="icon" disabled={!text.trim() || igBlocked} className="h-10 w-10 rounded-full shrink-0">
                 <Send className="h-4 w-4" />
               </Button>
             ) : (
-              <HoldMicButton voice={voice} state={hold} onState={setHold} disabled={sendingVoice} />
+              <VoiceRecorder key={chatId} tour="chat-mic" barClass="p-2 sm:p-3" onRecorded={(file) => queueAttachments(makeItems([file]))} />
             )}
           </form>
         </div>

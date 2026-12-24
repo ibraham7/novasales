@@ -1,3 +1,4 @@
+import { VoiceRecorder } from "@/components/chat/voice-recorder";
 import { readBoardFilter } from "@/lib/board-filter";
 import { RichMessage } from "@/components/chat/rich-message";
 import { asRich } from "@/modules/messaging/rich";
@@ -1202,12 +1203,6 @@ function ChatComposer({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const [recSec, setRecSec] = useState(0);
-  const mediaRecRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const recTimerRef = useRef<number | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
 
   const [previewItems, setPreviewItems] = useState<PreviewItem[]>([]);
   const [previewCaption, setPreviewCaption] = useState("");
@@ -1313,9 +1308,13 @@ function ChatComposer({
       toast.error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات.");
       return;
     }
-    const items = previewItems;
     const caption = previewCaption.trim() || undefined;
     closePreview();
+    queueItems(previewItems, caption);
+  }
+
+  /** Shows the files in the chat as «sending» at once and delivers them; also used for a recorded voice note. */
+  function queueItems(items: PreviewItem[], caption?: string) {
     items.forEach((item, idx) => {
       const tmpId = `tmp-${Date.now()}-${idx}`;
       qc.setQueryData(["merged-chat", opportunityId], (old: any) =>
@@ -1347,65 +1346,11 @@ function ChatComposer({
   }
 
 
-  async function startRecording() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : MediaRecorder.isTypeSupported("audio/webm")
-        ? "audio/webm"
-        : "audio/mp4";
-      const rec = new MediaRecorder(stream, { mimeType: mime });
-      chunksRef.current = [];
-      rec.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-      rec.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: mime });
-        streamRef.current?.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-        if (recTimerRef.current) window.clearInterval(recTimerRef.current);
-        setRecSec(0);
-        if (blob.size < 500) return;
-        const base64 = await fileToBase64(blob);
-        mediaMut.mutate({
-          kind: "audio",
-          fileName: `voice-${Date.now()}.webm`,
-          mimeType: mime,
-          base64,
-        });
-      };
-      mediaRecRef.current = rec;
-      rec.start();
-      setRecording(true);
-      recTimerRef.current = window.setInterval(() => setRecSec((s) => s + 1), 1000);
-    } catch (e: any) {
-      toast.error("تعذّر الوصول للميكروفون. تحقق من الأذونات.");
-    }
-  }
-
-  function stopRecording(send = true) {
-    const rec = mediaRecRef.current;
-    if (!rec) return;
-    if (!send) {
-      chunksRef.current = [];
-      rec.onstop = () => {
-        streamRef.current?.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-        if (recTimerRef.current) window.clearInterval(recTimerRef.current);
-        setRecSec(0);
-      };
-    }
-    rec.stop();
-    setRecording(false);
-  }
-
   // Keep the caret in the composer: focus on mount, when a reply is picked,
   // and right after sending so typing never requires a mouse click.
   // Radix restores focus to the dropdown trigger on close, so retry a few times.
   useEffect(() => {
-    if (recording || previewItems.length > 0) return;
+    if (previewItems.length > 0) return;
     const ids = [0, 60, 180].map((d) =>
       window.setTimeout(() => {
         const el = textareaRef.current;
@@ -1417,7 +1362,7 @@ function ChatComposer({
       }, d)
     );
     return () => ids.forEach((i) => window.clearTimeout(i));
-  }, [replyTo, chatId, recording, previewItems.length]);
+  }, [replyTo, chatId, previewItems.length]);
 
   return (
     <>
@@ -1462,7 +1407,7 @@ function ChatComposer({
         requestAnimationFrame(() => textareaRef.current?.focus());
       }}
       className={cn(
-        "p-3 pb-[calc(env(safe-area-inset-bottom)+64px)] lg:pb-3 border-t flex gap-2 items-end",
+        "relative overflow-x-clip p-3 pb-[calc(env(safe-area-inset-bottom)+64px)] lg:pb-3 border-t flex gap-2 items-end",
         isInternal ? "bg-amber-50/50" : "bg-card"
       )}
     >
@@ -1524,50 +1469,6 @@ function ChatComposer({
         <Paperclip className="h-4 w-4" />
       </Button>
 
-      {recording ? (
-        <div className="flex items-center gap-1 shrink-0">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9 text-destructive"
-            onClick={() => stopRecording(false)}
-            title="إلغاء التسجيل"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs">
-            <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-            <span className="font-mono tabular-nums">
-              {String(Math.floor(recSec / 60)).padStart(2, "0")}:{String(recSec % 60).padStart(2, "0")}
-            </span>
-          </div>
-          <Button
-            type="button"
-            size="icon"
-            className="h-9 w-9 bg-red-500 hover:bg-red-600"
-            onClick={() => stopRecording(true)}
-            data-tour="tk-send"
-            title="إرسال"
-          >
-            <Send className="h-4 w-4" />
-          </Button>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 shrink-0"
-          onClick={startRecording}
-          disabled={mediaMut.isPending || isInternal}
-          data-tour="tk-mic"
-          title="تسجيل رسالة صوتية"
-        >
-          <Mic className="h-4 w-4" />
-        </Button>
-      )}
-
       <Textarea
         ref={textareaRef}
         value={text}
@@ -1582,23 +1483,24 @@ function ChatComposer({
         }}
         rows={1}
         placeholder={
-          recording
-            ? "جارٍ التسجيل..."
-            : isInternal
+          isInternal
             ? "ملاحظة داخلية لن يراها العميل..."
             : "اكتب رسالة..."
         }
-        disabled={recording}
         className="min-h-9 max-h-32 resize-none"
       />
-      <Button
-        type="submit"
-        size="icon"
-        disabled={!text.trim() || recording}
-        className="h-9 w-9 shrink-0"
-      >
-        <Send className="h-4 w-4" />
-      </Button>
+      {text.trim() || isInternal ? (
+        <Button type="submit" size="icon" data-tour="tk-send" disabled={!text.trim()} className="h-10 w-10 shrink-0 rounded-full">
+          <Send className="h-4 w-4" />
+        </Button>
+      ) : (
+        <VoiceRecorder
+          key={chatId ?? "none"}
+          tour="tk-mic"
+          barClass="p-3"
+          onRecorded={(file) => (chatId ? queueItems(makeItems([file])) : void toast.error("ابدأ المحادثة أولاً برسالة نصية، ثم أرسل الملفات."))}
+        />
+      )}
 
     </form>
     </>

@@ -22,7 +22,13 @@ export function VoicePlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
       setCurrentTime(a.currentTime);
       setProgress(a.duration ? (a.currentTime / a.duration) * 100 : 0);
     };
-    const onMeta = () => setDuration(a.duration || 0);
+    const onMeta = () => {
+      if (a.duration !== Infinity) return setDuration(a.duration || 0);
+      // A note just recorded in the browser does not carry its length: jumping to the end makes the browser find it.
+      const found = () => { if (a.duration === Infinity) return; a.removeEventListener("durationchange", found); setDuration(a.duration); a.currentTime = 0; };
+      a.addEventListener("durationchange", found);
+      a.currentTime = 1e7;
+    };
     const onEnd = () => { setPlaying(false); setProgress(0); setCurrentTime(0); };
     a.addEventListener("timeupdate", onTime);
     a.addEventListener("loadedmetadata", onMeta);
