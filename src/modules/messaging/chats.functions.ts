@@ -93,7 +93,7 @@ export const getChatWithMessages = createServerFn({ method: "GET" })
       db
         .from("msg_messages")
         .select(
-          "id, session_id, content, status, direction, is_internal, created_at, message_type, media_url, media_meta",
+          "id, session_id, content, status, direction, is_internal, created_at, message_type, media_url, media_meta, reply_to_message_id, reply_to_snapshot",
         )
         .eq("session_id", data.chatId)
         .eq("organization_id", organizationId)
@@ -170,6 +170,10 @@ export const getChatWithMessages = createServerFn({ method: "GET" })
         media_url: rawUrl && signedMap.has(rawUrl) ? signedMap.get(rawUrl)! : rawUrl,
 
         media_meta: m.media_meta ?? {},
+
+        reply_to_message_id: m.reply_to_message_id ?? null,
+
+        reply_to_snapshot: m.reply_to_snapshot ?? null,
       };
     });
 

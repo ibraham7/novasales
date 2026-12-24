@@ -29,21 +29,33 @@ export function VoicePlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
       a.addEventListener("durationchange", found);
       a.currentTime = 1e7;
     };
+    const onPlay = () => {
+      setPlaying(true);
+      // One voice note at a time.
+      document.querySelectorAll<HTMLAudioElement>("audio[data-voice-note]").forEach((other) => { if (other !== a) other.pause(); });
+    };
+    const onPause = () => setPlaying(false);
     const onEnd = () => { setPlaying(false); setProgress(0); setCurrentTime(0); };
     a.addEventListener("timeupdate", onTime);
     a.addEventListener("loadedmetadata", onMeta);
     a.addEventListener("ended", onEnd);
+    a.addEventListener("play", onPlay);
+    a.addEventListener("pause", onPause);
     return () => {
+      a.pause();
       a.removeEventListener("timeupdate", onTime);
       a.removeEventListener("loadedmetadata", onMeta);
       a.removeEventListener("ended", onEnd);
+      a.removeEventListener("play", onPlay);
+      a.removeEventListener("pause", onPause);
     };
   }, []);
 
   const toggle = () => {
     const a = audioRef.current;
     if (!a) return;
-    if (a.paused) { a.play(); setPlaying(true); } else { a.pause(); setPlaying(false); }
+    if (a.paused) void a.play().catch(() => setPlaying(false));
+    else a.pause();
   };
 
   const cycleRate = () => {
@@ -84,7 +96,7 @@ export function VoicePlayer({ src, fromMe }: { src: string; fromMe: boolean }) {
       "flex items-center gap-2 min-w-[240px] py-1",
       fromMe ? "text-white" : "text-foreground"
     )}>
-      <audio ref={audioRef} src={stableSrc} preload="auto" className="hidden" />
+      <audio ref={audioRef} src={stableSrc} preload="metadata" data-voice-note className="hidden" />
       <button
         type="button"
         onClick={toggle}
