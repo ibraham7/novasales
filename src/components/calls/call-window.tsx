@@ -27,7 +27,7 @@ export function CallWindow() {
     : phase === "in_call" ? formatDuration(Math.max(0, Math.floor((now - (call.answeredAt ?? now)) / 1000)))
     : `${call.result ? CALL_STATUS_LABELS[call.result] : "انتهت"}${call.seconds != null ? ` • ${formatDuration(call.seconds)}` : ""}`;
   return (
-    <div role="dialog" aria-label="مكالمة" dir="rtl" className="fixed bottom-20 start-3 z-[70] w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border bg-background p-4 shadow-xl sm:bottom-6 sm:start-6">
+    <div role="dialog" aria-label="مكالمة" dir="rtl" className="fixed bottom-32 start-3 z-[70] w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border bg-background p-4 shadow-xl sm:bottom-6 sm:start-6">
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><Phone className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">

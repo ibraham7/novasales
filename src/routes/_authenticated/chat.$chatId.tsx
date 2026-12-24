@@ -706,7 +706,7 @@ function ChatView() {
               </div>
 
               <div
-                className="text-[11px] sm:text-xs text-muted-foreground font-mono truncate"
+                className="text-[11px] sm:text-xs text-muted-foreground font-mono truncate text-right"
                 dir="ltr"
               >
                 +{phone}
@@ -720,6 +720,12 @@ function ChatView() {
               opportunity={opp?.opportunity ?? null}
               phone={phone}
             />
+
+            {opp?.contact?.id && (
+              <div data-tour="chat-call" className="inline-flex shrink-0">
+                <CallButton iconOnly className="h-9 w-9 border-0 bg-transparent text-primary shadow-none" opportunityId={opp.opportunity?.id ?? null} contactId={opp.contact.id} />
+              </div>
+            )}
 
             {/* Mobile info */}
             {opp && (
@@ -1091,10 +1097,6 @@ function ChatView() {
             <div data-tour="chat-product" className="inline-flex"><ProductPickerDialog
               chatId={chatId}
             /></div>
-
-            {opp?.contact?.id && (
-              <div data-tour="chat-call" className="inline-flex"><CallButton className="flex items-center gap-1" opportunityId={opp.opportunity?.id ?? null} contactId={opp.contact.id} /></div>
-            )}
 
             {opp?.contact?.id && (
               <div data-tour="chat-book" className="inline-flex"><BookMeetingButton className="flex items-center gap-1" contactId={opp.contact.id} contactName={opp.contact.name} opportunityId={opp.opportunity?.id ?? null} ownerId={opp.owner?.id ?? null} onInsertText={(value) => setText((current) => (current ? `${current} ${value}` : value))} /></div>
