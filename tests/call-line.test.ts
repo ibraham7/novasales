@@ -80,11 +80,12 @@ test("the employee's voice leaves evenly: silence in gaps, no growing delay", ()
   const p = new service.Pacer();
   p.take(0);
   assert.equal(p.take(20).length, 640);
-  p.push(Buffer.alloc(320, 1));
-  const out = p.take(40);
-  assert.equal(out[319], 1);
-  assert.equal(out[320], 0);
+  p.push(Buffer.alloc(640, 1));
+  assert.equal(p.take(40)[0], 0); // too little waiting: a late next piece would leave a hole
+  p.push(Buffer.alloc(32 * 80, 1));
+  for (let t = 60; t <= 140; t += 20) assert.equal(p.take(t)[639], 1);
+  assert.equal(p.take(160)[0], 0);
   p.push(Buffer.alloc(32 * 1000, 2)); // a second of sound at once, after a stall
-  assert.equal(p.queue.length, 32 * 60);
+  assert.equal(p.queue.length, 32 * 100);
   assert.equal(p.take(5000).length, 32 * 100);
 });

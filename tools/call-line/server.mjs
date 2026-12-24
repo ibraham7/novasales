@@ -65,17 +65,19 @@ async function place(ws, ticket) {
   });
   ws.on("close", () => { by ??= "agent"; });
   const audio = (cmd, args) => {
-    const p = spawn(cmd, [...args, "--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=40"]);
+    const p = spawn(cmd, [...args, "--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=60"]);
     p.on("error", (e) => { log(cmd, "failed:", e.message); by ??= "error"; });
     p.stdin?.on("error", () => {});
     return p;
   };
+  const startedAt = Date.now();
   log("call", ticket.callId, "starts");
   try {
     if (!(await wa.openChat(ticket.phone, () => by))) {
       if (!by) { by = "error"; reason = "لا يمكن الاتصال بهذا الرقم عبر واتساب"; await wa.shot("no-call-button"); }
     }
     if (!by) {
+      log("chat open after", ((Date.now() - startedAt) / 1000).toFixed(1) + "s");
       await wa.dial();
       tell("ringing");
       ear = audio("parec", ["-d", "call.monitor"]);

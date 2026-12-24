@@ -18,6 +18,13 @@ export async function openWhatsApp({ base, data, log }) {
     permissions: ["microphone"],
     args: ["--no-sandbox", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
   });
+  // The employee's browser already cleaned the voice (echo, noise, loudness). Cleaning it a second time here makes it dull and choppy.
+  await context.addInitScript(() => {
+    const md = navigator.mediaDevices;
+    if (!md?.getUserMedia) return;
+    const original = md.getUserMedia.bind(md);
+    md.getUserMedia = (c) => original(c?.audio ? { ...c, audio: { ...(typeof c.audio === "object" ? c.audio : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: false } } : c);
+  });
   const page = context.pages()[0] ?? (await context.newPage());
   await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60_000 });
 
@@ -33,15 +40,49 @@ export async function openWhatsApp({ base, data, log }) {
     log("logged out: scan this QR from the calling phone (Linked devices)");
   };
 
-  /** Opens the chat and returns once the voice call button can be pressed; false when this number cannot be called. */
-  const openChat = async (phone, stopped) => {
-    await page.goto(`${base}/send?phone=${phone}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    for (let i = 0; i < 50 && !stopped(); i++) {
-      const button = page.locator(CALL_BUTTON).first();
-      if ((await button.isVisible().catch(() => false)) && (await button.isEnabled().catch(() => false))) return true;
-      await sleep(500);
+  const chatOpen = async () => (await page.locator("#main").count()) > 0;
+  /** True once no chat is on screen. */
+  const closeChat = async () => {
+    for (let i = 0; i < 4; i++) {
+      if (!(await chatOpen())) return true;
+      await page.locator('#main footer [contenteditable="true"]').first().focus({ timeout: 500 }).catch(() => {});
+      await page.keyboard.press("Escape");
+      await sleep(300);
     }
-    return false;
+    return !(await chatOpen());
+  };
+  /** Waits for the voice call button. «no» = the chat is open and has none; «nothing» = no chat opened. */
+  const waitForButton = async (ms, stopped) => {
+    const until = Date.now() + ms;
+    let openedAt = null;
+    while (Date.now() < until && !stopped()) {
+      const button = page.locator(CALL_BUTTON).first();
+      if ((await button.isVisible().catch(() => false)) && (await button.isEnabled().catch(() => false))) return "yes";
+      if (!openedAt && (await chatOpen())) openedAt = Date.now();
+      if (openedAt && Date.now() - openedAt > 8000) return "no";
+      await sleep(150);
+    }
+    return openedAt ? "no" : "nothing";
+  };
+  /**
+   * Opens the chat and returns once the voice call button can be pressed; false when this number cannot be called.
+   * The quick way is a link WhatsApp opens by itself without loading the page again. It is used only when no other chat is on
+   * screen: a button left from the chat before would call the wrong person. Otherwise the whole page is loaded with the number.
+   */
+  const openChat = async (phone, stopped) => {
+    if (await closeChat()) {
+      await page.evaluate((href) => {
+        const a = document.createElement("a");
+        a.href = href;
+        document.body.append(a);
+        a.click();
+        a.remove();
+      }, `https://wa.me/${phone}`);
+      const found = await waitForButton(10_000, stopped);
+      if (found !== "nothing" || stopped()) return found === "yes";
+    }
+    await page.goto(`${base}/send?phone=${phone}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    return (await waitForButton(25_000, stopped)) === "yes";
   };
   const dial = async () => {
     await page.locator(CALL_BUTTON).first().click({ timeout: 5000 });
@@ -66,13 +107,18 @@ export async function openWhatsApp({ base, data, log }) {
       return { open: true, seconds, busyText: /busy|on another call|مشغول|مكالمة أخرى/i.test(box.innerText || "") };
     }, END_BUTTON);
 
-  /** Ends the call, and makes sure: a page that does not let go is reloaded. Leaves no chat open, so nothing is marked as read. */
+  /**
+   * Ends the call, and makes sure: a page that does not let go is loaded again. Leaves no chat open, so nothing is marked as read
+   * and the next call starts clean. A chat that was asked for and has not appeared could still pop up later: that also reloads.
+   */
   const hangUp = async () => {
     await page.locator(END_BUTTON).first().click({ timeout: 2000 }).catch(() => {});
-    for (let i = 0; i < 6; i++) {
-      if (!(await readCall().catch(() => ({ open: true }))).open) break;
-      await sleep(500);
+    let over = false;
+    for (let i = 0; i < 6 && !over; i++) {
+      over = !(await readCall().catch(() => ({ open: true }))).open;
+      if (!over) await sleep(500);
     }
+    if (over && (await chatOpen()) && (await closeChat())) return;
     await page.goto(base, { waitUntil: "domcontentloaded", timeout: 30_000 });
   };
   const shot = (name) => page.screenshot({ path: `${data}/${name}.png`, timeout: 4000 }).catch(() => {});
