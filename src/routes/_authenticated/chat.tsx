@@ -58,6 +58,7 @@ import {
   getChatWithMessages,
 } from "@/modules/messaging";
 
+import { loadChat } from "@/components/chat/chat-query";
 import {
   useChatSignals,
 } from "@/components/chat/use-chat-signals";
@@ -146,12 +147,17 @@ function ChatLayout() {
     );
 
   // Start loading a conversation as soon as the pointer reaches it, before the click lands.
-  const prefetchChat = (chatId: string) =>
-    void qc.prefetchQuery({
+  // It waits a moment, so scrolling or passing over the list does not load every chat on the way.
+  const prefetchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelPrefetch = () => clearTimeout(prefetchTimer.current);
+  const prefetchChat = (chatId: string) => {
+    cancelPrefetch();
+    prefetchTimer.current = setTimeout(() => void qc.prefetchQuery({
       queryKey: ["chat", chatId],
-      queryFn: () => fetchChat({ data: { chatId } }),
+      queryFn: () => loadChat(() => fetchChat({ data: { chatId } })),
       staleTime: 10_000,
-    });
+    }), 70);
+  };
 
   const location =
     useLocation();
@@ -207,6 +213,20 @@ function ChatLayout() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Live updates: the database signals chat activity; refetch the list once per burst of signals.
+  const refreshTimer =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const live = useChatSignals(() => {
+    if (refreshTimer.current) return;
+    refreshTimer.current = setTimeout(() => {
+      refreshTimer.current = null;
+      void qc.invalidateQueries({
+        queryKey: ["chats-enriched"],
+      });
+    }, 300);
+  });
+
   const {
     data: chats = [],
   } =
@@ -223,24 +243,13 @@ function ChatLayout() {
           },
         }),
 
+      // Without live signals, look for news from time to time while the page is on screen.
+      refetchInterval: live ? false : 25_000,
+
       placeholderData:
         (previous: any) =>
           previous,
     });
-
-  // Live updates: the database signals chat activity; refetch the list once per burst of signals.
-  const refreshTimer =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useChatSignals(() => {
-    if (refreshTimer.current) return;
-    refreshTimer.current = setTimeout(() => {
-      refreshTimer.current = null;
-      void qc.invalidateQueries({
-        queryKey: ["chats-enriched"],
-      });
-    }, 300);
-  });
 
   // A supervisor sees several agents' chats and can show one agent's only. The list is every member the viewer may see, with the number of
   // chats each has on screen (zero too).
@@ -519,16 +528,7 @@ function ChatLayout() {
                 const count =
                   tab.key ===
                     "unread"
-                    ? chats.filter(
-                      (
-                        chat,
-                      ) =>
-                        (
-                          chat.unread_count ??
-                          0
-                        ) >
-                        0,
-                    )
+                    ? chats.filter((chat) => passesFilter(chat, metaQ.data?.chats ?? {}, "unread"))
                       .length
                     : chats.length;
 
@@ -682,6 +682,7 @@ function ChatLayout() {
                 return (
                   <SwipeRow
                     key={chat.id}
+                    className="[content-visibility:auto] [contain-intrinsic-size:auto_72px]"
                     disabled={selecting}
                     leftWidth={144}
                     rightWidth={canArchive ? 144 : 72}
@@ -716,8 +717,10 @@ function ChatLayout() {
 
                     }}
                     onMouseEnter={() => { if (!selecting) prefetchChat(chat.id); }}
+                    onMouseLeave={cancelPrefetch}
                     data-tour="chat-item"
                     onTouchStart={() => { if (!selecting) prefetchChat(chat.id); }}
+                    onTouchMove={cancelPrefetch}
                     className={cn(
                       "block transition-colors active:bg-accent/60",
                       active
@@ -790,7 +793,7 @@ function ChatLayout() {
 
                           <div
                             className={cn(
-                              "text-[10px] shrink-0 pt-0.5",
+                              "text-[10px] shrink-0 pt-0.5 lg:me-6",
                               unread >
                                 0
                                 ? "text-primary font-semibold"
