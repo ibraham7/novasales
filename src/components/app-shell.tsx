@@ -44,7 +44,6 @@ import type { ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getMarketingAccess } from "@/modules/marketing/marketing.functions";
-import { getCalendarState } from "@/modules/calendar/calendar.functions";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -306,23 +305,13 @@ export function AppShell({
   });
   const marketingAllowed = marketingAccess.data?.allowed === true;
 
-  // The calendar stays out of the menu until the organization switched it on.
-  const calendarStateFn = useServerFn(getCalendarState);
-  const calendarAllowed = hasAnyPermission(perms, ["calendar.view", "calendar.view_all", "calendar.book", "calendar.manage"]);
-  const calendarState = useQuery({
-    queryKey: ["cal-state"],
-    queryFn: () => calendarStateFn(),
-    enabled: calendarAllowed || isSuperAdmin,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const calendarOn = calendarState.data?.enabled === true;
+  // The calendar is always in the menu (for whoever may see it). Until the organization switches it
+  // on, its page shows the «turn on» card instead of an empty menu entry being hidden.
 
   // Everyday pages: those the user's permissions allow (a super admin passes every check).
   const workItems = NAV.filter(
     (item) =>
       (item.to !== "/marketing" || marketingAllowed) &&
-      (item.to !== "/calendar" || calendarOn) &&
       (isSuperAdmin ||
         item.anyOf === null ||
         hasAnyPermission(
