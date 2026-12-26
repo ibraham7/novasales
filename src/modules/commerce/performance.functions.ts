@@ -95,7 +95,7 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
         let q = applyOpportunityScope(
           db
             .from("opp_opportunities")
-            .select("id,owner_agent_id,opened_at")
+            .select("id,owner_agent_id,opened_at,source")
             .eq("organization_id", organizationId)
             .is("deleted_at", null)
             .in("owner_agent_id", ids)
@@ -148,7 +148,7 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
         ...(await reportRows(() =>
           db
             .from("msg_messages")
-            .select("id,session_id,sent_by_user_id,direction,status,is_internal,created_at")
+            .select("id,session_id,sent_by_user_id,direction,status,is_internal,created_at,media_meta")
             .eq("organization_id", organizationId)
             .in("session_id", sessionIds.slice(i, i + 100))
             .eq("direction", "outbound")

@@ -15,13 +15,16 @@ export function responseSamples(opps: any[], links: any[], messages: any[], unti
   }
   const result = new Map<string, number[]>();
   for (const opp of opps) {
+    // A ticket the agent started by writing first had no customer waiting: it says nothing about response speed.
+    if (opp.source === "whatsapp_outbound") continue;
     const opened = Date.parse(opp.opened_at);
     let first = Infinity;
     for (const msg of messages) {
       const time = Date.parse(msg.created_at);
       if (
         sessions.get(opp.id)?.has(msg.session_id) &&
-        msg.sent_by_user_id === opp.owner_agent_id &&
+        // Sent from the system, or from the agent's own phone.
+        (msg.sent_by_user_id ?? msg.media_meta?.phone_sender_id) === opp.owner_agent_id &&
         msg.direction === "outbound" &&
         !msg.is_internal &&
         ["sent", "delivered", "read"].includes(msg.status) &&

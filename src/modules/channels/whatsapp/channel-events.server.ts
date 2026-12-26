@@ -361,6 +361,9 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   }
 
   if (msg.mediaKind && !mediaStoredUrl) mediaMeta.download_failed = true;
+  // Sent from the agent's own phone: remember who that was (the number's owner), so reports such as the
+  // response time count it. sent_by_user_id stays empty: elsewhere it tells phone messages from system ones.
+  if (fromMe && ctx.ownerUserId) mediaMeta.phone_sender_id = ctx.ownerUserId;
 
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
   const { error: msgErr } = await db.from("msg_messages").insert({
