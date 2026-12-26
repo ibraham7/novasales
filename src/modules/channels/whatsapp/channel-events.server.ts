@@ -402,6 +402,13 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
 
   await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt, contactId: contactId ?? undefined });
 
+  // The agent wrote from their phone: that is the first contact too, so the ticket leaves the first
+  // stage, as when they write from the system. Old messages replayed after a reconnect do not count.
+  if (fromMe && ctx.ownerUserId && isFreshMessage(msg.occurredAt)) {
+    const { advanceAfterFirstContactSafe } = await import("@/modules/crm/first-contact.server");
+    await advanceAfterFirstContactSafe(db, orgId, sessionId, ctx.ownerUserId);
+  }
+
   // The person who owns the ticket hears about the customer's message on their phone/computer (Web Push).
   // Only live messages (not history replayed after a reconnect).
   if (!fromMe && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
