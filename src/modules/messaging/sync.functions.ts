@@ -41,6 +41,12 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
       .from("msg_sessions")
       .select("id, channel_account_id, peer_identifier")
       .in("id", sessIds);
+    // Whose phone each number is: imported messages that agent sent are theirs (reply speed counts them).
+    const accountIds = [...new Set(((sessions ?? []) as any[]).map((s) => s.channel_account_id).filter(Boolean))];
+    const { data: accounts } = accountIds.length
+      ? await db.from("msg_channel_accounts").select("id, owner_user_id").in("id", accountIds)
+      : { data: [] };
+    const ownerOf = new Map<string, string | null>((accounts ?? []).map((a: any) => [a.id, a.owner_user_id]));
     let inserted = 0;
     for (const s of (sessions ?? []) as any[]) {
       if (!s.channel_account_id || !s.peer_identifier) continue;
@@ -94,7 +100,10 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
           direction: fromMe ? "outbound" : "inbound",
           message_type: "text",
           content: String(text ?? ""),
-          media_meta: read.rich ? { rich: read.rich } : {},
+          media_meta: {
+            ...(read.rich ? { rich: read.rich } : {}),
+            ...(fromMe && ownerOf.get(s.channel_account_id) ? { phone_sender_id: ownerOf.get(s.channel_account_id) } : {}),
+          },
           status: "received",
           created_at: ts,
         });

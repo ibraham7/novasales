@@ -1,4 +1,11 @@
-import { performanceSortKey, performanceLeader } from "@/modules/commerce/performance-model";
+import {
+  comparePerformance,
+  performanceLeader,
+  performanceSortKey,
+  repliesLabel,
+  replyTimeLabel,
+  type ReplyStats,
+} from "@/modules/commerce/performance-model";
 import { formatMoneyShort } from "@/lib/utils";
 import { useMemo, useState } from "react";
 
@@ -37,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/performance")({
   component: PerformancePage,
 });
 
-type SortKey = "revenue" | "orders" | "products" | "customers" | "response";
+type SortKey = "revenue" | "orders" | "products" | "customers" | "firstReply" | "replies";
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat("ar").format(Number(value || 0));
@@ -47,26 +54,19 @@ function formatMoney(value: number, currency: string) {
   return formatMoneyShort(value, currency);
 }
 
-function responseTimeLabel(minutes: number | null) {
-  if (minutes === null) {
-    return "لا توجد بيانات";
-  }
+const DAY_NAMES = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
-  if (minutes < 1) {
-    return "أقل من دقيقة";
-  }
-
-  if (minutes < 60) {
-    return `${Math.round(minutes)} دقيقة`;
-  }
-
-  const hours = minutes / 60;
-
-  if (hours < 24) {
-    return `${hours.toFixed(1)} ساعة`;
-  }
-
-  return `${(hours / 24).toFixed(1)} يوم`;
+function workHoursLabel(hours: { days: number[]; start: string; end: string }) {
+  const days =
+    hours.days.length === 7
+      ? "كل الأيام"
+      : [...hours.days]
+          .sort((a, b) => a - b)
+          .map((day) => DAY_NAMES[day])
+          .join("، ");
+  return hours.start === hours.end
+    ? `على مدار الساعة (${days})`
+    : `من ${hours.start} إلى ${hours.end === "00:00" ? "24:00" : hours.end} (${days})`;
 }
 
 function PerformancePage() {
@@ -79,7 +79,8 @@ function PerformancePage() {
   const [sortBy, setSortBy] = useState<SortKey>("orders");
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ["sales-performance", period, currency],
+    // «v2»: results saved in the browser before the two reply speeds have another shape.
+    queryKey: ["sales-performance", "v2", period, currency],
 
     queryFn: () =>
       fetchPerformance({
@@ -92,36 +93,11 @@ function PerformancePage() {
   });
 
   const rows = useMemo(() => {
-    const result = [...(data?.rows ?? [])];
-
-    result.sort((a, b) => {
-      switch (
-        performanceSortKey(sortBy, currency === "all" && (data?.currencies.length ?? 0) > 1)
-      ) {
-        case "revenue":
-          return b.revenue - a.revenue;
-
-        case "products":
-          return b.productsSold - a.productsSold;
-
-        case "customers":
-          return b.customers - a.customers;
-
-        case "response": {
-          const aValue = a.avgResponseMinutes ?? Number.POSITIVE_INFINITY;
-
-          const bValue = b.avgResponseMinutes ?? Number.POSITIVE_INFINITY;
-
-          return aValue - bValue;
-        }
-
-        case "orders":
-        default:
-          return b.confirmedOrders - a.confirmedOrders;
-      }
-    });
-
-    return result;
+    const key = performanceSortKey(
+      sortBy,
+      currency === "all" && (data?.currencies.length ?? 0) > 1,
+    );
+    return [...(data?.rows ?? [])].sort((a, b) => comparePerformance(a, b, key));
   }, [data?.rows, data?.currencies, sortBy, currency]);
 
   const currencies = data?.currencies ?? [];
@@ -193,20 +169,36 @@ function PerformancePage() {
 
               <SelectItem value="customers">عدد العملاء</SelectItem>
 
-              <SelectItem value="response">سرعة الرد</SelectItem>
+              <SelectItem value="firstReply">سرعة أول رد</SelectItem>
+
+              <SelectItem value="replies">سرعة الرد على الرسائل</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span>
-          سرعة الرد: من فتح الفرصة إلى أول رسالة واتساب ناجحة أرسلها المندوب الحالي؛ تُستبعد الرسائل
-          الداخلية والفاشلة. الفترة بتوقيت UTC.
-        </span>
+      <div className="flex flex-col items-start gap-3 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
+        <div className="space-y-1 leading-5">
+          <p>
+            <b className="font-semibold text-foreground">أول رد:</b> من فتح التذكرة إلى أول رسالة من
+            المندوب.
+          </p>
+          <p>
+            <b className="font-semibold text-foreground">الرد على الرسائل:</b> من رسالة العميل إلى رد
+            المندوب عليها، والرسائل المتتالية تُحسب مرة واحدة.
+          </p>
+          {data?.workHours && (
+            <p>
+              يُحسب وقت الدوام فقط: {workHoursLabel(data.workHours)}.{" "}
+              {data.workHours.fromCalendar
+                ? "من إعدادات التقويم، ومن عنده دوام خاص يُحسب على دوامه."
+                : "لتغييرها فعّل التقويم وحدّد ساعات الدوام."}
+            </p>
+          )}
+        </div>
         <button
           type="button"
-          className="border rounded px-3 py-2"
+          className="shrink-0 border rounded px-3 py-2"
           disabled={isFetching}
           onClick={() => refetch()}
         >
@@ -300,9 +292,9 @@ function PerformancePage() {
                   {rows.map((row, index) => (
                     <div
                       key={row.userId}
-                      className="p-4 md:p-5 grid gap-4 lg:grid-cols-[70px_1.4fr_repeat(5,1fr)] lg:items-center hover:bg-muted/30 transition-colors"
+                      className="p-4 md:p-5 grid grid-cols-2 gap-4 xl:grid-cols-[40px_1.4fr_repeat(3,0.7fr)_1fr_repeat(2,1.4fr)] xl:items-start hover:bg-muted/30 transition-colors"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="col-span-2 flex items-center gap-2 xl:col-span-1">
                         {index === 0 && hasLeader ? (
                           <Crown className="h-5 w-5 text-amber-500" />
                         ) : (
@@ -312,7 +304,7 @@ function PerformancePage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="col-span-2 flex items-center gap-3 xl:col-span-1">
                         <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden shrink-0">
                           {row.avatarUrl ? (
                             <img
@@ -356,19 +348,9 @@ function PerformancePage() {
                         }
                       />
 
-                      <div>
-                        <div className="text-xs text-muted-foreground mb-1">متوسط سرعة الرد</div>
+                      <ReplySpeed label="متوسط أول رد" stats={row.firstReply} />
 
-                        <div className="flex items-center gap-1.5 font-medium">
-                          <Clock3 className="h-4 w-4" />
-
-                          {responseTimeLabel(row.avgResponseMinutes)}
-                        </div>
-
-                        <div className="text-[11px] text-muted-foreground mt-1">
-                          {row.responseSamples} استجابة محسوبة
-                        </div>
-                      </div>
+                      <ReplySpeed label="متوسط الرد على الرسائل" stats={row.replies} />
                     </div>
                   ))}
                 </div>
@@ -404,6 +386,41 @@ function Metric({ label, value }: { label: string; value: string }) {
       <div className="text-xs text-muted-foreground mb-1">{label}</div>
 
       <div className="font-semibold">{value}</div>
+    </div>
+  );
+}
+
+function ReplySpeed({ label, stats }: { label: string; stats: ReplyStats }) {
+  const { average, median, counted, offHours } = stats;
+  const details = [
+    counted > 0 && `${repliesLabel(counted)} في الدوام`,
+    offHours > 0 && `${repliesLabel(offHours)} خارج الدوام`,
+  ].filter(Boolean);
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground mb-1">{label}</div>
+
+      <div className="flex items-center gap-1.5 font-semibold">
+        <Clock3 className="h-4 w-4 shrink-0" />
+
+        {average === null ? (offHours > 0 ? "—" : "لا توجد بيانات") : replyTimeLabel(average)}
+      </div>
+
+      {details.length > 0 && (
+        <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground mt-1">
+          {details.map((text) => (
+            <span key={String(text)} className="whitespace-nowrap">
+              {text}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {median !== null && counted >= 3 && (
+        <div className="text-[11px] text-muted-foreground">
+          نصف الردود خلال {replyTimeLabel(median)}
+        </div>
+      )}
     </div>
   );
 }

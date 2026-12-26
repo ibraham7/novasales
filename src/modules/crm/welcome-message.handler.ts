@@ -189,6 +189,7 @@ export async function dispatchWelcomeForAssignment(
     sendingAccountId,
     renderedText: rendered,
     sentByUserId: input.toUserId,
+    automatic: true,
   });
   if (result.sent) {
     await risk.recordOutbound({
