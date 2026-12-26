@@ -26,3 +26,13 @@ test("mixed currency ranking falls back to counts and ties/zero never award lead
  assert.equal(performanceLeader([{avgResponseMinutes:null}],"response"),false);
  assert.equal(performanceLeader([{avgResponseMinutes:0},{avgResponseMinutes:1}],"response"),true);
 });
+test("a reply from the agent's own phone counts; a ticket the agent started does not",()=>{
+ const opp={id:"o",owner_agent_id:"u1",opened_at:"2026-10-01T10:00:00Z",source:"whatsapp_inbound"};
+ const phone={session_id:"s",sent_by_user_id:null,media_meta:{phone_sender_id:"u1"},direction:"outbound",status:"sent",is_internal:false,created_at:"2026-10-01T10:15:00Z"};
+ const links=[{opportunity_id:"o",session_ref:"s"}];
+ assert.deepEqual(responseSamples([opp],links,[phone],"2026-10-03T00:00:00Z").get("u1"),[15]);
+ // Someone else's phone does not count for this agent.
+ assert.equal(responseSamples([opp],links,[{...phone,media_meta:{phone_sender_id:"u2"}}],"2026-10-03T00:00:00Z").size,0);
+ // The agent wrote first: nobody was waiting for a reply.
+ assert.equal(responseSamples([{...opp,source:"whatsapp_outbound"}],links,[phone],"2026-10-03T00:00:00Z").size,0);
+});
