@@ -13,6 +13,8 @@ export interface SendWelcomeInput {
   sendingAccountId: string;
   renderedText: string;
   sentByUserId?: string | null;
+  /** Sent by the system in the agent's name, not by them: the reply speed does not count it. */
+  automatic?: boolean;
 }
 
 export interface SendWelcomeResult {
@@ -102,6 +104,7 @@ export async function sendWelcomeMessage(input: SendWelcomeInput): Promise<SendW
       content: input.renderedText,
       status: sent ? "sent" : "failed",
       sent_by_user_id: input.sentByUserId ?? null,
+      ...(input.automatic ? { media_meta: { automatic: true } } : {}),
     });
     if (msgErr) console.error("[sendWelcomeMessage] message insert failed", msgErr);
     await db
