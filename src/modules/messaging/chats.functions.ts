@@ -432,44 +432,13 @@ export const sendMessageFn = createServerFn({ method: "POST" })
       })
       .eq("id", data.chatId);
 
-    // Advance the linked opportunity from the FIRST stage (usually "جديد") to
-    // the next one — but ONLY when the sender is a sales agent, not a
-    // supervisor/admin/owner. Supervisor-initiated chats stay in "جديد" until
-    // they explicitly assign the lead to an agent.
-    const stageAdvance = (async () => {
-      if (!chatLink?.opportunity_id) return;
-      const [agentRes, supRes, adminRes, oppRes] = await Promise.all([
-        db.rpc("has_role", { _user_id: userId, _role: "sales" }),
-        db.rpc("has_role", { _user_id: userId, _role: "supervisor" }),
-        db.rpc("has_role", { _user_id: userId, _role: "admin" }),
-        db
-          .from("opp_opportunities")
-          .select("id, pipeline_id, stage_id")
-          .eq("id", chatLink.opportunity_id)
-          .eq("organization_id", organizationId)
-          .maybeSingle(),
-      ]);
-      const senderIsAgentOnly = Boolean(agentRes?.data) && !supRes?.data && !adminRes?.data;
-      const opp = oppRes?.data;
-      if (!senderIsAgentOnly || !opp?.pipeline_id || !opp.stage_id) return;
-      const { data: stages } = await db
-        .from("crm_pipeline_stages")
-        .select("id, ord")
-        .eq("pipeline_id", opp.pipeline_id)
-        .order("ord", { ascending: true });
-      const idx = (stages ?? []).findIndex((s: any) => s.id === opp.stage_id);
-      if (idx === 0 && stages && stages.length > 1) {
-        await db
-          .from("opp_opportunities")
-          .update({
-            stage_id: stages[1].id,
-            stage: "contacted",
-            first_response_at: new Date().toISOString(),
-          })
-          .eq("id", opp.id)
-          .eq("organization_id", organizationId);
-      }
-    })().catch((e) => console.error("[sendMessageFn] stage advance failed", e));
+    // A sales agent's first message moves the ticket out of the first stage («not contacted yet»).
+    // Supervisors, admins and owners writing first leave it there until they hand it to an agent.
+    const stageAdvance = sendError
+      ? Promise.resolve()
+      : import("@/modules/crm/first-contact.server").then((m) =>
+          m.advanceAfterFirstContactSafe(db, organizationId, data.chatId, userId),
+        );
 
     const [{ data: msg }] = await Promise.all([messageInsert, previewUpdate, stageAdvance, outboundRecorded]);
 
@@ -1150,6 +1119,10 @@ export const sendMediaMessageFn = createServerFn({ method: "POST" })
       console.error("[sendMedia] background send crashed", error);
       await db.from("msg_messages").update({ status: "failed" }).eq("id", msg.id).eq("organization_id", organizationId).eq("status", "sending");
     });
+
+    // A file counts as the first contact too, like a text message.
+    const { advanceAfterFirstContactSafe } = await import("@/modules/crm/first-contact.server");
+    await advanceAfterFirstContactSafe(db, organizationId, data.chatId, userId);
 
     return { id: msg.id as string, status: "sending" as const };
   });
