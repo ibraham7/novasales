@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -321,7 +322,7 @@ function TasksTab({ entityId }: { entityId: string }) {
         </div>
         <div>
           <Label>الاستحقاق</Label>
-          <Input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+          <DateTimePicker aria-label="الاستحقاق" value={dueAt} onChange={setDueAt} />
         </div>
         <Button validate disabled={!title || createMut.isPending} onClick={() => createMut.mutate()}>
           <Plus className="h-4 w-4" />

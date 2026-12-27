@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stuckTickets } from "../src/modules/campaigns/stuck-core.ts";
+import { isClosedStage, stuckTickets } from "../src/modules/campaigns/stuck-core.ts";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
@@ -18,4 +18,11 @@ test("several stages at once: won and lost tickets only count in their own stage
   assert.deepEqual(stuckTickets(rows, NOW, 0, new Set(["won"])).map((s) => [s.contactId, s.stageId]), [["c1", "new"], ["c3", "won"], ["c2", "talk"]]);
   assert.deepEqual(stuckTickets(rows, NOW, 0).map((s) => s.contactId), ["c1", "c2"]);
   assert.equal(stuckTickets([opp("e", "c5", -0.01)], NOW, 0).length, 1, "a server clock slightly ahead does not hide a new ticket");
+});
+
+test("a stage counts as finished by its mark or by its name", () => {
+  for (const name of ["ربح", "الربح", "مهمل", "العملاء المهملين", "خسارة", "✅ ربح", "Won"]) assert.equal(isClosedStage({ name }), true, name);
+  for (const name of ["جديد", "تم التواصل", "بانتظار الدفع", "عرض مربح", "Wonder", ""]) assert.equal(isClosedStage({ name }), false, name);
+  assert.equal(isClosedStage({ name: "تم البيع", is_won: true }), true);
+  assert.equal(isClosedStage({ name: "انسحب", is_lost: true }), true);
 });

@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Label } from "@/components/ui/label";
 import { MailboxesPanel, type MailboxRow } from "@/components/marketing/mailboxes-panel";
 import { Textarea } from "@/components/ui/textarea";
@@ -133,7 +134,7 @@ function EmailCampaignDialog({ open, onOpenChange, mailboxes }: { open: boolean;
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={later} onCheckedChange={(v) => setLater(v === true)} /> جدولة لوقت لاحق
               </label>
-              {later && <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />}
+              {later && <DateTimePicker aria-label="موعد الإرسال" value={scheduledAt} onChange={setScheduledAt} future />}
             </div>
           </div>
           {body && (

@@ -240,7 +240,7 @@ export async function searchAudienceContacts(org: string, search: string) {
  * choosing who gets a campaign (an offer). Only stages of this organization are read; people without a usable number are left out.
  */
 export async function stageContacts(org: string, stageIds: string[], minDays: number, now = new Date()) {
-  const { stuckTickets } = await import("./stuck-core");
+  const { isClosedStage, stuckTickets } = await import("./stuck-core");
   const ids = [...new Set(stageIds)];
   const stages = await checked<any[]>(
     db.from("crm_pipeline_stages").select("id,name,is_won,is_lost,crm_pipelines!inner(organization_id)").in("id", ids).eq("crm_pipelines.organization_id", org),
@@ -249,7 +249,7 @@ export async function stageContacts(org: string, stageIds: string[], minDays: nu
   const opps = await allRows(() =>
     db.from("opp_opportunities").select("id,contact_id,stage_id,stage_entered_at,updated_at,opened_at,outcome,deleted_at").eq("organization_id", org).in("stage_id", ids).is("deleted_at", null).not("contact_id", "is", null).order("id"),
   );
-  const found = stuckTickets(opps, now, minDays, new Set(stages.filter((s) => s.is_won || s.is_lost).map((s) => s.id)));
+  const found = stuckTickets(opps, now, minDays, new Set(stages.filter(isClosedStage).map((s) => s.id)));
   if (!found.length) return { contacts: [] as { id: string; name: string | null; phone: string; days: number; stage: string }[], noNumber: 0 };
   const contacts: any[] = [];
   const points: any[] = [];

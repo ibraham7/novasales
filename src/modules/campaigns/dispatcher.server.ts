@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { resolveAudience } from "./audience.server";
 import { checked } from "./access.server";
 import { INTERRUPTED } from "./exclude-core";
+import { catchUpStatus } from "./recipient-status.server";
 import { ensureActionsRegistered, getAction } from "@/modules/workflow/actions/registry.server";
 import { campaignPacing, retryDelayMinutes } from "./pacing";
 import { dayStart, daysSince, decideNext, parseSchedule } from "./send-schedule";
@@ -231,6 +232,7 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
             .eq("status", "sending"),
         );
         if (result.ok) {
+          await catchUpStatus(org, r.id, result.output?.external_id as string | null);
           processed++;
           sentHere++;
           // An outbound business that was approved is now «contacted».

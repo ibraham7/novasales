@@ -639,10 +639,14 @@ export async function ensureOpportunity(
   }
 }
 
+/** The customer's phone can confirm a message before we finished saving it: look once more after this long. */
+const STATUS_RETRY_MS = 4000;
+
 async function onStatus(
   db: Db,
   ctx: AccountCtx,
   event: Extract<NormalizedEvent, { kind: "message.status" }>,
+  retried = false,
 ) {
   const nowIso = new Date().toISOString();
   const isRead = event.status === "read";
@@ -651,6 +655,8 @@ async function onStatus(
     .select("id, session_id, direction, status")
     .eq("organization_id", ctx.orgId)
     .eq("external_id", event.externalId);
+  if (!chatRows?.length && !retried && event.status !== "sent")
+    setTimeout(() => void onStatus(db, ctx, event, true).catch((e) => console.error("[WA_WEBHOOK] status retry", e)), STATUS_RETRY_MS);
   for (const chatMsg of (chatRows ?? []) as any[]) {
     if (!chatMsg || chatMsg.status === "deleted") continue;
     if (chatMsg.direction === "outbound") {
