@@ -84,7 +84,6 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
                   : "";
         // Deletes, key exchange and the like are not chat messages.
         if (read.ignore && !mediaLabel) continue;
-        const ad = fromMe ? null : readLinkedAd(r);
         const text = read.text || (mediaLabel ? `${mediaLabel} (افتحها من واتساب)` : "");
         const ts = r?.messageTimestamp
           ? new Date(Number(r.messageTimestamp) * 1000).toISOString()
@@ -96,10 +95,12 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
           direction: fromMe ? "outbound" : "inbound",
           message_type: "text",
           content: String(text ?? ""),
-          media_meta: { ...(read.rich ? { rich: read.rich } : {}), ...(ad ? { ad } : {}) },
+          media_meta: read.rich ? { rich: read.rich } : {},
           status: "received",
           created_at: ts,
         });
+        const ad = fromMe ? null : readLinkedAd(r);
+        if (ad) rows[rows.length - 1].media_meta.ad = ad;
       }
       if (rows.length) {
         const { error } = await db.from("msg_messages").insert(rows);
