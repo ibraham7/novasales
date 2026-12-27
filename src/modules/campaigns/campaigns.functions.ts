@@ -131,11 +131,13 @@ export const saveCampaign = createServerFn({ method: "POST" })
       throw new Error("اختر حساب واتساب متصلًا تابعًا لمؤسستك");
     const { data: tpl } = await db
       .from("cmp_templates")
-      .select("version,body")
+      .select("version,body,media_url")
       .eq("id", data.template_id)
       .eq("organization_id", organizationId)
       .maybeSingle();
     if (!tpl) throw new Error("القالب غير موجود في مؤسستك");
+    const { assertNumberCanSend } = await import("./attachment.server");
+    await assertNumberCanSend(data.channel_account_id, tpl.media_url);
     const row: Record<string, any> = {
       organization_id: organizationId,
       name: data.name,
@@ -183,7 +185,7 @@ export const launchCampaign = createServerFn({ method: "POST" })
     const tpl = await checked<any>(
       db
         .from("cmp_templates")
-        .select("version,body")
+        .select("version,body,media_url")
         .eq("id", c.template_id)
         .eq("organization_id", organizationId)
         .single(),
@@ -200,6 +202,8 @@ export const launchCampaign = createServerFn({ method: "POST" })
         .single(),
     );
     if (account.status !== "connected") throw new Error("جلسة واتساب غير متصلة");
+    const { assertNumberCanSend } = await import("./attachment.server");
+    await assertNumberCanSend(c.channel_account_id, tpl.media_url);
     await checked(
       db
         .from("cmp_campaigns")

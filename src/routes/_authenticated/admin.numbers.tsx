@@ -189,6 +189,7 @@ function ProviderStatsSection() {
 const CAP_LABELS: Record<string, string> = {
   supportsMedia: "وسائط",
   supportsAudioNote: "صوتي",
+  supportsSticker: "ستكر",
   supportsTyping: "كتابة",
   supportsPresence: "تواجد",
   supportsEdit: "تعديل",

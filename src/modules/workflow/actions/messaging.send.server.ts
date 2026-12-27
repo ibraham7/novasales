@@ -2,6 +2,8 @@ import { registerAction, type ActionHandler } from "./registry.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { opSendText, sentExternalId } from "@/modules/channels/whatsapp/channel-ops.server";
 import { resolveAccountProvider } from "@/modules/channels/whatsapp/registry.server";
+import { attachmentLabel, attachmentMime, messageParts, parseAttachment, sendParts, storedUrl } from "@/modules/campaigns/attachment";
+import { sendAttachment } from "@/modules/campaigns/attachment.server";
 
 const db = supabaseAdmin as any;
 
@@ -31,6 +33,7 @@ const messagingSend: ActionHandler = async (config, ctx) => {
 
   // Resolve text
   let body = config.body as string | undefined;
+  let mediaUrl: string | null = null;
   if (!body && config.template_id) {
     const templateId = String(config.template_id);
     const version = Number(config.template_version ?? 0);
@@ -49,8 +52,12 @@ const messagingSend: ActionHandler = async (config, ctx) => {
           .eq("id", templateId)
           .maybeSingle();
     body = tv.data?.body;
+    mediaUrl = tv.data?.media_url ?? null;
   }
   if (!body) return { ok: false, error: "no_body" };
+  const attachment = parseAttachment(mediaUrl);
+  // Never send the text alone in place of a photo we cannot read.
+  if (mediaUrl && !attachment) return { ok: false, error: "مرفق القالب غير صالح؛ أعد إرفاقه" };
 
   // Variable interpolation ({{var}})
   const variables = (config.variables ?? {}) as Record<string, unknown>;
@@ -88,76 +95,89 @@ const messagingSend: ActionHandler = async (config, ctx) => {
   });
   if (!guard.allowed) return { ok: false, error: guard.reason ?? "risk_blocked" };
 
-  let sent = false;
-  let externalId: string | null = null;
-  try {
-    const ref = await resolveAccountProvider(accountId);
-    if (ref.provider.isConfigured()) {
-      const r: any = await opSendText(accountId, phone, body);
-      sent = true;
-      externalId = sentExternalId(r);
-      await risk.recordOutbound({
-        orgId: ctx.organizationId,
-        accountId,
-        isNewConversation: !knownSession,
-      });
-    }
-  } catch (e) {
-    await risk.recordHealthEvent({
-      orgId: ctx.organizationId,
-      accountId,
-      eventType: "send_failed",
-      detail: { error: (e as Error).message },
-    });
-    return { ok: false, error: (e as Error).message };
-  }
+  const ref = await resolveAccountProvider(accountId).catch((e: Error) => e);
+  if (ref instanceof Error) return { ok: false, error: ref.message };
+  if (!ref.provider.isConfigured()) return { ok: false, error: "مزود واتساب غير مهيأ للإرسال" };
 
-  if (!sent) return { ok: false, error: "مزود واتساب غير مهيأ للإرسال" };
-  // Record session + outbound message
-  const remoteJid = `${phone}@s.whatsapp.net`;
-  const { data: existing } = await db
-    .from("msg_sessions")
-    .select("id")
-    .eq("organization_id", ctx.organizationId)
-    .eq("channel_account_id", accountId)
-    .eq("peer_identifier", remoteJid)
-    .maybeSingle();
-  let sessionId: string | undefined = existing?.id;
-  const now = new Date().toISOString();
-  const preview = body.slice(0, 500);
-  if (!sessionId) {
+  let sessionId: string | undefined = knownSession?.id;
+  // The chat of this customer on this number, opened with the first message that goes out.
+  const touchSession = async (preview: string) => {
+    const last = { last_message_preview: preview.slice(0, 500), last_message_at: new Date().toISOString() };
+    if (!sessionId) {
+      // The customer may have written while we were sending.
+      const { data: existing } = await db
+        .from("msg_sessions")
+        .select("id")
+        .eq("organization_id", ctx.organizationId)
+        .eq("channel_account_id", accountId)
+        .eq("peer_identifier", remoteJidForGuard)
+        .maybeSingle();
+      sessionId = existing?.id;
+    }
+    if (sessionId) {
+      await db.from("msg_sessions").update(last).eq("id", sessionId);
+      return;
+    }
     const { data: s } = await db
       .from("msg_sessions")
       .insert({
         organization_id: ctx.organizationId,
         channel_account_id: accountId,
-        external_thread_id: remoteJid,
-        peer_identifier: remoteJid,
-        last_message_preview: preview,
-        last_message_at: now,
+        external_thread_id: remoteJidForGuard,
+        peer_identifier: remoteJidForGuard,
+        ...last,
       })
       .select("id")
       .single();
     sessionId = s?.id;
-  } else {
-    await db
-      .from("msg_sessions")
-      .update({ last_message_preview: preview, last_message_at: now })
-      .eq("id", sessionId);
-  }
-  if (sessionId) {
-    await db.from("msg_messages").insert({
-      organization_id: ctx.organizationId,
-      session_id: sessionId,
-      direction: "outbound",
-      message_type: "text",
-      content: body,
-      status: sent ? "sent" : "queued",
-      external_id: externalId,
+  };
+
+  const { externalId, error } = await sendParts(messageParts(body, attachment), {
+    send: async (part) =>
+      sentExternalId(
+        part.type === "text"
+          ? await opSendText(accountId, phone, part.text)
+          : await sendAttachment(accountId, phone, part.attachment, part.caption),
+      ),
+    onSent: async (part, id) => {
+      const firstOfNewChat = !sessionId;
+      const content = part.type === "text" ? part.text : part.caption;
+      await touchSession(content ?? (part.type === "media" ? attachmentLabel(part.attachment.kind) : ""));
+      if (sessionId)
+        await db.from("msg_messages").insert({
+          organization_id: ctx.organizationId,
+          session_id: sessionId,
+          direction: "outbound",
+          message_type: part.type === "text" ? "text" : part.attachment.kind,
+          content,
+          status: "sent",
+          external_id: id,
+          ...(part.type === "media"
+            ? {
+                media_url: storedUrl(part.attachment),
+                media_meta: {
+                  file_name: part.attachment.name,
+                  mime_type: attachmentMime(part.attachment.kind, part.attachment.path),
+                  size: part.attachment.size,
+                },
+              }
+            : {}),
+        });
+      await risk.recordOutbound({ orgId: ctx.organizationId, accountId, isNewConversation: firstOfNewChat });
+    },
+    pause: () => new Promise((resolve) => setTimeout(resolve, 1500 + Math.random() * 1500)),
+  });
+  if (error) {
+    await risk.recordHealthEvent({
+      orgId: ctx.organizationId,
+      accountId,
+      eventType: "send_failed",
+      detail: { error },
     });
+    return { ok: false, error };
   }
 
-  return { ok: true, output: { sent, session_id: sessionId, external_id: externalId, phone } };
+  return { ok: true, output: { sent: true, session_id: sessionId, external_id: externalId, phone } };
 };
 
 export function register() {

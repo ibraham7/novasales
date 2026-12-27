@@ -14,6 +14,7 @@ export type ProviderId = string; // "evolution" | "waha" | "cloud_api" | …
 export interface ProviderCapabilities {
   supportsMedia: boolean;
   supportsAudioNote: boolean;
+  supportsSticker: boolean;
   supportsTyping: boolean;
   supportsPresence: boolean;
   supportsEdit: boolean;
@@ -36,6 +37,7 @@ export interface ProviderCapabilities {
 export const NO_CAPABILITIES: ProviderCapabilities = {
   supportsMedia: false,
   supportsAudioNote: false,
+  supportsSticker: false,
   supportsTyping: false,
   supportsPresence: false,
   supportsEdit: false,
@@ -61,6 +63,7 @@ export type CapabilityKey = keyof ProviderCapabilities;
 export const CAPABILITY_LABELS: Record<CapabilityKey, string> = {
   supportsMedia: "إرسال الوسائط",
   supportsAudioNote: "الرسائل الصوتية",
+  supportsSticker: "الستكرات",
   supportsTyping: "مؤشر الكتابة",
   supportsPresence: "حالة التواجد",
   supportsEdit: "تعديل الرسائل",
@@ -240,6 +243,8 @@ export interface IWhatsAppProvider {
     audio: string,
     quoted?: OutboundQuote,
   ): Promise<{ externalId?: string }>;
+  /** `sticker`: a link or base64 of a picture; it carries no text. */
+  sendSticker?(externalRef: string, toIdentifier: string, sticker: string): Promise<{ externalId?: string }>;
   sendReaction?(externalRef: string, key: MessageKeyRef, emoji: string): Promise<void>;
   editMessage?(
     externalRef: string,

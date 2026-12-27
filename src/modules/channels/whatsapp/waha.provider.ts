@@ -17,6 +17,7 @@ import type {
 const capabilities: ProviderCapabilities = {
   supportsMedia: true,
   supportsAudioNote: true,
+  supportsSticker: false,
   supportsTyping: true,
   supportsPresence: true,
   supportsEdit: true,
