@@ -20,8 +20,8 @@ export function DateTimePicker({ value, onChange, future = false, "aria-label": 
 }) {
   const [day = "", time = ""] = value.split("T");
   return (
-    <div className="flex gap-2">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap gap-2" dir="rtl">
+      <div className="min-w-40 flex-1">
         <DatePicker clearable aria-label={ariaLabel} value={day} min={future ? formatDay(new Date()) : undefined} onChange={(d) => onChange(d ? `${d}T${time || firstTime(d)}` : "")} />
       </div>
       {day && (
