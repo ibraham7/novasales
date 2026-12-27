@@ -5,6 +5,7 @@
 import type { NormalizedEvent, NormalizedMessage } from "./provider";
 import { shouldClearOnPhoneRead } from "./read-rules";
 import { isFreshMessage } from "./agent-start";
+import { lateFields } from "@/modules/messaging/late-message";
 import { getProvider } from "./registry.server";
 
 type Db = any;
@@ -366,8 +367,9 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   // response time count it. sent_by_user_id stays empty: elsewhere it tells phone messages from system ones.
   if (fromMe && ctx.ownerUserId) mediaMeta.phone_sender_id = ctx.ownerUserId;
 
-  // A message from an ad comes through the phone, so it may be late: it keeps its own time, to stand before the replies to it.
-  const cameLate = Boolean(msg.ad) && Date.now() - new Date(msg.occurredAt).getTime() > 60_000;
+  // WhatsApp may hold a message back: it keeps the time it was written, to stand before the replies to it.
+  const late = lateFields(msg.occurredAt);
+  if (late.arrived_at) mediaMeta.arrived_at = late.arrived_at;
 
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
   const { error: msgErr } = await db.from("msg_messages").insert({
@@ -380,7 +382,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     media_url: mediaStoredUrl,
     media_meta: mediaMeta,
     status: fromMe ? "sent" : "received",
-    ...(cameLate ? { created_at: msg.occurredAt } : {}),
+    ...(late.created_at ? { created_at: late.created_at } : {}),
   });
   if (msgErr) console.error("[WA_WEBHOOK] message insert err", msgErr);
 

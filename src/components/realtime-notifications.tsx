@@ -91,6 +91,8 @@ export function RealtimeNotifications() {
           qc.invalidateQueries({ queryKey: ["merged-chat"] });
           qc.invalidateQueries({ queryKey: ["chats"] });
           if (!row || row.direction !== "inbound" || row.is_internal) return;
+          // Messages WhatsApp held back may come many at once: the unread count shows them, without a sound for each.
+          if (Date.now() - new Date(row.created_at).getTime() > 10 * 60_000) return;
 
           const preview =
             row.message_type && row.message_type !== "text"
