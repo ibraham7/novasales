@@ -94,6 +94,9 @@ function DetailPage() {
           </div>
 
           {c?.error && <Card className="p-4 text-destructive">{c.error}</Card>}
+          {(q.data?.excluded ?? []).length > 0 && (
+            <p className="text-sm text-muted-foreground">لا تُرسل لمن وصلتهم: {q.data!.excluded.map((n: string) => `«${n}»`).join("، ")}</p>
+          )}
           <Card className="p-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
               <h2 data-tour="cdet-recipients" className="font-semibold">المستلمون</h2>

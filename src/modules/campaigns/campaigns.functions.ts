@@ -9,6 +9,7 @@ const AudienceSchema = z
     tag_ids: z.array(z.string().uuid()).optional(),
     lead_status: z.string().optional(),
     contact_ids: z.array(z.string().uuid()).max(10000).optional(),
+    exclude_campaign_ids: z.array(z.string().uuid()).max(50).optional(),
   })
   .partial();
 
@@ -37,7 +38,11 @@ export const getCampaign = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .order("id"),
     );
-    return { campaign: c, recipients };
+    const excludedIds: string[] = c.audience_filter?.exclude_campaign_ids ?? [];
+    const excluded = excludedIds.length
+      ? await checked<any[]>(db.from("cmp_campaigns").select("id,name").eq("organization_id", organizationId).in("id", excludedIds))
+      : [];
+    return { campaign: c, recipients, excluded: excluded.map((e) => e.name as string) };
   });
 
 export const previewCampaignAudience = createServerFn({ method: "POST" })
@@ -54,7 +59,7 @@ export const previewCampaignAudience = createServerFn({ method: "POST" })
     const { previewAudience, estimateSendTime } = await import("./audience.server");
     const preview = await previewAudience(organizationId, data.audience_filter as any);
     const eta = estimateSendTime(preview.count, data.throttle_per_minute);
-    return { count: preview.count, sample: preview.sample, eta, unknownNumbers: preview.unknownNumbers };
+    return { count: preview.count, sample: preview.sample, eta, unknownNumbers: preview.unknownNumbers, excluded: preview.excluded };
   });
 
 /** Imports cleaned numbers from an Excel/CSV file as contacts and returns their ids for the campaign. */
@@ -85,14 +90,31 @@ export const searchCampaignContacts = createServerFn({ method: "GET" })
     return searchAudienceContacts(organizationId, data.search);
   });
 
-/** Customers stuck in a pipeline stage for N days or more (open tickets), to send them a campaign such as an offer. */
-export const listStuckStageContacts = createServerFn({ method: "GET" })
-  .inputValidator((d: unknown) => z.object({ stageId: z.string().uuid(), minDays: z.number().int().min(0).max(365).default(3) }).parse(d))
+/** Customers whose ticket is in the chosen stages (for N days or more), to send them a campaign such as an offer. */
+export const listStageContacts = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ stageIds: z.array(z.string().uuid()).min(1).max(100), minDays: z.number().int().min(0).max(365).default(0) }).parse(d))
   .handler(async ({ data }) => {
     const { organizationId } = await campaignAccess("manage");
-    const { stuckStageContacts } = await import("./audience.server");
-    return stuckStageContacts(organizationId, data.stageId, data.minDays);
+    const { stageContacts } = await import("./audience.server");
+    return stageContacts(organizationId, data.stageIds, data.minDays);
   });
+
+/** Earlier campaigns that reached someone (or are sending now), so a new one can leave those people out. */
+export const listReachedCampaigns = createServerFn({ method: "GET" }).handler(async () => {
+  const { organizationId, db } = await campaignAccess("manage");
+  const rows = await checked<any[]>(
+    db.from("cmp_campaigns").select("id,name,status,stats,started_at,created_at").eq("organization_id", organizationId).neq("status", "draft").order("created_at", { ascending: false }).limit(100),
+  );
+  return rows
+    .map((c) => ({
+      id: c.id as string,
+      name: c.name as string,
+      at: (c.started_at ?? c.created_at) as string,
+      reached: Number(c.stats?.sent ?? 0),
+      waiting: ["scheduled", "running", "paused"].includes(c.status) ? Number(c.stats?.queued ?? 0) + Number(c.stats?.sending ?? 0) : 0,
+    }))
+    .filter((c) => c.reached + c.waiting > 0);
+});
 
 export const saveCampaign = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
@@ -119,6 +141,13 @@ export const saveCampaign = createServerFn({ method: "POST" })
         Date.parse(data.scheduled_at) <= Date.now())
     )
       throw new Error("اختر موعدًا صحيحًا في المستقبل");
+    if (data.audience_filter.contact_ids && !data.audience_filter.contact_ids.length)
+      throw new Error("اختر مستلمًا واحدًا على الأقل");
+    const excluded = [...new Set(data.audience_filter.exclude_campaign_ids ?? [])];
+    if (excluded.length) {
+      const known = await checked<any[]>(db.from("cmp_campaigns").select("id").eq("organization_id", organizationId).in("id", excluded));
+      if (known.length !== excluded.length || excluded.includes(data.id ?? "")) throw new Error("إحدى الحملات المستثناة لم تعد موجودة؛ حدّث الصفحة");
+    }
     const account = await checked<any>(
       db
         .from("msg_channel_accounts")
@@ -261,6 +290,17 @@ export const deleteCampaign = createServerFn({ method: "POST" })
     const c = await ownCampaign(db, data.id, organizationId);
     if (["running", "scheduled", "paused"].includes(c.status))
       throw new Error("ألغِ الحملة قبل حذفها");
+    // Another campaign still has to leave out the people this one reached; without it they would get a second message.
+    const needing = await checked<any[]>(
+      db
+        .from("cmp_campaigns")
+        .select("name")
+        .eq("organization_id", organizationId)
+        .in("status", ["draft", "scheduled", "running", "paused"])
+        .contains("audience_filter", { exclude_campaign_ids: [data.id] })
+        .limit(1),
+    );
+    if (needing.length) throw new Error(`حملة «${needing[0].name}» تستثني من وصلتهم هذه الحملة؛ لا تُحذف قبل أن تنتهي تلك الحملة أو تُحذف`);
     const { error } = await db
       .from("cmp_campaigns")
       .delete()
