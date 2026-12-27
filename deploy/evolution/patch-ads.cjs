@@ -101,6 +101,106 @@ EDITS["lib/Socket/chats.js"] = [
   ],
 ];
 
+/**
+ * WhatsApp delivers contacts' statuses in a form this Baileys does not know and never confirms, so WhatsApp closes the connection
+ * every 50 minutes. After a reconnect it hands over what was missed 100 at a time and keeps the rest, new messages included, until
+ * asked again; this Baileys asks once. So messages came late in batches, by hours on a busy number. Confirm statuses, keep asking
+ * until WhatsApp says that was all, and let one bad item not stop the ones after it: the way Baileys 7.2 and 7.3 do.
+ */
+EDITS["lib/Socket/messages-recv.js"].push(
+  [
+    `    const makeOfflineNodeProcessor = () => {`,
+    `    const handleStatus = async (node) => {
+        await sendMessageAck(node);
+    };
+    const makeOfflineNodeProcessor = () => {`,
+  ],
+  [
+    `            ['notification', handleNotification]
+        ]);`,
+    `            ['notification', handleNotification],
+            ['status', handleStatus]
+        ]);`,
+  ],
+  [
+    `                    await nodeProcessor(node);
+                }`,
+    `                    try {
+                        await nodeProcessor(node);
+                    }
+                    catch (error) {
+                        onUnexpectedError(error, `+"`processing offline ${type}`"+`);
+                    }
+                }`,
+  ],
+  [
+    `    ws.on('CB:ack,class:message', (node) => {`,
+    `    ws.on('CB:status', async (node) => {
+        await processNode('status', node, 'handling status', handleStatus);
+    });
+    ws.on('CB:ack,class:message', (node) => {`,
+  ],
+);
+EDITS["lib/Socket/socket.js"] = [
+  [
+    `    const onMessageReceived = async (data) => {`,
+    `    let catchingUp = false;
+    let heldSinceAsked = 0;
+    let heldTotal = 0;
+    let askAgainTimer;
+    const askForHeld = async () => {
+        heldSinceAsked = 0;
+        try {
+            await sendNode({ tag: 'ib', attrs: {}, content: [{ tag: 'offline_batch', attrs: { count: '100' } }] });
+        }
+        catch (error) {
+            logger.warn({ error }, 'failed to request offline batch');
+            if (catchingUp && !closed && ws.isOpen) {
+                clearTimeout(askAgainTimer);
+                askAgainTimer = setTimeout(() => void (catchingUp && !closed && askForHeld()), 1000);
+            }
+        }
+    };
+    const stopCatchingUp = () => {
+        catchingUp = false;
+        clearTimeout(askAgainTimer);
+    };
+    // Asks for the next 100 once the current ones stop arriving.
+    const noteHeld = (frame) => {
+        if (!catchingUp || frame.attrs?.offline === undefined) {
+            return;
+        }
+        heldSinceAsked += 1;
+        heldTotal += 1;
+        clearTimeout(askAgainTimer);
+        askAgainTimer = setTimeout(() => void (catchingUp && !closed && heldSinceAsked && askForHeld()), 100);
+    };
+    const onMessageReceived = async (data) => {`,
+  ],
+  [
+    `                const msgId = frame.attrs.id;`,
+    `                noteHeld(frame);
+                const msgId = frame.attrs.id;`,
+  ],
+  [
+    `        await sendNode({
+            tag: 'ib',
+            attrs: {},
+            content: [{ tag: 'offline_batch', attrs: { count: '100' } }]
+        });`,
+    `        stopCatchingUp();
+        catchingUp = true;
+        heldTotal = 0;
+        await askForHeld();`,
+  ],
+  [
+    `    ws.on('CB:ib,,offline', (node) => {`,
+    `    ws.on('CB:ib,,offline', (node) => {
+        stopCatchingUp();
+        console.log('[nova-offline] WhatsApp handed over everything it was holding:', heldTotal);`,
+  ],
+];
+
 const ready = [];
 for (const [file, edits] of Object.entries(EDITS)) {
   const full = path.join(root, file);
@@ -115,4 +215,4 @@ for (const [file, edits] of Object.entries(EDITS)) {
   ready.push([full, text]);
 }
 for (const [full, text] of ready) fs.writeFileSync(full, text);
-console.log("Done: messages from Meta ads will be asked from the phone, and pictures no longer hold messages back.");
+console.log("Done: ad messages are asked from the phone, and pictures and contacts' statuses no longer hold messages back.");
