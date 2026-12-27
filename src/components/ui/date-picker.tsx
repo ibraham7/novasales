@@ -32,7 +32,7 @@ export function DatePicker({ value, onChange, min, max, placeholder = "اختر 
   const to = parseDay(max);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div className="relative">
+      <div className="relative" dir="rtl">
         <PopoverTrigger asChild>
           <Button type="button" variant="outline" disabled={disabled} aria-label={ariaLabel} className={cn("w-full justify-between gap-2 px-3 font-normal", !selected && "text-muted-foreground", clearable && selected && "pl-8", className)}>
             <span className="truncate">{selected ? format(selected, "d MMMM yyyy", { locale: ar }) : placeholder}</span>
@@ -50,6 +50,8 @@ export function DatePicker({ value, onChange, min, max, placeholder = "اختر 
           mode="single"
           dir="rtl"
           locale={ar}
+          // One letter per day: the full names («أربعاء», «خميس») ran into each other.
+          formatters={{ formatWeekdayName: (day) => format(day, "EEEEE", { locale: ar }) }}
           weekStartsOn={6}
           selected={selected}
           defaultMonth={selected ?? to ?? from}

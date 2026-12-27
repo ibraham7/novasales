@@ -119,7 +119,7 @@ function OpportunityDetailPage() {
         />
       )}
 
-      <Tabs defaultValue="timeline">
+      <Tabs defaultValue="timeline" dir="rtl">
         <TabsList>
           <TabsTrigger value="timeline">الجدول الزمني</TabsTrigger>
           <TabsTrigger value="activities">الأنشطة</TabsTrigger>
@@ -315,12 +315,12 @@ function TasksTab({ entityId }: { entityId: string }) {
 
   return (
     <div className="space-y-3 py-3">
-      <Card className="p-3 flex gap-2 items-end">
-        <div className="flex-1">
+      <Card className="p-3 flex flex-wrap gap-2 items-end">
+        <div className="flex-1 basis-56">
           <Label>عنوان المهمة</Label>
           <Input required aria-label="عنوان المهمة" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثلاً: اتصل بالعميل" />
         </div>
-        <div>
+        <div className="min-w-44 flex-1 sm:flex-none">
           <Label>الاستحقاق</Label>
           <DateTimePicker aria-label="الاستحقاق" value={dueAt} onChange={setDueAt} />
         </div>
