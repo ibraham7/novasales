@@ -17,6 +17,7 @@ import type {
 const capabilities: ProviderCapabilities = {
   supportsMedia: true,
   supportsAudioNote: true,
+  supportsSticker: true,
   supportsTyping: true,
   supportsPresence: true,
   supportsEdit: true,
@@ -126,6 +127,13 @@ export const evolutionProvider: IWhatsAppProvider = {
       string,
       unknown
     >;
+    const externalId =
+      (res?.key as { id?: string } | undefined)?.id ?? (res?.id as string | undefined);
+    return { externalId };
+  },
+
+  async sendSticker(externalRef, toIdentifier, sticker) {
+    const res = (await evo.sendSticker(externalRef, toIdentifier, sticker)) as Record<string, unknown>;
     const externalId =
       (res?.key as { id?: string } | undefined)?.id ?? (res?.id as string | undefined);
     return { externalId };

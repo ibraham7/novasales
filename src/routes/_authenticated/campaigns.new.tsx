@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { saveCampaign, previewCampaignAudience, listTemplates } from "@/modules/campaigns";
 import { CampaignAudiencePicker, type AudienceChoice } from "@/components/campaigns/audience-picker";
+import { AttachmentPreview, STICKER_NOTE } from "@/components/campaigns/attachment-preview";
 import { listInstances } from "@/modules/channels";
 
 export const Route = createFileRoute("/_authenticated/campaigns/new")({
@@ -41,6 +42,8 @@ function NewPage() {
   const [audience, setAudience] = useState<AudienceChoice>({ mode: "file", contactIds: [], lifecycle: "lead" });
   const [throttle, setThrottle] = useState(20);
   const [scheduledAt, setScheduledAt] = useState<string>("");
+
+  const template = (tplQ.data?.templates ?? []).find((t: any) => t.id === templateId);
 
   const audience_filter: any =
     audience.mode === "stage" ? { lifecycle_stage: audience.lifecycle } : { contact_ids: audience.contactIds };
@@ -168,10 +171,12 @@ function NewPage() {
               )}
             </div>
             {templateId && (
-              <Card className="p-3 bg-muted/50">
-                <pre className="text-xs whitespace-pre-wrap">
-                  {tplQ.data?.templates.find((t: any) => t.id === templateId)?.body}
-                </pre>
+              <Card className="space-y-2 p-3 bg-muted/50">
+                {template?.attachment && <AttachmentPreview attachment={template.attachment} />}
+                <pre className="text-xs whitespace-pre-wrap font-sans">{template?.body}</pre>
+                {template?.attachment?.kind === "sticker" && (
+                  <p className="text-xs text-amber-600">{STICKER_NOTE}</p>
+                )}
               </Card>
             )}
             <div className="flex justify-between">

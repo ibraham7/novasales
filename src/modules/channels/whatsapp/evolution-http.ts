@@ -36,6 +36,10 @@ export function providerReason(body: unknown): string | null {
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
+/** Evolution fetches the file and uploads it to WhatsApp before it answers: seconds for a photo, longer for a video. */
+const MEDIA_TIMEOUT_MS = 90_000;
+/** For evoFetch's `attempt`: no second try. After a timeout the file may have been sent, and a retry would send it twice. */
+const NO_RETRY = 1;
 
 async function evoFetch(path: string, init: RequestInit = {}, attempt = 0, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
   const { url, key } = getConfig();
@@ -165,7 +169,15 @@ export async function sendMedia(
       ...(params.caption ? { caption: params.caption } : {}),
       ...(params.quoted ? { quoted: params.quoted } : {}),
     }),
-  });
+  }, NO_RETRY, MEDIA_TIMEOUT_MS);
+}
+
+// Send a sticker. `sticker` may be a public URL or base64; Evolution turns the picture into WebP itself.
+export async function sendSticker(instance: string, number: string, sticker: string) {
+  return evoFetch(`/message/sendSticker/${encodeURIComponent(instance)}`, {
+    method: "POST",
+    body: JSON.stringify({ number, sticker }),
+  }, NO_RETRY, MEDIA_TIMEOUT_MS);
 }
 
 // Send a WhatsApp voice note (ptt). `audio` may be a public URL or base64.

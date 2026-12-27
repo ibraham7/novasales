@@ -39,7 +39,7 @@ async function withProvider<T>(
   run: (args: { ref: Awaited<ReturnType<typeof resolveAccountProvider>> }) => Promise<T>,
 ): Promise<T> {
   const ref = await resolveAccountProvider(accountId);
-  if (["sendText", "sendMedia", "sendAudioNote"].includes(method)) {
+  if (["sendText", "sendMedia", "sendAudioNote", "sendSticker"].includes(method)) {
     const { ensureLimit } = await import("@/modules/billing/entitlements.server");
     await ensureLimit("monthly_messages", 1, ref.organizationId);
   }
@@ -100,6 +100,12 @@ export async function opSendAudioNote(
 ) {
   return withProvider(accountId, "supportsAudioNote", "sendAudioNote", ({ ref }) =>
     ref.provider.sendAudioNote!(ref.externalRef, to, audio, quoted),
+  );
+}
+
+export async function opSendSticker(accountId: string, to: string, sticker: string) {
+  return withProvider(accountId, "supportsSticker", "sendSticker", ({ ref }) =>
+    ref.provider.sendSticker!(ref.externalRef, to, sticker),
   );
 }
 

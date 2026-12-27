@@ -26,6 +26,9 @@ import {
   deleteTemplate,
   listTemplateVersions,
 } from "@/modules/campaigns";
+import { CAPTION_MAX, attachmentLabel, parseAttachment } from "@/modules/campaigns/attachment";
+import { AttachmentField, type ChosenAttachment } from "@/components/campaigns/attachment-field";
+import { AttachmentPreview, type AttachmentView } from "@/components/campaigns/attachment-preview";
 
 export const Route = createFileRoute("/_authenticated/campaigns/templates")({
   head: () => ({ meta: [{ title: "قوالب الحملات - NovaSales" }] }),
@@ -52,6 +55,19 @@ function TemplatesPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
+  // The saved attachment is shown until another is chosen; `undefined` = not touched, so it stays as it is.
+  const [saved, setSaved] = useState<AttachmentView | null>(null);
+  const [chosen, setChosen] = useState<ChosenAttachment | null | undefined>(undefined);
+  const [uploading, setUploading] = useState(false);
+  const attachment = chosen === undefined ? saved : chosen;
+  const reset = () => {
+    setEditId(null);
+    setName("");
+    setBody("");
+    setSaved(null);
+    setChosen(undefined);
+    setUploading(false);
+  };
   const [historyId, setHistoryId] = useState<string | null>(null);
   const versQ = useQuery({
     queryKey: ["template-versions", historyId],
@@ -61,13 +77,19 @@ function TemplatesPage() {
 
   const saveMut = useMutation({
     mutationFn: () =>
-      saveFn({ data: { id: editId ?? undefined, name, body, variables: extractVars(body) } }),
+      saveFn({
+        data: {
+          id: editId ?? undefined,
+          name,
+          body,
+          variables: extractVars(body),
+          attachment: chosen ? { kind: chosen.kind, path: chosen.path, name: chosen.name } : chosen,
+        },
+      }),
     onSuccess: () => {
       toast.success("تم الحفظ");
       setOpen(false);
-      setEditId(null);
-      setName("");
-      setBody("");
+      reset();
       qc.invalidateQueries({ queryKey: ["templates"] });
     },
     onError: (e: any) => toast.error(e.message),
@@ -85,6 +107,8 @@ function TemplatesPage() {
     setEditId(t.id);
     setName(t.name);
     setBody(t.body);
+    setSaved(t.attachment ?? null);
+    setChosen(undefined);
     setOpen(true);
   };
 
@@ -103,11 +127,7 @@ function TemplatesPage() {
           open={open}
           onOpenChange={(v) => {
             setOpen(v);
-            if (!v) {
-              setEditId(null);
-              setName("");
-              setBody("");
-            }
+            if (!v) reset();
           }}
         >
           <DialogTrigger asChild>
@@ -115,7 +135,7 @@ function TemplatesPage() {
               <Plus className="h-4 w-4 ml-1" /> قالب جديد
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editId ? "تعديل قالب" : "قالب جديد"}</DialogTitle>
             </DialogHeader>
@@ -148,10 +168,19 @@ function TemplatesPage() {
                     ))}
                   </div>
                 )}
+                {attachment && attachment.kind !== "sticker" && body.length > CAPTION_MAX && (
+                  <p className="mt-1 text-xs text-destructive">
+                    النص مع المرفق يجب ألا يتجاوز {CAPTION_MAX} حرفًا (الآن {body.length}).
+                  </p>
+                )}
+              </div>
+              <div>
+                <Label>المرفق (اختياري)</Label>
+                <AttachmentField value={attachment} onChange={setChosen} onBusy={setUploading} />
               </div>
             </div>
             <DialogFooter>
-              <Button validate onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
+              <Button validate onClick={() => saveMut.mutate()} disabled={saveMut.isPending || uploading}>
                 حفظ
               </Button>
             </DialogFooter>
@@ -165,15 +194,20 @@ function TemplatesPage() {
           تعذر تحميل البيانات. <Button onClick={() => q.refetch()}>إعادة المحاولة</Button>
         </Card>
       )}
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {(q.data?.templates ?? []).map((t: any) => (
           <Card key={t.id} className="p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex-1">
+              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{t.name}</span>
                   <Badge variant="outline">v{t.version}</Badge>
                 </div>
+                {t.attachment && (
+                  <div className="mt-2">
+                    <AttachmentPreview attachment={t.attachment} />
+                  </div>
+                )}
                 <div className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">
                   {t.body}
                 </div>
@@ -225,7 +259,9 @@ function TemplatesPage() {
           {versQ.isError && <p className="text-destructive">تعذر تحميل سجل النسخ</p>}
           {versQ.isPending && <p>جارٍ تحميل النسخ…</p>}
           <div className="space-y-2 max-h-96 overflow-auto">
-            {(versQ.data?.versions ?? []).map((v: any) => (
+            {(versQ.data?.versions ?? [])
+              .map((v: any) => ({ ...v, file: parseAttachment(v.media_url) }))
+              .map((v: any) => (
               <Card key={v.id} className="p-3">
                 <div className="flex items-center gap-2">
                   <Badge>v{v.version}</Badge>
@@ -233,6 +269,11 @@ function TemplatesPage() {
                     {formatDateTime(v.created_at)}
                   </span>
                 </div>
+                {v.file && (
+                  <p className="mt-2 text-xs">
+                    {attachmentLabel(v.file.kind)}: <bdi>{v.file.name}</bdi>
+                  </p>
+                )}
                 <pre className="text-xs whitespace-pre-wrap mt-2">{v.body}</pre>
               </Card>
             ))}

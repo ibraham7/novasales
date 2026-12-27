@@ -1009,6 +1009,9 @@ function MergedChatPane({
                     <img src={m.media_url} alt="" className="rounded-lg max-h-72 object-cover" />
                   </a>
                 )}
+                {hasMedia && kind === "sticker" && (
+                  <img src={m.media_url} alt="ملصق" className="mb-1 h-32 w-32 object-contain" />
+                )}
                 {hasMedia && kind === "video" && (
                   <video src={m.media_url} controls className="rounded-lg max-h-72 mb-1 w-full" />
                 )}
