@@ -4,6 +4,14 @@
  */
 const DAY = 86_400_000;
 
+/**
+ * A stage whose customers are finished: marked won or lost, or only named so. Many pipelines were made by hand, and the mark
+ * cannot be set there, so «ربح» or «مهمل» would otherwise count as open and get an offer.
+ */
+const CLOSED_WORDS = /^(و?ال)?(ربح|رابح|رابحة|فوز|فاز|خسارة|خساره|خسر|خاسر|خاسرة|مهمل|مهملة|مهمله|مهملين|won|lost)$/i;
+export const isClosedStage = (s: { name?: string | null; is_won?: boolean | null; is_lost?: boolean | null }): boolean =>
+  !!s.is_won || !!s.is_lost || String(s.name ?? "").split(/[^\p{L}]+/u).some((word) => CLOSED_WORDS.test(word));
+
 export type StuckTicket = { contactId: string; opportunityId: string; stageId: string | null; days: number };
 
 export function stuckTickets(opps: any[], now: Date, minDays: number, closedStages: Set<string> = new Set()): StuckTicket[] {

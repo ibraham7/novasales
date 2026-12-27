@@ -7,6 +7,7 @@ import { ArrowRight, Users, Clock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -272,11 +273,7 @@ function NewPage() {
             <h2 className="text-lg font-semibold">4. الجدولة</h2>
             <div>
               <Label>وقت الإطلاق (اترك فارغاً للإطلاق يدوياً لاحقاً)</Label>
-              <Input
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-              />
+              <DateTimePicker aria-label="وقت الإطلاق" value={scheduledAt} onChange={setScheduledAt} future />
             </div>
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => setStep(3)}>

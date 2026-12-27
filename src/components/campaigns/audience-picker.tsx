@@ -5,6 +5,7 @@ import { FileSpreadsheet, Search, Users, X } from "lucide-react";
 import { importCampaignAudience, listReachedCampaigns, listStageContacts, searchCampaignContacts } from "@/modules/campaigns";
 import { listPipelines } from "@/modules/crm";
 import { audienceFromRows, parseCsv, readAudienceFile, type AudienceFileResult } from "@/modules/campaigns/audience-file";
+import { isClosedStage } from "@/modules/campaigns/stuck-core";
 import { formatDate } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -250,7 +251,7 @@ function ContactsAudience({ selected, onChange }: { selected: string[]; onChange
                 title={c.unknown ? "واتساب لا يعرض رقم هذا الشخص؛ لا يمكن إرسال حملة له" : undefined}
               >
                 <input type="checkbox" disabled={c.unknown} checked={selected.includes(c.id)} onChange={() => toggle(c)} />
-                <span className="flex-1 truncate">{c.name || "بدون اسم"}</span>
+                <span dir="auto" className="min-w-0 flex-1 truncate text-right">{c.name || "بدون اسم"}</span>
                 <span className="text-xs text-muted-foreground" dir={c.unknown ? undefined : "ltr"}>
                   {c.unknown ? "رقم غير معروف" : c.phone}
                 </span>
@@ -322,7 +323,7 @@ function StageAudience({ value, onChange }: { value: AudienceChoice; onChange: (
       {pipes.isLoading && <p className="text-xs text-muted-foreground">جارٍ تحميل المراحل...</p>}
       {pipes.isError && <p className="text-xs text-destructive">تعذر تحميل المراحل</p>}
       {pipelines.map((p) => {
-        const open = p.stages.filter((s: any) => !s.is_won && !s.is_lost).map((s: any) => s.id as string);
+        const open = p.stages.filter((s: any) => !isClosedStage(s)).map((s: any) => s.id as string);
         const allOpen = open.length > 0 && open.every((id: string) => stageIds.includes(id));
         return (
           <div key={p.id} className="space-y-2">
@@ -372,10 +373,14 @@ function StageAudience({ value, onChange }: { value: AudienceChoice; onChange: (
                 {contacts.map((c) => (
                   <label key={c.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-accent">
                     <input type="checkbox" checked={!off.has(c.id)} onChange={() => set({ unticked: off.has(c.id) ? unticked.filter((id) => id !== c.id) : [...unticked, c.id] })} />
-                    <span className="min-w-0 flex-1 truncate">{c.name || "بدون اسم"}</span>
-                    <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground sm:max-w-40">{c.stage}</span>
-                    <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{c.days} يوم</span>
-                    <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{c.phone}</span>
+                    <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
+                      <span dir="auto" className="min-w-0 truncate text-right sm:flex-1">{c.name || "بدون اسم"}</span>
+                      <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate sm:max-w-40">{c.stage}</span>
+                        <span className="shrink-0">{c.days} يوم</span>
+                        <span className="shrink-0" dir="ltr">{c.phone}</span>
+                      </span>
+                    </span>
                   </label>
                 ))}
               </div>
@@ -421,7 +426,7 @@ function ExcludeReached({ selected, onChange }: { selected: string[]; onChange: 
             {campaigns.map((c) => (
               <label key={c.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-accent">
                 <input type="checkbox" checked={selected.includes(c.id)} onChange={() => onChange(selected.includes(c.id) ? selected.filter((id) => id !== c.id) : [...selected, c.id])} />
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <span dir="auto" className="min-w-0 flex-1 truncate text-right">{c.name}</span>
                 <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatDate(c.at)}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   وصلت {c.reached}

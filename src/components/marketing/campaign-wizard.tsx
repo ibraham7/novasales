@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Label } from "@/components/ui/label";
 import { messageWord } from "@/lib/plural-ar";
 import { Textarea } from "@/components/ui/textarea";
@@ -277,7 +278,7 @@ export function CampaignWizard({ open, onOpenChange, onDone }: { open: boolean; 
                 <option value="later">في موعد محدد</option>
               </select>
             </div>
-            {later && <Input type="datetime-local" aria-label="موعد الإرسال" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />}
+            {later && <DateTimePicker aria-label="موعد الإرسال" value={scheduledAt} onChange={setScheduledAt} future />}
           </div>
         )}
 
