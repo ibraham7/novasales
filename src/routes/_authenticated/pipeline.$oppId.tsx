@@ -83,6 +83,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMarkRead } from "@/hooks/use-mark-read";
+import { lateLabel } from "@/modules/messaging/late-message";
 import { friendlySendError } from "@/modules/messaging/send-error";
 import { AlertTriangle, Archive, Merge, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
 import {
@@ -1083,6 +1084,7 @@ function MergedChatPane({
                   <span>
                     {new Date(m.created_at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}
                   </span>
+                  {!m.from_me && !m.is_internal && lateLabel(m) && <span>· {lateLabel(m)}</span>}
                   {m.edited_at && <span className="opacity-70">· تم التعديل</span>}
                   {m.from_me &&
                     !m.is_internal &&

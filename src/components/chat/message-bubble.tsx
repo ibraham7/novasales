@@ -7,6 +7,7 @@ import { VoicePlayer } from "@/components/chat/voice-player";
 import { cn } from "@/lib/utils";
 import { asAd } from "@/modules/messaging/ad-source";
 import { replyPreview, splitLinks, type ChatMessageRow } from "@/modules/messaging/chat-view-model";
+import { lateLabel } from "@/modules/messaging/late-message";
 import { asRich } from "@/modules/messaging/rich";
 import { friendlySendError } from "@/modules/messaging/send-error";
 
@@ -117,6 +118,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
   const url = message.media_url;
   const rich = asRich((message.media_meta as any)?.rich);
   const ad = mine ? null : asAd((message.media_meta as any)?.ad);
+  const late = mine ? null : lateLabel(message);
 
   return (
     <div
@@ -201,6 +203,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
         )}
 
         <div className="text-[10px] mt-0.5 flex items-center justify-end gap-1 text-chat-meta">
+          {late && <span>{late} ·</span>}
           <span>{clock.format(new Date(message.created_at))}</span>
           {mine && <Ticks status={message.status} />}
           {message.status === "failed" && (message.id.startsWith("pending-") ? (
