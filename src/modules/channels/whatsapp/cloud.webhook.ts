@@ -2,6 +2,7 @@
  * تطبيع ويبهوك Meta (Cloud API / Coexistence) إلى NormalizedEvent الموحّد.
  * لا يعرف شيئاً عن قاعدة البيانات — تحويل بيانات خالص.
  */
+import { readReferral } from "@/modules/messaging/ad-source";
 import type { MediaKind, NormalizedEvent, NormalizedMessage, NormalizedWebhook } from "./provider";
 
 type AnyRec = Record<string, any>;
@@ -83,6 +84,7 @@ function toNormalizedMessage(msg: AnyRec, contacts: AnyRec[], fromMe: boolean): 
     fromMe,
     text: textOf(msg),
     rich: richOfCloud(msg),
+    ad: fromMe ? undefined : (readReferral(msg.referral) ?? undefined),
     mediaKind: kind,
     ...(kind ? { mediaId: media.id ? String(media.id) : undefined } : {}),
     mediaMime: media.mime_type ? String(media.mime_type) : undefined,

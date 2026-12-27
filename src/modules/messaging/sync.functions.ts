@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { readMessageText, unwrapMessage } from "@/modules/channels/whatsapp/message-text";
 import { z } from "@/lib/validation";
+import { readLinkedAd } from "./ad-source";
 
 /**
  * Fetch chat history from the session's provider (any engine) for an
@@ -83,6 +84,7 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
                   : "";
         // Deletes, key exchange and the like are not chat messages.
         if (read.ignore && !mediaLabel) continue;
+        const ad = fromMe ? null : readLinkedAd(r);
         const text = read.text || (mediaLabel ? `${mediaLabel} (افتحها من واتساب)` : "");
         const ts = r?.messageTimestamp
           ? new Date(Number(r.messageTimestamp) * 1000).toISOString()
@@ -94,7 +96,7 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
           direction: fromMe ? "outbound" : "inbound",
           message_type: "text",
           content: String(text ?? ""),
-          media_meta: read.rich ? { rich: read.rich } : {},
+          media_meta: { ...(read.rich ? { rich: read.rich } : {}), ...(ad ? { ad } : {}) },
           status: "received",
           created_at: ts,
         });

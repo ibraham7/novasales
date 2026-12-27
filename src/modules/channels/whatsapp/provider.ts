@@ -150,6 +150,8 @@ export interface NormalizedMessage {
   rawKind?: string | undefined;
   /** The message as data (location, contacts, poll, card) for the chat to draw. */
   rich?: import("@/modules/messaging/rich").Rich | undefined;
+  /** The Meta ad the customer pressed before writing this message. */
+  ad?: import("@/modules/messaging/ad-source").AdSource | undefined;
   pushName?: string | null;
   profilePicUrl?: string | null;
   occurredAt: string;

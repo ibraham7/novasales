@@ -1,0 +1,39 @@
+{
+  "event": "messages.upsert",
+  "instance": "i1",
+  "data": {
+    "key": {
+      "remoteJid": "905000000001@s.whatsapp.net",
+      "remoteJidAlt": "905000000001@s.whatsapp.net",
+      "fromMe": false,
+      "id": "AD2",
+      "participant": "",
+      "addressingMode": "lid"
+    },
+    "pushName": "زبون الإعلان",
+    "status": "DELIVERY_ACK",
+    "message": {
+      "conversation": "مرحبا، بدي أعرف أكتر عن العرض"
+    },
+    "contextInfo": {
+      "mentionedJid": [],
+      "groupMentions": [],
+      "statusAttributions": [],
+      "conversionSource": "FB_Ads",
+      "externalAdReply": {
+        "title": "عرض نهاية العام",
+        "body": "خصم 40٪",
+        "thumbnailUrl": "https://scontent.example/x.jpg",
+        "sourceType": "ad",
+        "sourceId": "120212345678900",
+        "sourceUrl": "https://fb.me/abc",
+        "ctwaClid": "CLID1",
+        "sourceApp": "facebook"
+      },
+      "entryPointConversionSource": "ctwa_ad"
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1798400648,
+    "source": "unknown"
+  }
+}
