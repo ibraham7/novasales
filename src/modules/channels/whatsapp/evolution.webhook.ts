@@ -1,5 +1,6 @@
 // تطبيع أحداث Evolution API إلى الأحداث الموحّدة (NormalizedEvent).
 // كل ما هو خاص بشكل payload الخاص بـEvolution يبقى هنا فقط.
+import { readLinkedAd } from "@/modules/messaging/ad-source";
 import { readMessageText, unwrapMessage } from "./message-text";
 import type { MediaKind, NormalizedEvent, NormalizedMessage, NormalizedWebhook, ProviderStatus } from "./provider";
 
@@ -111,6 +112,7 @@ function buildMessage(data: any): NormalizedMessage | null {
     ptt: audioMsg?.ptt ? true : undefined,
     rawKind: read.rawKind,
     rich: read.rich,
+    ad: key.fromMe ? undefined : (readLinkedAd(data) ?? undefined),
     pushName: typeof data?.pushName === "string" ? data.pushName : null,
     profilePicUrl,
     occurredAt: data?.messageTimestamp

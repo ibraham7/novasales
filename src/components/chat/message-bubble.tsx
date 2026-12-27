@@ -1,9 +1,11 @@
 import { memo, useRef, useState, type KeyboardEvent, type MouseEvent, type TouchEvent } from "react";
 import { AlertCircle, Check, CheckCheck, Clock, Paperclip, Reply } from "lucide-react";
+import { AdCard } from "@/components/chat/ad-card";
 import { MissingMedia } from "@/components/chat/missing-media";
 import { RichMessage } from "@/components/chat/rich-message";
 import { VoicePlayer } from "@/components/chat/voice-player";
 import { cn } from "@/lib/utils";
+import { asAd } from "@/modules/messaging/ad-source";
 import { replyPreview, splitLinks, type ChatMessageRow } from "@/modules/messaging/chat-view-model";
 import { asRich } from "@/modules/messaging/rich";
 import { friendlySendError } from "@/modules/messaging/send-error";
@@ -114,6 +116,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
   const type = message.message_type ?? "text";
   const url = message.media_url;
   const rich = asRich((message.media_meta as any)?.rich);
+  const ad = mine ? null : asAd((message.media_meta as any)?.ad);
 
   return (
     <div
@@ -157,6 +160,8 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
             <span className="line-clamp-2 break-words opacity-80">{replyPreview(message.reply_to_snapshot)}</span>
           </button>
         )}
+
+        {ad && <AdCard ad={ad} />}
 
         {photos ? (
           <PhotoAlbum photos={photos} onOpen={actions.openPhoto} />

@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { ArrowRight, Copy, MessageCircle, Phone } from "lucide-react";
+import { adName, asAds } from "@/modules/messaging/ad-source";
 import { OpportunityPanel } from "@/components/crm/opportunity-panel";
 
 /** WhatsApp Business style "contact info" page: big picture, name, quick actions, summary cards, then the full editable panel. */
@@ -19,6 +20,7 @@ export function ContactInfoPage({
   onClose: () => void;
 }) {
   const o = data.opportunity;
+  const ads = asAds(o?.ads);
   const rows: [string, React.ReactNode][] = [
     [
       "المرحلة",
@@ -34,6 +36,7 @@ export function ContactInfoPage({
     ["المندوب", data.owner?.name ?? "غير موزّع"],
     ["القسم", data.department?.name ?? "—"],
     ["المصدر", o?.source ?? "—"],
+    ...(ads.length ? [["الإعلان", ads.map(adName).join("، ")] as [string, React.ReactNode]] : []),
   ];
 
   return (
@@ -74,9 +77,9 @@ export function ContactInfoPage({
 
       <div className="mx-4 mt-4 rounded-2xl bg-muted/50 divide-y">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex items-center justify-between px-4 py-3 text-sm">
-            <span className="text-muted-foreground">{label}</span>
-            <span className="font-medium">{value}</span>
+          <div key={label} className="flex items-center justify-between px-4 py-3 text-sm gap-4">
+            <span className="shrink-0 text-muted-foreground">{label}</span>
+            <span className="min-w-0 break-words text-end font-medium">{value}</span>
           </div>
         ))}
       </div>

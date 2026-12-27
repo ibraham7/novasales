@@ -1,6 +1,8 @@
 import { VoiceRecorder } from "@/components/chat/voice-recorder";
 import { readBoardFilter } from "@/lib/board-filter";
 import { RichMessage } from "@/components/chat/rich-message";
+import { AdCard } from "@/components/chat/ad-card";
+import { adName, asAd, asAds } from "@/modules/messaging/ad-source";
 import { asRich } from "@/modules/messaging/rich";
 import { dayKey, dayLabel } from "@/lib/chat-day";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -45,6 +47,7 @@ import {
   Forward,
   Pin,
   Star,
+  Megaphone,
 } from "lucide-react";
 import { NoteItem } from "@/components/crm/note-item";
 import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity, sendFirstTicketMessage, searchTicketsForMerge, mergeTickets } from "@/modules/crm";
@@ -430,6 +433,7 @@ function ContactColumn({ ws, oppId, className }: { ws: any; oppId: string; class
 
       <Section title="الفرصة">
         <InfoRow icon={<Tag className="h-3.5 w-3.5" />} label="المصدر" value={o.source ?? "—"} />
+        {asAds(o.ads).length > 0 && <InfoRow icon={<Megaphone className="h-3.5 w-3.5" />} label="الإعلان" wrap value={asAds(o.ads).map(adName).join("، ")} />}
         <InfoRow
           icon={<DollarSign className="h-3.5 w-3.5" />}
           label="القيمة"
@@ -571,12 +575,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function InfoRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function InfoRow({ icon, label, value, wrap }: { icon: React.ReactNode; label: string; value: string; wrap?: boolean }) {
   return (
     <div className="flex items-center gap-2 text-xs">
       <span className="text-muted-foreground">{icon}</span>
       <span className="text-muted-foreground w-14 shrink-0">{label}:</span>
-      <span className="truncate font-medium">{value}</span>
+      <span className={cn("font-medium", wrap ? "min-w-0 break-words" : "truncate")}>{value}</span>
     </div>
   );
 }
@@ -1004,6 +1008,10 @@ function MergedChatPane({
                     وصلت على: {m.account_name}
                   </div>
                 )}
+                {(() => {
+                  const ad = m.from_me || m.is_internal ? null : asAd((m.media_meta as any)?.ad);
+                  return ad ? <AdCard ad={ad} /> : null;
+                })()}
                 {hasMedia && kind === "image" && (
                   <a href={m.media_url} target="_blank" rel="noreferrer" className="block mb-1">
                     <img src={m.media_url} alt="" className="rounded-lg max-h-72 object-cover" />

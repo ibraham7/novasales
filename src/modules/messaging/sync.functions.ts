@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { readMessageText, unwrapMessage } from "@/modules/channels/whatsapp/message-text";
 import { z } from "@/lib/validation";
+import { readLinkedAd } from "./ad-source";
 
 /**
  * Fetch chat history from the session's provider (any engine) for an
@@ -98,6 +99,8 @@ export const syncOpportunityHistory = createServerFn({ method: "POST" })
           status: "received",
           created_at: ts,
         });
+        const ad = fromMe ? null : readLinkedAd(r);
+        if (ad) rows[rows.length - 1].media_meta.ad = ad;
       }
       if (rows.length) {
         const { error } = await db.from("msg_messages").insert(rows);

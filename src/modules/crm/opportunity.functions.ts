@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
+import { asAds } from "@/modules/messaging/ad-source";
 
 export const OPP_STAGES = ["new", "contacted", "qualified", "negotiation", "won", "lost"] as const;
 export type OppStage = (typeof OPP_STAGES)[number];
@@ -97,6 +98,7 @@ export const getOpportunityByChat = createServerFn({ method: "GET" })
         stage_color: pipelineStage?.color ?? null,
         owner_agent_id: opp.owner_agent_id ?? null,
         source: opp.source ?? null,
+        ads: asAds((opp.custom_fields as any)?.ads),
         product_interest: opp.product_interest ?? null,
         priority: opp.priority ?? 0,
         opened_at: opp.opened_at,
@@ -733,6 +735,7 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
             stage_color: (stage as any)?.color ?? null,
             probability: opp.probability ?? (stage as any)?.probability ?? null,
             source: opp.source ?? null,
+            ads: asAds((opp.custom_fields as any)?.ads),
             value: opp.value ?? null,
             currency: opp.currency ?? "USD",
             priority: opp.priority ?? 0,
@@ -1083,12 +1086,15 @@ export const mergeTickets = createServerFn({ method: "POST" })
     if (data.keepId === data.dropId) throw new Error("لا يمكن دمج التذكرة مع نفسها");
     const { data: rows, error: readError } = await db
       .from("opp_opportunities")
-      .select("id, owner_agent_id, department_id")
+      .select("id, owner_agent_id, department_id, custom_fields")
       .eq("organization_id", organizationId)
       .in("id", [data.keepId, data.dropId]);
     if (readError) throw new Error(readError.message);
     if ((rows ?? []).length !== 2 || !(rows ?? []).every((o: any) => canAccessOpportunityRow(access, o))) throw new Error("لا تملك صلاحية دمج هاتين التذكرتين");
     const { data: result, error } = await db.rpc("crm_merge_tickets", { p_org: organizationId, p_keep: data.keepId, p_drop: data.dropId, p_actor: userId });
     if (error) throw new Error(error.message?.includes("crm_merge_tickets") ? "ملف SQL الدمج ما انشغّل بعد" : error.message);
+    // Which ads the customer came from stays known on the ticket that remains.
+    const { addTicketAds } = await import("./ticket-ads.server");
+    await addTicketAds(db, organizationId, data.keepId, asAds((rows ?? []).find((o: any) => o.id === data.dropId)?.custom_fields?.ads));
     return result as { sessions_moved: number; numbers_moved: number };
   });

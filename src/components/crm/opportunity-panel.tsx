@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StageDot, StageBadge } from "./stage-badge";
 import { Mail, Phone, MapPin, User2, Building2, Tag, X, Plus, FileText, Activity, StickyNote, Upload, Download, Trash2 } from "lucide-react";
+import { adName, asAds } from "@/modules/messaging/ad-source";
 import { listFiles, createUploadUrl, registerFile, deleteFile } from "@/modules/crm/files.functions";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -248,6 +249,11 @@ function DetailsTab({ chatId, data, onChanged }: { chatId: string; data: Data; o
             placeholder="مثال: Meta Ads"
           />
         </Row>
+        {asAds(data.opportunity.ads).length > 0 && (
+          <Row label="الإعلان">
+            <div className="break-words text-sm">{asAds(data.opportunity.ads).map(adName).join("، ")}</div>
+          </Row>
+        )}
         <Row label="المنتج">
           <Input
             className="h-8"

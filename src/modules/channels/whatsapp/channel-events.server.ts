@@ -320,6 +320,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   const mediaMeta: Record<string, unknown> = {};
   if (msg.rawKind) mediaMeta.raw_kind = msg.rawKind;
   if (msg.rich) mediaMeta.rich = msg.rich;
+  if (msg.ad) mediaMeta.ad = msg.ad;
   if (msg.mediaKind) {
     // What the file is, kept even when the download below fails, so the chat can say it and fetch it again later.
     if (msg.mediaFileName) mediaMeta.file_name = msg.mediaFileName;
@@ -365,6 +366,9 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   // response time count it. sent_by_user_id stays empty: elsewhere it tells phone messages from system ones.
   if (fromMe && ctx.ownerUserId) mediaMeta.phone_sender_id = ctx.ownerUserId;
 
+  // A message from an ad comes through the phone, so it may be late: it keeps its own time, to stand before the replies to it.
+  const cameLate = Boolean(msg.ad) && Date.now() - new Date(msg.occurredAt).getTime() > 60_000;
+
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
   const { error: msgErr } = await db.from("msg_messages").insert({
     organization_id: orgId,
@@ -376,6 +380,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     media_url: mediaStoredUrl,
     media_meta: mediaMeta,
     status: fromMe ? "sent" : "received",
+    ...(cameLate ? { created_at: msg.occurredAt } : {}),
   });
   if (msgErr) console.error("[WA_WEBHOOK] message insert err", msgErr);
 
@@ -404,6 +409,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   });
 
   await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt, contactId: contactId ?? undefined });
+  if (msg.ad) await import("@/modules/crm/ticket-ads.server").then((m) => m.addChatAd(db, orgId, sessionId, msg.ad!)).catch((e) => console.warn("[ads] ticket ad not saved", e instanceof Error ? e.message : e));
 
   // The agent wrote from their phone: that is the first contact too, so the ticket leaves the first
   // stage, as when they write from the system. Old messages replayed after a reconnect do not count.
