@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes the Evolution already on this server bring the first message of customers who come from Meta ads.
+# Makes the Evolution already on this server bring the first message of customers who come from Meta ads, and stops a missing
+# answer about a customer's picture from holding every message behind it.
 #   bash deploy/evolution/ads.sh          apply the fix (Evolution restarts once, the numbers stay linked)
 #   bash deploy/evolution/ads.sh undo     go back to the image that was there before
 # The version does not change. It stops before touching anything if something is not as expected.
@@ -66,16 +67,22 @@ if [ "${1:-}" = undo ]; then
 fi
 [ -z "${1:-}" ] || stop "أمر غير معروف: $1"
 
-if docker exec "$NAME" grep -q nova-ads node_modules/baileys/lib/Socket/messages-recv.js; then echo "✅ التعديل موجود من قبل."; exit; fi
+has() { docker exec "$NAME" grep -q "$1" "node_modules/baileys/lib/Socket/$2"; }
+if has nova-ads messages-recv.js && has nova-pictures chats.js; then echo "✅ التعديل موجود من قبل."; exit; fi
 VERSION="$(docker exec "$NAME" node -p 'require("./package.json").version')"
 BAILEYS="$(docker exec "$NAME" node -p 'JSON.parse(require("fs").readFileSync("node_modules/baileys/package.json")).version')"
 echo "Evolution $VERSION / Baileys $BAILEYS"
 [ "$BAILEYS" = 7.0.0-rc.9 ] || stop "هالنسخة غير اللي جربنا عليها"
 
 # Built from the image that is running, not from whatever «latest» means today.
-docker tag "$RUNNING" "$BACKUP"
+# When an earlier version of this change is running, the original is the saved one: never save a changed image over it.
+if has nova-ads messages-recv.js; then
+  docker image inspect "$BACKUP" >/dev/null 2>&1 || stop "النسخة الأصلية المحفوظة مو موجودة"
+else
+  docker tag "$RUNNING" "$BACKUP"
+fi
 docker build -q --build-arg BASE="$BACKUP" -t evolution-with-ads:new . >/dev/null || stop "ما زبط بناء النسخة المعدّلة"
-docker run --rm --entrypoint sh evolution-with-ads:new -c 'node --check node_modules/baileys/lib/Socket/messages-recv.js && node --check node_modules/baileys/lib/Utils/process-message.js' || stop "النسخة المعدّلة فيها خطأ"
+docker run --rm --entrypoint sh evolution-with-ads:new -c 'node --check node_modules/baileys/lib/Socket/messages-recv.js && node --check node_modules/baileys/lib/Socket/chats.js && node --check node_modules/baileys/lib/Utils/process-message.js' || stop "النسخة المعدّلة فيها خطأ"
 BEFORE="$(connected)"
 docker tag evolution-with-ads:new "$IMAGE"
 restart "$BEFORE"

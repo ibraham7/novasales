@@ -69,6 +69,38 @@ const EDITS = {
   ],
 };
 
+/**
+ * Evolution handles the messages of a number one after the other, and after each one asks WhatsApp for the customer's picture. When
+ * WhatsApp does not answer, everything behind it (new messages, «delivered» marks) waits a full minute per message. Wait 3 seconds,
+ * then stop asking for pictures for 5 minutes; messages keep flowing and the picture comes another time.
+ */
+EDITS["lib/Socket/chats.js"] = [
+  [
+    `    const profilePictureUrl = async (jid, type = 'preview', timeoutMs) => {`,
+    `    let picturesQuietUntil = 0;
+    const profilePictureUrl = async (jid, type = 'preview', timeoutMs) => {
+        if (Date.now() < picturesQuietUntil) {
+            return undefined;
+        }`,
+  ],
+  [
+    `            content: [{ tag: 'picture', attrs: { type, query: 'url' } }]
+        }, timeoutMs);`,
+    `            content: [{ tag: 'picture', attrs: { type, query: 'url' } }]
+        }, timeoutMs || 3000).catch(error => {
+            if (error?.output?.statusCode === 408) {
+                picturesQuietUntil = Date.now() + 5 * 60 * 1000;
+                console.log('[nova-pictures] WhatsApp does not answer about pictures, not asking for 5 minutes');
+                return undefined;
+            }
+            throw error;
+        });
+        if (!result) {
+            return undefined;
+        }`,
+  ],
+];
+
 const ready = [];
 for (const [file, edits] of Object.entries(EDITS)) {
   const full = path.join(root, file);
@@ -83,4 +115,4 @@ for (const [file, edits] of Object.entries(EDITS)) {
   ready.push([full, text]);
 }
 for (const [full, text] of ready) fs.writeFileSync(full, text);
-console.log("Done: messages from Meta ads will be asked from the phone.");
+console.log("Done: messages from Meta ads will be asked from the phone, and pictures no longer hold messages back.");
