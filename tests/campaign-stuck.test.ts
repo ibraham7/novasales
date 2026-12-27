@@ -12,3 +12,10 @@ test("stuck tickets: open ones with a customer, in the stage at least N days; on
   assert.deepEqual(found.map((s) => [s.contactId, s.days, s.opportunityId]), [["c1", 20, "f"], ["c6", 8, "h"], ["c5", 3, "g"]]);
   assert.equal(stuckTickets(rows, NOW, 0).length, 4, "0 days: every open ticket that has a customer");
 });
+
+test("several stages at once: won and lost tickets only count in their own stages, and the stage is kept", () => {
+  const rows = [opp("a", "c1", 10, { stage_id: "new" }), opp("b", "c2", 0, { stage_id: "talk" }), opp("c", "c3", 5, { stage_id: "won", outcome: "won" }), opp("d", "c4", 5, { stage_id: "new", outcome: "lost" })];
+  assert.deepEqual(stuckTickets(rows, NOW, 0, new Set(["won"])).map((s) => [s.contactId, s.stageId]), [["c1", "new"], ["c3", "won"], ["c2", "talk"]]);
+  assert.deepEqual(stuckTickets(rows, NOW, 0).map((s) => s.contactId), ["c1", "c2"]);
+  assert.equal(stuckTickets([opp("e", "c5", -0.01)], NOW, 0).length, 1, "a server clock slightly ahead does not hide a new ticket");
+});

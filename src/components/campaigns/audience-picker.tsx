@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { FileSpreadsheet, Search, Users, X } from "lucide-react";
-import { importCampaignAudience, listStuckStageContacts, searchCampaignContacts } from "@/modules/campaigns";
+import { importCampaignAudience, listReachedCampaigns, listStageContacts, searchCampaignContacts } from "@/modules/campaigns";
 import { listPipelines } from "@/modules/crm";
 import { audienceFromRows, parseCsv, readAudienceFile, type AudienceFileResult } from "@/modules/campaigns/audience-file";
+import { formatDate } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,17 +13,23 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 export type AudienceChoice = {
-  mode: "file" | "contacts" | "stage" | "stuck";
+  /** «stage» is the kind of customer (lead, qualified, customer); «pipeline» the stage of their ticket. */
+  mode: "file" | "contacts" | "stage" | "pipeline";
   /** Contacts from the imported file, or the contacts chosen from the system. */
   contactIds: string[];
   lifecycle: string;
+  stages: { stageIds: string[]; minDays: number; unticked: string[] };
+  /** Earlier campaigns: whoever got one of them is left out. */
+  excludeIds: string[];
 };
+
+export const EMPTY_AUDIENCE: AudienceChoice = { mode: "file", contactIds: [], lifecycle: "lead", stages: { stageIds: [], minDays: 0, unticked: [] }, excludeIds: [] };
 
 const MODES: [AudienceChoice["mode"], string][] = [
   ["file", "ملف Excel / أرقام"],
   ["contacts", "جهات الاتصال"],
   ["stage", "حسب نوع العميل"],
-  ["stuck", "العالقون بمرحلة"],
+  ["pipeline", "حسب المرحلة"],
 ];
 
 /** Who receives the campaign: numbers from an Excel/CSV file or pasted, chosen contacts, or a stage. */
@@ -38,15 +45,15 @@ export function CampaignAudiencePicker({ value, onChange }: { value: AudienceCho
             role="radio"
             aria-checked={value.mode === mode}
             className={`rounded-lg border p-2 text-sm font-medium transition-colors ${value.mode === mode ? "border-primary bg-primary/5 text-primary" : "hover:bg-accent"}`}
-            onClick={() => onChange({ ...value, mode, contactIds: [] })}
+            onClick={() => value.mode !== mode && onChange({ ...value, mode, contactIds: [] })}
           >
             {label}
           </button>
         ))}
       </div>
-      {value.mode === "file" && <FileAudience onReady={(contactIds) => onChange({ ...value, contactIds })} />}
+      {value.mode === "file" && <FileAudience ready={value.contactIds.length} onReady={(contactIds) => onChange({ ...value, contactIds })} />}
       {value.mode === "contacts" && <ContactsAudience selected={value.contactIds} onChange={(contactIds) => onChange({ ...value, contactIds })} />}
-      {value.mode === "stuck" && <StuckAudience selected={value.contactIds} onChange={(contactIds) => onChange({ ...value, contactIds })} />}
+      {value.mode === "pipeline" && <StageAudience value={value} onChange={onChange} />}
       {value.mode === "stage" && (
         <select
           aria-label="مرحلة العميل"
@@ -59,11 +66,12 @@ export function CampaignAudiencePicker({ value, onChange }: { value: AudienceCho
           <option value="customer">عميل</option>
         </select>
       )}
+      <ExcludeReached selected={value.excludeIds} onChange={(excludeIds) => onChange({ ...value, excludeIds })} />
     </div>
   );
 }
 
-function FileAudience({ onReady }: { onReady: (contactIds: string[]) => void }) {
+function FileAudience({ ready, onReady }: { ready: number; onReady: (contactIds: string[]) => void }) {
   const importFn = useServerFn(importCampaignAudience);
   const [table, setTable] = useState<string[][] | null>(null);
   const [source, setSource] = useState("");
@@ -138,6 +146,7 @@ function FileAudience({ onReady }: { onReady: (contactIds: string[]) => void }) 
           }}
         />
       </div>
+      {!result && ready > 0 && <p className="text-sm text-primary">تم اعتماد {ready} رقم</p>}
       {result && (
         <div className="space-y-2 text-sm">
           <p>
@@ -279,68 +288,148 @@ function ContactsAudience({ selected, onChange }: { selected: string[]; onChange
   );
 }
 
-/** Customers whose ticket has stayed in one stage for N days or more: all selected at first, the person unticks whoever should not get the offer. */
-function StuckAudience({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+/**
+ * Customers by the stage of their ticket: one stage, several, or all of them. Everyone in the list is ticked; the person unticks
+ * whoever should not get the campaign, and they stay unticked when the list changes.
+ */
+function StageAudience({ value, onChange }: { value: AudienceChoice; onChange: (value: AudienceChoice) => void }) {
   const pipesFn = useServerFn(listPipelines);
-  const stuckFn = useServerFn(listStuckStageContacts);
+  const contactsFn = useServerFn(listStageContacts);
   const pipes = useQuery({ queryKey: ["campaign-pipelines"], queryFn: () => pipesFn(), staleTime: 60_000 });
-  const [pipelineId, setPipelineId] = useState("");
-  const [stageId, setStageId] = useState("");
-  const [days, setDays] = useState(3);
-  const pipeline = (pipes.data ?? []).find((p: any) => p.id === pipelineId) ?? (pipes.data ?? [])[0];
-  const stages: any[] = pipeline?.stages ?? [];
+  const { stageIds, minDays, unticked } = value.stages;
+  const pipelines = ((pipes.data ?? []) as any[]).filter((p) => p.stages?.length);
+  const set = (stages: Partial<AudienceChoice["stages"]>) => onChange({ ...value, contactIds: [], stages: { ...value.stages, ...stages } });
+  const key = [...stageIds].sort();
   const q = useQuery({
-    queryKey: ["campaign-stuck", stageId, days],
-    queryFn: () => stuckFn({ data: { stageId, minDays: days } }),
-    enabled: !!stageId,
+    queryKey: ["campaign-stage-contacts", key, minDays],
+    queryFn: () => contactsFn({ data: { stageIds: key, minDays } }),
+    enabled: stageIds.length > 0,
+    staleTime: 0,
   });
-  const contacts = q.data?.contacts ?? [];
-  // A new list starts with everyone ticked.
+  const contacts = stageIds.length ? (q.data?.contacts ?? []) : [];
+  const off = new Set(unticked);
+  const chosen = contacts.filter((c) => !off.has(c.id)).map((c) => c.id);
+  const chosenKey = chosen.join();
   useEffect(() => {
-    onChange(contacts.map((c: any) => c.id));
+    if (chosenKey !== value.contactIds.join()) onChange({ ...value, contactIds: chosen });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q.data]);
-  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  }, [chosenKey, value.contactIds]);
+  const toggleStages = (ids: string[], on: boolean) => set({ stageIds: on ? [...new Set([...stageIds, ...ids])] : stageIds.filter((id) => !ids.includes(id)) });
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm transition-colors ${on ? "border-primary bg-primary/10 font-medium text-primary" : "hover:bg-accent"}`;
+
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      {pipes.isLoading && <p className="text-xs text-muted-foreground">جارٍ تحميل المراحل...</p>}
+      {pipes.isError && <p className="text-xs text-destructive">تعذر تحميل المراحل</p>}
+      {pipelines.map((p) => {
+        const open = p.stages.filter((s: any) => !s.is_won && !s.is_lost).map((s: any) => s.id as string);
+        const allOpen = open.length > 0 && open.every((id: string) => stageIds.includes(id));
+        return (
+          <div key={p.id} className="space-y-2">
+            {pipelines.length > 1 && <p className="text-xs font-medium text-muted-foreground">{p.name}</p>}
+            <div className="flex flex-wrap gap-2" role="group" aria-label={`مراحل ${p.name}`}>
+              {open.length > 1 && (
+                <button type="button" aria-pressed={allOpen} className={chip(allOpen)} onClick={() => toggleStages(open, !allOpen)}>
+                  كل المراحل المفتوحة
+                </button>
+              )}
+              {p.stages.map((s: any) => {
+                const on = stageIds.includes(s.id);
+                return (
+                  <button key={s.id} type="button" aria-pressed={on} className={chip(on)} onClick={() => toggleStages([s.id], !on)}>
+                    {s.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        بالمرحلة من
+        <Input type="number" min={0} max={365} className="w-20" value={minDays} onChange={(e) => set({ minDays: Math.min(365, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
+        يوم أو أكثر
+        <span className="text-xs text-muted-foreground">(0 = الكل)</span>
+      </label>
+      {!stageIds.length && !pipes.isLoading && <p className="text-xs text-muted-foreground">اختر مرحلة أو أكثر لتظهر قائمة العملاء.</p>}
+      {stageIds.length > 0 && q.isLoading && <p className="text-xs text-muted-foreground">جارٍ التحميل...</p>}
+      {stageIds.length > 0 && q.isError && (
+        <p className="text-xs text-destructive">
+          تعذر تحميل العملاء <button type="button" className="underline" onClick={() => q.refetch()}>إعادة المحاولة</button>
+        </p>
+      )}
+      {stageIds.length > 0 && q.data && (
+        <>
+          <p className="text-xs font-medium">
+            <Users className="ml-1 inline h-3.5 w-3.5" />
+            {contacts.length} عميل · المحدد {chosen.length}
+            {q.data.noNumber > 0 && <span className="font-normal text-muted-foreground"> · {q.data.noNumber} بدون رقم واتساب معروف</span>}
+          </p>
+          {contacts.length === 0 && <p className="text-xs text-muted-foreground">لا يوجد عملاء بهذه الشروط.</p>}
+          {contacts.length > 0 && (
+            <>
+              <div className="max-h-64 divide-y overflow-y-auto rounded-md border">
+                {contacts.map((c) => (
+                  <label key={c.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-accent">
+                    <input type="checkbox" checked={!off.has(c.id)} onChange={() => set({ unticked: off.has(c.id) ? unticked.filter((id) => id !== c.id) : [...unticked, c.id] })} />
+                    <span className="min-w-0 flex-1 truncate">{c.name || "بدون اسم"}</span>
+                    <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground sm:max-w-40">{c.stage}</span>
+                    <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{c.days} يوم</span>
+                    <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{c.phone}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => set({ unticked: [] })}>تحديد الكل</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => set({ unticked: [...new Set([...unticked, ...contacts.map((c) => c.id)])] })}>إلغاء التحديد</Button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Leaves out whoever an earlier campaign reached, e.g. the same offer for the new customers only. */
+function ExcludeReached({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+  const listFn = useServerFn(listReachedCampaigns);
+  const q = useQuery({ queryKey: ["campaign-reached"], queryFn: () => listFn(), staleTime: 0 });
+  const [open, setOpen] = useState(selected.length > 0);
+  const campaigns = q.data ?? [];
+  if (q.isSuccess && !campaigns.length && !selected.length) return null;
 
   return (
     <div className="space-y-2 rounded-lg border p-3">
-      <div className="grid gap-2 sm:grid-cols-3">
-        <select aria-label="القمع" className="rounded-md border bg-background p-2 text-sm" value={pipeline?.id ?? ""} onChange={(e) => { setPipelineId(e.target.value); setStageId(""); }}>
-          {(pipes.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <select aria-label="المرحلة" className="rounded-md border bg-background p-2 text-sm" value={stageId} onChange={(e) => setStageId(e.target.value)}>
-          <option value="">اختر المرحلة</option>
-          {stages.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <label className="flex items-center gap-2 text-sm">
-          عالقون منذ
-          <Input type="number" min={0} max={365} className="w-20" value={days} onChange={(e) => setDays(Math.min(365, Math.max(0, Math.floor(Number(e.target.value) || 0))))} />
-          يوم
-        </label>
-      </div>
-      {!stageId && <p className="text-xs text-muted-foreground">اختر المرحلة لتظهر قائمة العالقين فيها.</p>}
-      {stageId && q.isLoading && <p className="text-xs text-muted-foreground">جارٍ التحميل...</p>}
-      {q.isError && <p className="text-xs text-destructive">تعذر تحميل العالقين</p>}
-      {stageId && q.data && (
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={open}
+          onChange={(e) => {
+            setOpen(e.target.checked);
+            if (!e.target.checked) onChange([]);
+          }}
+        />
+        لا ترسل لمن وصلتهم حملة سابقة
+      </label>
+      {open && (
         <>
-          <p className="text-xs font-medium"><Users className="ml-1 inline h-3.5 w-3.5" />{contacts.length} عميل عالق في «{q.data.stage}» منذ {days} يوم أو أكثر · المحدد {selected.length}</p>
-          {contacts.length === 0 && <p className="text-xs text-muted-foreground">لا يوجد عالقون بهذه الشروط.</p>}
-          <div className="max-h-64 divide-y overflow-y-auto rounded-md border">
-            {contacts.map((c: any) => (
+          <p className="text-xs text-muted-foreground">اختر الحملة السابقة. من فشل إرسالها له سيستلم هذه الحملة.</p>
+          {q.isLoading && <p className="text-xs text-muted-foreground">جارٍ التحميل...</p>}
+          {q.isError && <p className="text-xs text-destructive">تعذر تحميل الحملات السابقة</p>}
+          <div className="max-h-52 divide-y overflow-y-auto rounded-md border empty:hidden">
+            {campaigns.map((c) => (
               <label key={c.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-accent">
-                <input type="checkbox" checked={selected.includes(c.id)} onChange={() => toggle(c.id)} />
-                <span className="flex-1 truncate">{c.name || "بدون اسم"}</span>
-                <span className="text-xs text-muted-foreground">{c.days} يوم</span>
-                <span className="text-xs text-muted-foreground" dir="ltr">{c.phone}</span>
+                <input type="checkbox" checked={selected.includes(c.id)} onChange={() => onChange(selected.includes(c.id) ? selected.filter((id) => id !== c.id) : [...selected, c.id])} />
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatDate(c.at)}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  وصلت {c.reached}
+                  {c.waiting > 0 && ` · بالطابور ${c.waiting}`}
+                </span>
               </label>
             ))}
           </div>
-          {contacts.length > 0 && (
-            <div className="flex gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => onChange(contacts.map((c: any) => c.id))}>تحديد الكل</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => onChange([])}>إلغاء التحديد</Button>
-            </div>
-          )}
         </>
       )}
     </div>

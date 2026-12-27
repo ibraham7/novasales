@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { saveCampaign, previewCampaignAudience, listTemplates } from "@/modules/campaigns";
-import { CampaignAudiencePicker, type AudienceChoice } from "@/components/campaigns/audience-picker";
+import { CampaignAudiencePicker, EMPTY_AUDIENCE, type AudienceChoice } from "@/components/campaigns/audience-picker";
 import { AttachmentPreview, STICKER_NOTE } from "@/components/campaigns/attachment-preview";
 import { listInstances } from "@/modules/channels";
 
@@ -39,14 +39,16 @@ function NewPage() {
   const [name, setName] = useState("");
   const [accountId, setAccountId] = useState("");
   const [templateId, setTemplateId] = useState("");
-  const [audience, setAudience] = useState<AudienceChoice>({ mode: "file", contactIds: [], lifecycle: "lead" });
+  const [audience, setAudience] = useState<AudienceChoice>(EMPTY_AUDIENCE);
   const [throttle, setThrottle] = useState(20);
   const [scheduledAt, setScheduledAt] = useState<string>("");
 
   const template = (tplQ.data?.templates ?? []).find((t: any) => t.id === templateId);
 
-  const audience_filter: any =
-    audience.mode === "stage" ? { lifecycle_stage: audience.lifecycle } : { contact_ids: audience.contactIds };
+  const audience_filter: any = {
+    ...(audience.mode === "stage" ? { lifecycle_stage: audience.lifecycle } : { contact_ids: audience.contactIds }),
+    ...(audience.excludeIds.length ? { exclude_campaign_ids: audience.excludeIds } : {}),
+  };
   const audienceReady = audience.mode === "stage" || audience.contactIds.length > 0;
   const previewMut = useMutation({
     mutationFn: () => preview({ data: { audience_filter, throttle_per_minute: throttle } }),
@@ -219,13 +221,21 @@ function NewPage() {
               onClick={() => previewMut.mutate()}
               disabled={previewMut.isPending || !audienceReady}
             >
-              <Users className="h-4 w-4 ml-1" /> معاينة الجمهور
+              <Users className="h-4 w-4 ml-1" /> {previewMut.isPending ? "جارٍ الحساب..." : "معاينة الجمهور"}
             </Button>
             {previewMut.data && (
               <Card className="p-3 bg-muted/50 space-y-1">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4" /> <b>{previewMut.data.count}</b> مستلم
                 </div>
+                {previewMut.data.excluded > 0 && (
+                  <div className="text-sm">
+                    <b>{previewMut.data.excluded}</b> مستثنى لأن حملة سابقة وصلتهم
+                  </div>
+                )}
+                {previewMut.data.count === 0 && (
+                  <div className="text-sm text-destructive">لا يوجد أحد ليستلم هذه الحملة. غيّر المستلمين أو الاستثناء.</div>
+                )}
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4" /> الوقت المتوقع: <b>{previewMut.data.eta.label}</b>
                 </div>
@@ -250,7 +260,7 @@ function NewPage() {
               <Button variant="outline" onClick={() => setStep(2)}>
                 السابق
               </Button>
-              <Button validate disabled={!audienceReady} onClick={() => setStep(4)}>
+              <Button validate disabled={!audienceReady || previewMut.data?.count === 0} onClick={() => setStep(4)}>
                 التالي
               </Button>
             </div>

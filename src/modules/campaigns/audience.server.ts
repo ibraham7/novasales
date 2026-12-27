@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { allRows, checked } from "./access.server";
 import { looksLikeLid } from "./audience-file";
+import { wasReached, withoutReached } from "./exclude-core";
 const db = supabaseAdmin as any;
 export interface AudienceFilter {
   lifecycle_stage?: string;
@@ -8,6 +9,8 @@ export interface AudienceFilter {
   tag_ids?: string[];
   lead_status?: string;
   contact_ids?: string[];
+  /** Whoever got one of these earlier campaigns is left out. */
+  exclude_campaign_ids?: string[];
 }
 export interface AudienceRecipient {
   contact_id: string;
@@ -26,6 +29,19 @@ async function lidIdentifiers(org: string) {
   return new Set(sessions.map((s) => String(s.peer_identifier).split("@")[0]));
 }
 
+/** Everyone the given campaigns reached. A campaign that is no longer there stops the send: guessing would message people twice. */
+async function reachedBefore(org: string, campaignIds: string[]) {
+  const ids = [...new Set(campaignIds)];
+  if (!ids.length) return [];
+  const campaigns = await checked<any[]>(db.from("cmp_campaigns").select("id,status").eq("organization_id", org).in("id", ids));
+  if (campaigns.length !== ids.length) throw new Error("حملة من الحملات المستثناة لم تعد موجودة؛ أنشئ الحملة من جديد");
+  const statusOf = new Map(campaigns.map((c) => [c.id, c.status as string]));
+  const rows = await allRows(() =>
+    db.from("cmp_recipients").select("id,campaign_id,contact_id,phone,status,error").eq("organization_id", org).in("campaign_id", ids).order("id"),
+  );
+  return rows.filter((r) => wasReached(r, statusOf.get(r.campaign_id) ?? "")) as { contact_id: string | null; phone: string }[];
+}
+
 export async function resolveAudience(
   org: string,
   filter: AudienceFilter,
@@ -36,7 +52,7 @@ export async function resolveAudience(
 export async function resolveAudienceWithSkipped(
   org: string,
   filter: AudienceFilter,
-): Promise<{ recipients: AudienceRecipient[]; unknownNumbers: number }> {
+): Promise<{ recipients: AudienceRecipient[]; unknownNumbers: number; excluded: number }> {
   const query = (ids?: string[]) => () => {
     let q = db
       .from("crm_contacts")
@@ -50,7 +66,8 @@ export async function resolveAudienceWithSkipped(
   };
   // Chosen or imported contacts are read in small groups so the request stays short.
   const contacts: any[] = [];
-  if (filter.contact_ids?.length)
+  // An empty choice means nobody, never everybody.
+  if (filter.contact_ids)
     for (let i = 0; i < filter.contact_ids.length; i += 150)
       contacts.push(...(await allRows(query(filter.contact_ids.slice(i, i + 150)))));
   else contacts.push(...(await allRows(query())));
@@ -112,11 +129,12 @@ export async function resolveAudienceWithSkipped(
   }
   // A contact skipped for an unknown id but reachable on a real number is not counted as skipped.
   for (const r of out) unknown.delete(r.contact_id);
-  return { recipients: out, unknownNumbers: unknown.size };
+  const { kept, excluded } = withoutReached(out, await reachedBefore(org, filter.exclude_campaign_ids ?? []));
+  return { recipients: kept, unknownNumbers: unknown.size, excluded };
 }
 export async function previewAudience(org: string, filter: AudienceFilter) {
-  const { recipients, unknownNumbers } = await resolveAudienceWithSkipped(org, filter);
-  return { count: recipients.length, sample: recipients.slice(0, 10), unknownNumbers };
+  const { recipients, unknownNumbers, excluded } = await resolveAudienceWithSkipped(org, filter);
+  return { count: recipients.length, sample: recipients.slice(0, 10), unknownNumbers, excluded };
 }
 export function estimateSendTime(count: number, perMinute: number) {
   const minutes = Math.ceil(count / Math.max(1, perMinute));
@@ -218,34 +236,40 @@ export async function searchAudienceContacts(org: string, search: string) {
 }
 
 /**
- * Customers whose open ticket has been in one stage for at least `minDays`, with their WhatsApp number, for choosing who gets a
- * campaign (an offer). Only a stage of this organization is read; people without a usable number are left out.
+ * Customers whose ticket is in one of these stages, there for at least `minDays` (0 = everyone), with their WhatsApp number, for
+ * choosing who gets a campaign (an offer). Only stages of this organization are read; people without a usable number are left out.
  */
-export async function stuckStageContacts(org: string, stageId: string, minDays: number, now = new Date()) {
+export async function stageContacts(org: string, stageIds: string[], minDays: number, now = new Date()) {
   const { stuckTickets } = await import("./stuck-core");
-  const { data: stage, error } = await db.from("crm_pipeline_stages").select("id,name,crm_pipelines!inner(organization_id)").eq("id", stageId).eq("crm_pipelines.organization_id", org).maybeSingle();
-  if (error) throw new Error("تعذر تحميل المرحلة");
-  if (!stage) throw new Error("المرحلة غير موجودة");
-  const opps = await allRows(() =>
-    db.from("opp_opportunities").select("id,contact_id,stage_entered_at,updated_at,opened_at,outcome,deleted_at").eq("organization_id", org).eq("stage_id", stageId).is("deleted_at", null).is("outcome", null).not("contact_id", "is", null).order("id"),
+  const ids = [...new Set(stageIds)];
+  const stages = await checked<any[]>(
+    db.from("crm_pipeline_stages").select("id,name,is_won,is_lost,crm_pipelines!inner(organization_id)").in("id", ids).eq("crm_pipelines.organization_id", org),
   );
-  const stuck = stuckTickets(opps, now, minDays);
-  if (!stuck.length) return { stage: stage.name as string, contacts: [] as any[] };
-  const ids = stuck.map((s) => s.contactId);
+  if (stages.length !== ids.length) throw new Error("المرحلة غير موجودة؛ حدّث الصفحة");
+  const opps = await allRows(() =>
+    db.from("opp_opportunities").select("id,contact_id,stage_id,stage_entered_at,updated_at,opened_at,outcome,deleted_at").eq("organization_id", org).in("stage_id", ids).is("deleted_at", null).not("contact_id", "is", null).order("id"),
+  );
+  const found = stuckTickets(opps, now, minDays, new Set(stages.filter((s) => s.is_won || s.is_lost).map((s) => s.id)));
+  if (!found.length) return { contacts: [] as { id: string; name: string | null; phone: string; days: number; stage: string }[], noNumber: 0 };
   const contacts: any[] = [];
   const points: any[] = [];
-  for (let i = 0; i < ids.length; i += 150) {
-    const part = ids.slice(i, i + 150);
+  for (let i = 0; i < found.length; i += 150) {
+    const part = found.slice(i, i + 150).map((s) => s.contactId);
     contacts.push(...(await checked<any[]>(db.from("crm_contacts").select("id,display_name,full_name").eq("organization_id", org).in("id", part))));
     points.push(...(await checked<any[]>(db.from("crm_contact_points").select("contact_id,identifier,is_primary").eq("organization_id", org).eq("channel_type", "whatsapp").in("contact_id", part).order("is_primary", { ascending: false }))));
   }
   const lids = await lidIdentifiers(org);
-  const nameOf = new Map(contacts.map((c) => [c.id, c.display_name ?? c.full_name ?? null]));
-  const out = [];
-  for (const s of stuck) {
-    const phone = points.find((p) => p.contact_id === s.contactId)?.identifier?.split("@")[0] ?? null;
-    if (!phone || lids.has(phone) || looksLikeLid(phone)) continue;
-    out.push({ id: s.contactId, name: nameOf.get(s.contactId) ?? null, phone, days: s.days });
+  const nameOf = new Map(contacts.map((c) => [c.id, (c.display_name ?? c.full_name ?? null) as string | null]));
+  const stageOf = new Map(stages.map((s) => [s.id, s.name as string]));
+  // The first usable number: a hidden WhatsApp id next to a real number does not leave the person out.
+  const phoneOf = new Map<string, string>();
+  for (const p of points) {
+    const phone = String(p.identifier ?? "").split("@")[0]!.replace(/\D/g, "");
+    if (!phoneOf.has(p.contact_id) && /^\d{7,15}$/.test(phone) && !lids.has(phone) && !looksLikeLid(phone)) phoneOf.set(p.contact_id, phone);
   }
-  return { stage: stage.name as string, contacts: out };
+  const out = found.flatMap((s) => {
+    const phone = phoneOf.get(s.contactId);
+    return phone ? [{ id: s.contactId, name: nameOf.get(s.contactId) ?? null, phone, days: s.days, stage: stageOf.get(s.stageId ?? "") ?? "" }] : [];
+  });
+  return { contacts: out, noNumber: found.length - out.length };
 }

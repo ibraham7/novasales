@@ -1,21 +1,21 @@
 /**
- * «Stuck in a stage»: open tickets that have stayed in one stage for at least N days, one row per customer (the longest wait).
- * Pure: rows in, rows out.
+ * Customers by pipeline stage: tickets that have stayed in their stage for at least N days (0 = everyone), one row per customer
+ * (the longest wait). A ticket that is won or lost counts only in the stages made for that. Pure: rows in, rows out.
  */
 const DAY = 86_400_000;
 
-export type StuckTicket = { contactId: string; opportunityId: string; days: number };
+export type StuckTicket = { contactId: string; opportunityId: string; stageId: string | null; days: number };
 
-export function stuckTickets(opps: any[], now: Date, minDays: number): StuckTicket[] {
+export function stuckTickets(opps: any[], now: Date, minDays: number, closedStages: Set<string> = new Set()): StuckTicket[] {
   const best = new Map<string, StuckTicket>();
   for (const o of opps) {
-    if (o.deleted_at || o.outcome || !o.contact_id) continue;
+    if (o.deleted_at || !o.contact_id || (o.outcome && !closedStages.has(o.stage_id))) continue;
     const entered = o.stage_entered_at ?? o.updated_at ?? o.opened_at ?? null;
     if (!entered) continue;
-    const days = Math.floor((now.getTime() - new Date(entered).getTime()) / DAY);
+    const days = Math.max(0, Math.floor((now.getTime() - new Date(entered).getTime()) / DAY));
     if (days < minDays) continue;
     const have = best.get(o.contact_id);
-    if (!have || days > have.days) best.set(o.contact_id, { contactId: o.contact_id, opportunityId: o.id, days });
+    if (!have || days > have.days) best.set(o.contact_id, { contactId: o.contact_id, opportunityId: o.id, stageId: o.stage_id ?? null, days });
   }
   return [...best.values()].sort((a, b) => b.days - a.days);
 }

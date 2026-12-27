@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { resolveAudience } from "./audience.server";
 import { checked } from "./access.server";
+import { INTERRUPTED } from "./exclude-core";
 import { ensureActionsRegistered, getAction } from "@/modules/workflow/actions/registry.server";
 import { campaignPacing, retryDelayMinutes } from "./pacing";
 import { dayStart, daysSince, decideNext, parseSchedule } from "./send-schedule";
@@ -42,7 +43,7 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
           .update({
             status: "failed",
             failed_at: now,
-            error: "انقطع التنفيذ؛ تحقق من واتساب قبل إعادة الإرسال",
+            error: INTERRUPTED,
           })
           .eq("campaign_id", c.id)
           .eq("organization_id", org)
