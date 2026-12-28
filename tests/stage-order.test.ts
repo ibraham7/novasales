@@ -42,11 +42,15 @@ test("the last stage is dragged to the middle and every stage gets its own place
   assert.deepEqual((await t.shown()).map((s: any) => [s.name, s.ord]), [["جديد", 1], ["مهتم", 2], ["حيجي عالمكتب", 3], ["ربح", 4], ["هرب", 5]]);
 });
 
-test("only a super admin and the general supervisor, whatever other permissions a person holds", async () => {
-  await setup({ isSuperAdmin: true }).save([1, 2, 5, 3, 4]);
-  for (const role of ["owner", "department_supervisor", "sales"]) {
+test("only a super admin, the owner and the general supervisor, whatever other permissions a person holds", async () => {
+  for (const access of [{ isSuperAdmin: true }, { roleKeys: ["owner"] }, supervisor]) {
+    const t = setup(access);
+    await t.save([1, 2, 5, 3, 4]);
+    assert.equal((await t.shown())[2].name, "حيجي عالمكتب");
+  }
+  for (const role of ["department_supervisor", "sales"]) {
     const t = setup({ roleKeys: [role] });
-    await assert.rejects(t.save([1, 2, 5, 3, 4]), /للسوبر أدمن والمشرف العام فقط/, role);
+    await assert.rejects(t.save([1, 2, 5, 3, 4]), /لمالك المؤسسة والمشرف العام والسوبر أدمن فقط/, role);
     assert.deepEqual((await t.shown()).map((s: any) => s.ord), [1, 2, 3, 4, 5]);
   }
 });

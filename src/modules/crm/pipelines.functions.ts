@@ -241,7 +241,7 @@ export const deleteStage = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Saves the stages in this order (every stage of the pipeline, first to last). Super admin and general supervisor only. */
+/** Saves the stages in this order (every stage of the pipeline, first to last). Super admin, owner and general supervisor only. */
 export const reorderStages = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
     z.object({ pipelineId: z.string().uuid(), orderedIds: z.array(z.string().uuid()).min(1).max(200) }).parse(d),
@@ -251,7 +251,7 @@ export const reorderStages = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/platform/workspace/workspace.server");
     const db = supabaseAdmin as any;
     const access = await getWorkspaceAccess();
-    if (!canOrderStages(access)) throw new Error("ترتيب المراحل للسوبر أدمن والمشرف العام فقط");
+    if (!canOrderStages(access)) throw new Error("ترتيب المراحل لمالك المؤسسة والمشرف العام والسوبر أدمن فقط");
     await assertPipeline(db, access.organizationId, data.pipelineId);
     const { data: rows, error } = await db
       .from("crm_pipeline_stages")
