@@ -206,6 +206,7 @@ export const tryAiReply = createServerFn({ method: "POST" })
     const result = await askGemini({ key: await openSecret(saved.api_key_sealed), model: data.model, system, prompt: rules.userPrompt(rules.transcript(rows)), media: files });
     const answer = rules.parseAnswer(result.text, data.maxChars);
     if (!answer) throw new Error("رد البوت لم يكن واضحاً؛ جرّب مرة ثانية");
+    if (answer.action === "handover" && answer.why) console.warn("[ai-reply] try box: total not confirmed", result.text.slice(0, 600));
     return answer.action === "reply" ? { handover: false, text: answer.message } : { handover: true, text: saved.handover_message };
   });
 

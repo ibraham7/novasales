@@ -151,7 +151,7 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   if (!after.waiting.length) return skip("answered");
   if (after.waiting.at(-1)!.id !== last.id) return { result: { outcome: "postponed" }, usage };
 
-  if (answer.action === "handover") return handOver("asked", usage);
+  if (answer.action === "handover") return handOver(answer.why ?? "asked", usage);
   const sent = await deps.send(session, answer.message);
   return { result: sent.ok ? { outcome: "sent" } : { outcome: "failed", detail: sent.error ?? "send_failed" }, usage };
 }
