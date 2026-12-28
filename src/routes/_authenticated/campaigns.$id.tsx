@@ -34,11 +34,14 @@ function DetailPage() {
     refetchInterval: 5000,
   });
   const [filter, setFilter] = useState("");
+  // A campaign from several numbers: which one wrote to each customer.
+  const senders = q.data?.senders ?? [];
+  const senderName = (r: any) => (senders.length > 1 ? senders.find((s) => s.id === r.variables?.account_id)?.name : undefined);
 
   const c = q.data?.campaign;
   const s = c?.stats ?? {};
   const recipients = (q.data?.recipients ?? []).filter(
-    (r: any) => !filter || r.phone.includes(filter) || (r.variables?.name ?? "").includes(filter),
+    (r: any) => !filter || r.phone.includes(filter) || (senderName(r) ?? "").includes(filter) || (r.variables?.name ?? "").includes(filter),
   );
 
   return (
@@ -97,6 +100,18 @@ function DetailPage() {
           {(q.data?.excluded ?? []).length > 0 && (
             <p className="text-sm text-muted-foreground">لا تُرسل لمن وصلتهم: {q.data!.excluded.map((n: string) => `«${n}»`).join("، ")}</p>
           )}
+          <p className="text-sm text-muted-foreground">
+            {senders.length > 1 ? "من الأرقام: " : "من الرقم: "}
+            {senders.map((s, i) => {
+              const own = (q.data?.recipients ?? []).filter((r: any) => r.variables?.account_id === s.id);
+              return (
+                <span key={s.id}>
+                  {i > 0 && "، "}«<bdi>{s.name}</bdi>»
+                  {senders.length > 1 && own.length > 0 && ` (أرسل ${own.filter((r: any) => ["sent", "delivered", "read"].includes(r.status)).length} من ${own.length})`}
+                </span>
+              );
+            })}
+          </p>
           <Card className="p-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
               <h2 data-tour="cdet-recipients" className="font-semibold">المستلمون</h2>
@@ -130,6 +145,7 @@ function DetailPage() {
                   </Badge>
                   <span className="font-mono text-sm">{r.phone}</span>
                   <span className="text-sm text-muted-foreground">{r.variables?.name ?? ""}</span>
+                  {senderName(r) && <Badge variant="outline" className="font-normal"><span>من <bdi>{senderName(r)}</bdi></span></Badge>}
                   {r.error && <span className="text-xs text-red-500 mr-auto">{r.error}</span>}
                   {r.sent_at && (
                     <span className="text-xs text-muted-foreground mr-auto">

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -38,7 +39,7 @@ function NewPage() {
 
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const [accountIds, setAccountIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState("");
   const [audience, setAudience] = useState<AudienceChoice>(EMPTY_AUDIENCE);
   const [throttle, setThrottle] = useState(20);
@@ -52,7 +53,7 @@ function NewPage() {
   };
   const audienceReady = audience.mode === "stage" || audience.contactIds.length > 0;
   const previewMut = useMutation({
-    mutationFn: () => preview({ data: { audience_filter, throttle_per_minute: throttle } }),
+    mutationFn: () => preview({ data: { audience_filter, throttle_per_minute: throttle, channel_account_ids: accountIds } }),
     onError: (e: any) => toast.error(e.message),
   });
 
@@ -61,7 +62,7 @@ function NewPage() {
       save({
         data: {
           name,
-          channel_account_id: accountId,
+          channel_account_ids: accountIds,
           template_id: templateId,
           audience_filter,
           throttle_per_minute: throttle,
@@ -123,24 +124,33 @@ function NewPage() {
               />
             </div>
             <div>
-              <Label>حساب واتساب المُرسل</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
-                <SelectTrigger required aria-label="حساب واتساب">
-                  <SelectValue placeholder="اختر" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(instQ.data ?? [])
-                    .filter((i: any) => i.status === "connected")
-                    .map((i: any) => (
-                      <SelectItem key={i.id} value={i.id}>
-                        {i.display_name} ({i.phone_number ?? "-"})
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+              <Label id="campaign-numbers">أرقام واتساب المُرسلة</Label>
+              <p className="mb-1 text-xs text-muted-foreground">اختر رقمًا أو أكثر.</p>
+              <div role="group" aria-labelledby="campaign-numbers" className="max-h-72 divide-y overflow-y-auto rounded-md border">
+                {(instQ.data ?? [])
+                  .filter((i: any) => i.status === "connected")
+                  .map((i: any) => (
+                    <label key={i.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm hover:bg-muted/50 ${accountIds.includes(i.id) ? "bg-primary/10" : ""}`}>
+                      <Checkbox
+                        checked={accountIds.includes(i.id)}
+                        onCheckedChange={(on) => {
+                          setAccountIds((ids) => (on === true ? [...ids, i.id] : ids.filter((id) => id !== i.id)));
+                          previewMut.reset();
+                        }}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{i.display_name}</span>
+                      <span dir="ltr" className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.phone_number ?? "-"}</span>
+                    </label>
+                  ))}
+              </div>
+              {accountIds.length > 1 && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {accountIds.length} أرقام: كل زبون تصله رسالة واحدة من الرقم الذي يحاكيه. من لم يحاكِ أيًا منها تصله من رقم مندوبه، أو يُقسَم بالتساوي.
+                </p>
+              )}
             </div>
             <div className="flex justify-end">
-              <Button validate onClick={() => setStep(2)}>
+              <Button validate onClick={() => (accountIds.length ? setStep(2) : toast.error("اختر رقم واتساب واحدًا على الأقل"))}>
                 التالي
               </Button>
             </div>
@@ -213,7 +223,7 @@ function NewPage() {
                 max={1000}
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                الرسائل تُوزَّع على الدقيقة بفاصل عشوائي. ننصح بـ 10 إلى 20 في الدقيقة، وأقل للأرقام الجديدة.
+                الرسائل تُوزَّع على الدقيقة بفاصل عشوائي. ننصح بـ 10 إلى 20 في الدقيقة، وأقل للأرقام الجديدة.{accountIds.length > 1 && " العدد للحملة كلها ويتوزع على أرقامها."}
               </p>
             </div>
             <Button
@@ -229,6 +239,12 @@ function NewPage() {
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4" /> <b>{previewMut.data.count}</b> مستلم
                 </div>
+                {previewMut.data.senders.map((s) => (
+                  <div key={s.id} className="text-sm">
+                    من «<bdi>{s.name}</bdi>»: <b>{s.count}</b>
+                    {s.fresh > 0 && <span className="text-xs text-muted-foreground"> (منهم {s.fresh} بدون محادثة سابقة مع هذه الأرقام)</span>}
+                  </div>
+                ))}
                 {previewMut.data.excluded > 0 && (
                   <div className="text-sm">
                     <b>{previewMut.data.excluded}</b> مستثنى لأن حملة سابقة وصلتهم

@@ -245,7 +245,7 @@ const draftCampaign: ToolDef = {
     if (!audience.count) throw new Error(`لن يستلم أحد هذه الحملة، فلم تُحفظ.\n${audience.said}`);
     const { saveCampaign } = await import("@/modules/campaigns/campaigns.functions");
     const made = await act(caller, org, () =>
-      saveCampaign({ data: { name: args.name, channel_account_id: account.id, template_id: template.id, audience_filter: audience.filter, throttle_per_minute: args.per_minute ?? 5 } }),
+      saveCampaign({ data: { name: args.name, channel_account_ids: [account.id], template_id: template.id, audience_filter: audience.filter, throttle_per_minute: args.per_minute ?? 5 } }),
     );
     await record(caller, org, "create_campaign_draft", "campaign", made.id, { recipients: audience.count });
     return [`تم حفظ الحملة «${oneLine(args.name)}» كمسودة، ولم تُرسل. campaign_id: ${made.id}`, `القالب: ${oneLine(template.name)} · من الرقم: ${account.name}`, audience.said, `للمراجعة والإطلاق: صفحة الحملات في NovaSales (/campaigns/${made.id}).`].join("\n");

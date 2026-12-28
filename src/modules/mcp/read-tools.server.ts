@@ -480,7 +480,7 @@ const getCampaign: ToolDef = {
     uuids([args.campaign_id], "campaign_id");
     const scope = await campaignScope(caller, await orgHolding(caller, "cmp_campaigns", args.campaign_id, "الحملة غير موجودة أو ليست ضمن صلاحيتك"));
     const org = scope.orgs[0]!;
-    const [c] = await rows(db.from("cmp_campaigns").select("*,cmp_templates(name,body,media_url),msg_channel_accounts(display_name)").eq("id", args.campaign_id).eq("organization_id", org.id));
+    const [c] = await rows(db.from("cmp_campaigns").select("*,cmp_templates(name,body,media_url)").eq("id", args.campaign_id).eq("organization_id", org.id));
     if (!c) throw new Error("الحملة غير موجودة أو ليست ضمن صلاحيتك");
     const recipients = await readPages(() => db.from("cmp_recipients").select("id,contact_id,phone,status,error,sent_at").eq("organization_id", org.id).eq("campaign_id", c.id));
     const count = (of: (r: any) => string | null) => {
@@ -490,10 +490,12 @@ const getCampaign: ToolDef = {
     };
     const { parseAttachment } = await import("@/modules/campaigns/attachment");
     const file = parseAttachment(c.cmp_templates?.media_url ?? null);
+    const { senderIds } = await import("@/modules/campaigns/senders-core");
+    const numbers = await rows(db.from("msg_channel_accounts").select("id,display_name").eq("organization_id", org.id).in("id", senderIds(c)));
     const stats = count((r) => r.status);
     return [
       `# ${oneLine(c.name, 100)}`,
-      `${oneLine(org.name, 100)} · campaign_id: ${c.id} · ${CAMPAIGN[c.status] ?? oneLine(c.status, 20)} · من الرقم: ${oneLine(c.msg_channel_accounts?.display_name, 60) || "—"}`,
+      `${oneLine(org.name, 100)} · campaign_id: ${c.id} · ${CAMPAIGN[c.status] ?? oneLine(c.status, 20)} · ${numbers.length > 1 ? "من الأرقام (كل زبون من رقمه)" : "من الرقم"}: ${numbers.map((n) => oneLine(n.display_name, 60)).join("، ") || "—"}`,
       `أُنشئت: ${stamp(c.created_at, org.zone)} · بدأت: ${stamp(c.started_at, org.zone)} · انتهت: ${stamp(c.finished_at, org.zone)}`,
       `\n## الرسالة — القالب: ${oneLine(c.cmp_templates?.name, 80)}`,
       ...(file ? [`[مرفق: ${oneLine(file.name, 80)}]`] : []),
