@@ -85,6 +85,7 @@ import {
 
 import { ContactInfoPage } from "@/components/chat/contact-info-page";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
+import { ChatAiButton } from "@/modules/ai-reply/components/ChatAiButton";
 import { VoiceRecorder } from "@/components/chat/voice-recorder";
 
 import {
@@ -731,6 +732,8 @@ function ChatView() {
               </div>
             </div>
             </button>
+
+            <ChatAiButton chatId={chatId} />
 
             {/* Desktop actions */}
             <ChatHeaderActions

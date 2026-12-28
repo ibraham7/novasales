@@ -156,12 +156,13 @@ const messagingSend: ActionHandler = async (config, ctx) => {
             ? {
                 media_url: storedUrl(part.attachment),
                 media_meta: {
+                  auto: true,
                   file_name: part.attachment.name,
                   mime_type: attachmentMime(part.attachment.kind, part.attachment.path),
                   size: part.attachment.size,
                 },
               }
-            : {}),
+            : { media_meta: { auto: true } }),
         });
       await risk.recordOutbound({ orgId: ctx.organizationId, accountId, isNewConversation: firstOfNewChat });
     },

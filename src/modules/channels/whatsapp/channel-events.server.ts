@@ -428,6 +428,13 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
       .catch((e) => console.warn("[push] incoming message notice failed", e instanceof Error ? e.message : e));
   }
 
+  // The AI assistant answers a live message, where a manager switched it on (off everywhere by default). Never delays or breaks the intake.
+  if (!fromMe && !msgErr && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
+    void import("@/modules/ai-reply/worker.server")
+      .then((m) => m.queueAiReply({ organizationId: orgId, sessionId, accountId }))
+      .catch((e) => console.warn("[ai-reply] not queued", e instanceof Error ? e.message : e));
+  }
+
   // A reply to an outbound campaign (or a request to stop) is recorded in the background.
   if (!fromMe) {
     void import("@/modules/marketing/outbound-core")

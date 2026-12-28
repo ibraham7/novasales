@@ -244,3 +244,23 @@ export const notifyIncomingMessage = safe(
     });
   },
 );
+
+/** The AI assistant left a chat to a person: the ticket's owner is told, else the managers. */
+export const notifyAiHandover = safe("ai handover", async (input: { organizationId: string; sessionId: string }) => {
+  const { data: link } = await db.from("crm_opportunity_sessions").select("opportunity_id").eq("organization_id", input.organizationId).eq("session_ref", input.sessionId).maybeSingle();
+  const { data: opp } = link?.opportunity_id
+    ? await db.from("opp_opportunities").select("id,owner_agent_id,department_id,contact_id").eq("organization_id", input.organizationId).eq("id", link.opportunity_id).maybeSingle()
+    : { data: null };
+  const name = (await contactName(input.organizationId, opp?.contact_id)) || "عميل";
+  await notifyUsers({
+    organizationId: input.organizationId,
+    type: "message_in",
+    userIds: opp?.owner_agent_id ? [opp.owner_agent_id] : await resolveManagerIds(input.organizationId, opp?.department_id),
+    title: "محادثة تحتاج رد موظف",
+    body: clip(`${name}: حوّلها البوت إليك`, 200),
+    url: `/chat/${input.sessionId}`,
+    tag: `ai-handover:${input.sessionId}`,
+    urgency: "high",
+    dedupeKey: `ai_handover:${input.sessionId}:${new Date().toISOString().slice(0, 13)}`,
+  });
+});

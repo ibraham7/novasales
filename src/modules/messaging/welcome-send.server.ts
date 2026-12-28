@@ -102,6 +102,7 @@ export async function sendWelcomeMessage(input: SendWelcomeInput): Promise<SendW
       content: input.renderedText,
       status: sent ? "sent" : "failed",
       sent_by_user_id: input.sentByUserId ?? null,
+      media_meta: { auto: true },
     });
     if (msgErr) console.error("[sendWelcomeMessage] message insert failed", msgErr);
     await db

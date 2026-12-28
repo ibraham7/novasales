@@ -66,6 +66,7 @@ import { Route as AuthenticatedSettingsInvitationsRouteImport } from './routes/_
 import { Route as AuthenticatedSettingsIntegrationsRouteImport } from './routes/_authenticated/settings.integrations'
 import { Route as AuthenticatedSettingsCustomFieldsRouteImport } from './routes/_authenticated/settings.custom-fields'
 import { Route as AuthenticatedSettingsConversionsRouteImport } from './routes/_authenticated/settings.conversions'
+import { Route as AuthenticatedSettingsAiReplyRouteImport } from './routes/_authenticated/settings.ai-reply'
 import { Route as AuthenticatedSettingsCalendarRouteImport } from './routes/_authenticated/settings.calendar'
 import { Route as AuthenticatedSettingsBroadcastsRouteImport } from './routes/_authenticated/settings.broadcasts'
 import { Route as AuthenticatedSettingsBillingRouteImport } from './routes/_authenticated/settings.billing'
@@ -391,6 +392,12 @@ const AuthenticatedSettingsConversionsRoute =
     path: '/conversions',
     getParentRoute: () => AuthenticatedSettingsRoute,
   } as any)
+const AuthenticatedSettingsAiReplyRoute =
+  AuthenticatedSettingsAiReplyRouteImport.update({
+    id: '/ai-reply',
+    path: '/ai-reply',
+    getParentRoute: () => AuthenticatedSettingsRoute,
+  } as any)
 const AuthenticatedSettingsCalendarRoute =
   AuthenticatedSettingsCalendarRouteImport.update({
     id: '/calendar',
@@ -578,6 +585,7 @@ export interface FileRoutesByFullPath {
   '/pipeline/trash': typeof AuthenticatedPipelineTrashRoute
   '/settings/billing': typeof AuthenticatedSettingsBillingRoute
   '/settings/broadcasts': typeof AuthenticatedSettingsBroadcastsRoute
+  '/settings/ai-reply': typeof AuthenticatedSettingsAiReplyRoute
   '/settings/calendar': typeof AuthenticatedSettingsCalendarRoute
   '/settings/conversions': typeof AuthenticatedSettingsConversionsRoute
   '/settings/custom-fields': typeof AuthenticatedSettingsCustomFieldsRoute
@@ -657,6 +665,7 @@ export interface FileRoutesByTo {
   '/pipeline/trash': typeof AuthenticatedPipelineTrashRoute
   '/settings/billing': typeof AuthenticatedSettingsBillingRoute
   '/settings/broadcasts': typeof AuthenticatedSettingsBroadcastsRoute
+  '/settings/ai-reply': typeof AuthenticatedSettingsAiReplyRoute
   '/settings/calendar': typeof AuthenticatedSettingsCalendarRoute
   '/settings/conversions': typeof AuthenticatedSettingsConversionsRoute
   '/settings/custom-fields': typeof AuthenticatedSettingsCustomFieldsRoute
@@ -741,6 +750,7 @@ export interface FileRoutesById {
   '/_authenticated/pipeline/trash': typeof AuthenticatedPipelineTrashRoute
   '/_authenticated/settings/billing': typeof AuthenticatedSettingsBillingRoute
   '/_authenticated/settings/broadcasts': typeof AuthenticatedSettingsBroadcastsRoute
+  '/_authenticated/settings/ai-reply': typeof AuthenticatedSettingsAiReplyRoute
   '/_authenticated/settings/calendar': typeof AuthenticatedSettingsCalendarRoute
   '/_authenticated/settings/conversions': typeof AuthenticatedSettingsConversionsRoute
   '/_authenticated/settings/custom-fields': typeof AuthenticatedSettingsCustomFieldsRoute
@@ -825,6 +835,7 @@ export interface FileRouteTypes {
     | '/pipeline/trash'
     | '/settings/billing'
     | '/settings/broadcasts'
+    | '/settings/ai-reply'
     | '/settings/calendar'
     | '/settings/conversions'
     | '/settings/custom-fields'
@@ -904,6 +915,7 @@ export interface FileRouteTypes {
     | '/pipeline/trash'
     | '/settings/billing'
     | '/settings/broadcasts'
+    | '/settings/ai-reply'
     | '/settings/calendar'
     | '/settings/conversions'
     | '/settings/custom-fields'
@@ -987,6 +999,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pipeline/trash'
     | '/_authenticated/settings/billing'
     | '/_authenticated/settings/broadcasts'
+    | '/_authenticated/settings/ai-reply'
     | '/_authenticated/settings/calendar'
     | '/_authenticated/settings/conversions'
     | '/_authenticated/settings/custom-fields'
@@ -1452,6 +1465,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsConversionsRouteImport
       parentRoute: typeof AuthenticatedSettingsRoute
     }
+    '/_authenticated/settings/ai-reply': {
+      id: '/_authenticated/settings/ai-reply'
+      path: '/ai-reply'
+      fullPath: '/settings/ai-reply'
+      preLoaderRoute: typeof AuthenticatedSettingsAiReplyRouteImport
+      parentRoute: typeof AuthenticatedSettingsRoute
+    }
     '/_authenticated/settings/calendar': {
       id: '/_authenticated/settings/calendar'
       path: '/calendar'
@@ -1684,6 +1704,7 @@ const AuthenticatedPipelineRouteWithChildren =
 interface AuthenticatedSettingsRouteChildren {
   AuthenticatedSettingsBillingRoute: typeof AuthenticatedSettingsBillingRoute
   AuthenticatedSettingsBroadcastsRoute: typeof AuthenticatedSettingsBroadcastsRoute
+  AuthenticatedSettingsAiReplyRoute: typeof AuthenticatedSettingsAiReplyRoute
   AuthenticatedSettingsCalendarRoute: typeof AuthenticatedSettingsCalendarRoute
   AuthenticatedSettingsConversionsRoute: typeof AuthenticatedSettingsConversionsRoute
   AuthenticatedSettingsCustomFieldsRoute: typeof AuthenticatedSettingsCustomFieldsRoute
@@ -1702,6 +1723,7 @@ interface AuthenticatedSettingsRouteChildren {
 const AuthenticatedSettingsRouteChildren: AuthenticatedSettingsRouteChildren = {
   AuthenticatedSettingsBillingRoute: AuthenticatedSettingsBillingRoute,
   AuthenticatedSettingsBroadcastsRoute: AuthenticatedSettingsBroadcastsRoute,
+  AuthenticatedSettingsAiReplyRoute: AuthenticatedSettingsAiReplyRoute,
   AuthenticatedSettingsCalendarRoute: AuthenticatedSettingsCalendarRoute,
   AuthenticatedSettingsConversionsRoute: AuthenticatedSettingsConversionsRoute,
   AuthenticatedSettingsCustomFieldsRoute:
