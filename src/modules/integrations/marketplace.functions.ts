@@ -15,8 +15,9 @@ export const listMarketplaceApps = createServerFn({ method: "GET" }).handler(asy
 export const installApp = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ appId: z.string().uuid() }).parse(d))
   .handler(async ({ data }) => {
-    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
-    const { organizationId, userId } = await getWorkspace();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { organizationId, userId } = await requireAnyPermission(["plugins.manage"]);
     const { error } = await (supabaseAdmin as any)
       .from("integ_marketplace_installs")
       .upsert(
@@ -30,8 +31,9 @@ export const installApp = createServerFn({ method: "POST" })
 export const uninstallApp = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ appId: z.string().uuid() }).parse(d))
   .handler(async ({ data }) => {
-    const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
-    const { organizationId } = await getWorkspace();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
+    const { organizationId } = await requireAnyPermission(["plugins.manage"]);
     const { error } = await (supabaseAdmin as any)
       .from("integ_marketplace_installs")
       .delete()

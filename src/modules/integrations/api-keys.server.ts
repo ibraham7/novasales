@@ -36,8 +36,8 @@ export async function verifyApiKey(bearer: string | null | undefined): Promise<A
   if (!data) return null;
   if (data.revoked_at) return null;
   if (data.expires_at && new Date(data.expires_at) < new Date()) return null;
-  // best-effort touch last_used_at (fire and forget)
-  void (supabaseAdmin as any).from("integ_api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
+  // Best effort, and not waited for. The query only runs once something asks for its result: without `then` it was never sent.
+  (supabaseAdmin as any).from("integ_api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id).then(() => undefined, () => undefined);
   return {
     organizationId: data.organization_id,
     apiKeyId: data.id,
