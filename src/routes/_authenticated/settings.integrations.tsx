@@ -68,7 +68,16 @@ function ApiKeysTab() {
   const revoke = useServerFn(revokeApiKey);
   const del = useServerFn(deleteApiKey);
 
-  const q = useQuery({ queryKey: ["api-keys"], queryFn: () => list() });
+  const q = useQuery({ queryKey: ["api-keys"], queryFn: () => list(), retry: false });
+  const noAccess = q.isError && q.error.message.startsWith("Forbidden");
+  const act = async (run: Promise<unknown>) => {
+    try {
+      await run;
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    void qc.invalidateQueries({ queryKey: ["api-keys"] });
+  };
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["leads:read", "opportunities:read", "contacts:read"]);
@@ -91,10 +100,12 @@ function ApiKeysTab() {
           <CardTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5" /> مفاتيح API</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">استخدم هذه المفاتيح للوصول إلى REST API الخاصة بمؤسستك.</p>
         </div>
-        <Button onClick={() => { setOpen(true); setCreatedKey(null); }}>+ مفتاح جديد</Button>
+        {!noAccess && <Button onClick={() => { setOpen(true); setCreatedKey(null); }}>+ مفتاح جديد</Button>}
       </CardHeader>
       <CardContent>
-        {q.data && q.data.length > 0 ? (
+        {q.isError ? (
+          <div className="text-center text-muted-foreground py-8">{noAccess ? "مفاتيح API يديرها مالك المؤسسة أو من أعطاه الصلاحية." : q.error.message}</div>
+        ) : q.data && q.data.length > 0 ? (
           <div className="space-y-2">
             {q.data.map((k: any) => (
               <div key={k.id} className="flex items-center justify-between p-3 border rounded-lg">
@@ -107,9 +118,9 @@ function ApiKeysTab() {
                 </div>
                 <div className="flex gap-2">
                   {!k.revoked_at && (
-                    <Button variant="outline" size="sm" onClick={() => revoke({ data: { id: k.id } }).then(() => qc.invalidateQueries({ queryKey: ["api-keys"] }))}>إلغاء</Button>
+                    <Button variant="outline" size="sm" onClick={() => act(revoke({ data: { id: k.id } }))}>إلغاء</Button>
                   )}
-                  <Button variant="ghost" size="icon" onClick={() => del({ data: { id: k.id } }).then(() => qc.invalidateQueries({ queryKey: ["api-keys"] }))}>
+                  <Button variant="ghost" size="icon" onClick={() => act(del({ data: { id: k.id } }))}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
