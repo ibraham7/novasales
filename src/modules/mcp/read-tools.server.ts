@@ -411,7 +411,7 @@ const getTicket: ToolDef = {
 };
 const TASK: Record<string, string> = { open: "مفتوحة", in_progress: "قيد العمل", done: "منجزة", cancelled: "ملغاة" };
 const taskLine = (x: any, org: OrgScope, people: Map<string, string>) =>
-  `- ${oneLine(x.title)} · ${TASK[x.status] ?? oneLine(x.status, 20)} · الموعد: ${stamp(x.due_at, org.zone)} · لـ ${people.get(x.assignee_user_id) ?? "لا أحد"}${x.description ? ` · ${oneLine(x.description, 300)}` : ""}`;
+  `- ${oneLine(x.title)} · task_id: ${x.id} · ${TASK[x.status] ?? oneLine(x.status, 20)} · الموعد: ${stamp(x.due_at, org.zone)} · لـ ${people.get(x.assignee_user_id) ?? "لا أحد"}${x.description ? ` · ${oneLine(x.description, 300)}` : ""}`;
 
 const listTasks: ToolDef = {
   name: "list_tasks",
@@ -440,7 +440,7 @@ const listTasks: ToolDef = {
 };
 
 /** Campaigns have their own permission; an organization where the person lacks it is refused, not shown empty. */
-async function campaignScope(caller: Caller, wanted?: string): Promise<Scope> {
+export async function campaignScope(caller: Caller, wanted?: string): Promise<Scope> {
   const scope = await scopeOf(caller, wanted);
   if (!caller.superAdmin) {
     const { campaignAccess } = await import("@/modules/campaigns/access.server");

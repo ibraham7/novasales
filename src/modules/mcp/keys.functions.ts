@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
-import { KEY_DAYS, MCP_ALL, MCP_READ } from "./scopes";
+import { KEY_DAYS, MCP_ALL, MCP_READ, MCP_WRITE } from "./scopes";
 
 async function access() {
   const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
@@ -10,7 +10,7 @@ async function access() {
   return { organizationId, userId, db: supabaseAdmin as any, superAdmin: await isSuperAdmin(userId) };
 }
 
-export type ClaudeKey = { id: string; name: string; allOrgs: boolean; owner: string | null; mine: boolean; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null };
+export type ClaudeKey = { id: string; name: string; allOrgs: boolean; canWrite: boolean; owner: string | null; mine: boolean; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null };
 
 /** The keys of this organization made for Claude, never the key itself. */
 export const listClaudeKeys = createServerFn({ method: "GET" }).handler(async () => {
@@ -28,7 +28,7 @@ export const listClaudeKeys = createServerFn({ method: "GET" }).handler(async ()
   return {
     canReachAll: superAdmin,
     keys: ((data ?? []) as any[]).map((k): ClaudeKey => ({
-      id: k.id, name: k.name, allOrgs: k.scopes.includes(MCP_ALL), owner: names.get(k.created_by) ?? null, mine: k.created_by === userId,
+      id: k.id, name: k.name, allOrgs: k.scopes.includes(MCP_ALL), canWrite: k.scopes.includes(MCP_WRITE), owner: names.get(k.created_by) ?? null, mine: k.created_by === userId,
       lastUsedAt: k.last_used_at, expiresAt: k.expires_at, revokedAt: k.revoked_at,
     })),
   };
@@ -37,14 +37,14 @@ export const listClaudeKeys = createServerFn({ method: "GET" }).handler(async ()
 /** A key that acts as the person making it: it sees what they see, as long as they see it. Shown once. */
 export const createClaudeKey = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z.object({ name: z.string().trim().min(1).max(120), days: z.number().refine((n) => (KEY_DAYS as readonly number[]).includes(n)), allOrgs: z.boolean() }).parse(d),
+    z.object({ name: z.string().trim().min(1).max(120), days: z.number().refine((n) => (KEY_DAYS as readonly number[]).includes(n)), allOrgs: z.boolean(), canWrite: z.boolean() }).parse(d),
   )
   .handler(async ({ data }) => {
     const { organizationId, userId, db, superAdmin } = await access();
     if (data.allOrgs && !superAdmin) throw new Error("مفتاح كل المؤسسات متاح للسوبر أدمن فقط");
     const { generateApiKey } = await import("@/modules/integrations/api-keys.server");
     const { fullKey, prefix, hash } = generateApiKey();
-    const scopes = [MCP_READ, ...(data.allOrgs ? [MCP_ALL] : [])];
+    const scopes = [MCP_READ, ...(data.canWrite ? [MCP_WRITE] : []), ...(data.allOrgs ? [MCP_ALL] : [])];
     const expires_at = new Date(Date.now() + data.days * 86_400_000).toISOString();
     const { data: row, error } = await db
       .from("integ_api_keys")
