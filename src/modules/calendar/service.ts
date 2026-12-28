@@ -101,6 +101,36 @@ export async function loadAgentContext(db: any, organizationId: string, ownerId:
   };
 }
 
+/** Working hours used by reports where the calendar is off: every day, a normal shop day. */
+const REPORT_HOURS = { working_days: [0, 1, 2, 3, 4, 5, 6], work_start: "09:00", work_end: "20:00" };
+
+/**
+ * The working week of several agents at once, for reports. With the calendar on it is their real schedule (their own, or
+ * the organization's); with it off nobody has set hours yet, so REPORT_HOURS applies to everyone.
+ */
+export async function loadWorkWeeks(db: any, organizationId: string, userIds: string[]) {
+  const settings = await loadSettings(db, organizationId);
+  const hours = settings.enabled ? settings : { ...settings, ...REPORT_HOURS };
+  const rowsOf = async (table: string): Promise<any[]> => {
+    if (!settings.enabled || !userIds.length) return [];
+    const { data, error } = await db.from(table).select("*").eq("organization_id", organizationId).in("user_id", userIds);
+    if (error) throw new Error(calendarError(error));
+    return data ?? [];
+  };
+  const [prefs, availability, breaks, timeOff] = await Promise.all([rowsOf("cal_agent_prefs"), rowsOf("cal_availability"), rowsOf("cal_breaks"), rowsOf("cal_time_off")]);
+  const org = { timezone: hours.timezone as string, workingDays: (hours.working_days as number[]).map(Number), workStart: hhmm(hours.work_start), workEnd: hhmm(hours.work_end) };
+  const weeks = new Map<string, CalendarContext>(userIds.map((id) => {
+    const mine = (rows: any[]) => rows.filter((r) => r.user_id === id);
+    const range = (r: any) => ({ weekday: Number(r.weekday), start: hhmm(r.start_time), end: hhmm(r.end_time) });
+    return [id, {
+      ...org, agentTimezone: mine(prefs)[0]?.timezone ?? null,
+      availability: mine(availability).map(range), breaks: mine(breaks).map(range),
+      timeOff: mine(timeOff).map((t) => ({ from: String(t.starts_on), to: String(t.ends_on) })),
+    }];
+  }));
+  return { fromCalendar: settings.enabled as boolean, org, weeks };
+}
+
 /** The agent's busy times across ALL organizations (the same person cannot be in two places). Only times and status leave this function. */
 /** The time already taken by a person: the meetings they own AND the ones they take part in. */
 async function loadBusy(db: any, ownerId: string, fromIso: string, toIso: string): Promise<Busy[]> {

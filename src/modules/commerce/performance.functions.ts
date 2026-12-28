@@ -1,7 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
 import { reportRows, reportWindow } from "./reports-model";
-import { visiblePerformanceRep, responseSamples } from "./performance-model";
+import {
+  visiblePerformanceRep,
+  firstReplyWaits,
+  messageReplyWaits,
+  replyStats,
+} from "./performance-model";
 const PerformanceInput = z.object({
   period: z.enum(["7d", "30d", "90d", "all"]).default("30d"),
   currency: z
@@ -91,8 +96,9 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
         );
         return window.from ? q?.gte("confirmed_at", window.from) : q;
       };
-      const makeOpps = () => {
-        let q = applyOpportunityScope(
+      // Every ticket, not only those opened in the period: an older ticket can have messages in it.
+      const makeOpps = () =>
+        applyOpportunityScope(
           db
             .from("opp_opportunities")
             .select("id,owner_agent_id,opened_at,source")
@@ -104,8 +110,6 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
             .order("id"),
           access,
         );
-        return window.from ? q?.gte("opened_at", window.from) : q;
-      };
       if (makeOrders()) allOrders.push(...(await reportRows(makeOrders)));
       if (makeOpps()) opportunities.push(...(await reportRows(makeOpps)));
       profiles.push(
@@ -145,19 +149,40 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
     const sessionIds = [...new Set(links.map((l) => l.session_ref))];
     for (let i = 0; i < sessionIds.length; i += 100)
       messages.push(
-        ...(await reportRows(() =>
-          db
+        ...(await reportRows(() => {
+          const q = db
             .from("msg_messages")
-            .select("id,session_id,sent_by_user_id,direction,status,is_internal,created_at,media_meta")
+            .select(
+              "id,session_id,sent_by_user_id,direction,status,is_internal,created_at,phone_sender_id:media_meta->>phone_sender_id,automatic:media_meta->>automatic,occurred_at:media_meta->>occurred_at",
+            )
             .eq("organization_id", organizationId)
             .in("session_id", sessionIds.slice(i, i + 100))
-            .eq("direction", "outbound")
             .lt("created_at", window.to)
             .order("created_at")
-            .order("id"),
-        )),
+            .order("id");
+          return window.from ? q.gte("created_at", window.from) : q;
+        })),
       );
-    const samples = responseSamples(opportunities, links, messages, window.to);
+    const { loadWorkWeeks } = await import("@/modules/calendar/service");
+    const { workingTime } = await import("@/modules/calendar/working-time");
+    const work = await loadWorkWeeks(db, organizationId, repIds);
+    const openedFrom = window.from ? Date.parse(window.from) : -Infinity;
+    const firstWaits = firstReplyWaits(
+      opportunities.filter((o) => Date.parse(o.opened_at) >= openedFrom),
+      links,
+      messages,
+      window.to,
+    );
+    const replyWaits = messageReplyWaits(opportunities, links, messages, window.from, window.to);
+    const speeds = new Map(
+      repIds.map((id) => {
+        const first = firstWaits.get(id) ?? [];
+        const replies = replyWaits.get(id) ?? [];
+        const earliest = [...first, ...replies].reduce((min, w) => Math.min(min, w.from), Date.parse(window.to));
+        const time = workingTime(work.weeks.get(id)!, earliest, Date.parse(window.to));
+        return [id, { firstReply: replyStats(first, time), replies: replyStats(replies, time) }];
+      }),
+    );
     const currencies = [
       ...new Set<string>(allOrders.map((o) => o.currency).filter(Boolean)),
     ].sort();
@@ -173,7 +198,6 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
         customers: Set<string>;
         discounts: number;
         revenueByCurrency: Record<string, number>;
-        responseMinutes: number[];
       }
     >();
 
@@ -185,7 +209,6 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
         customers: new Set(),
         discounts: 0,
         revenueByCurrency: {},
-        responseMinutes: samples.get(repId) ?? [],
       });
     }
 
@@ -224,12 +247,6 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
       const stat = performance.get(repId)!;
       const profile = profileMap.get(repId);
 
-      const avgResponseMinutes =
-        stat.responseMinutes.length > 0
-          ? stat.responseMinutes.reduce((sum, value) => sum + value, 0) /
-            stat.responseMinutes.length
-          : null;
-
       return {
         userId: repId,
 
@@ -249,9 +266,7 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
 
         discounts: stat.discounts,
 
-        avgResponseMinutes,
-
-        responseSamples: stat.responseMinutes.length,
+        ...speeds.get(repId)!,
       };
     });
 
@@ -259,6 +274,12 @@ export const getSalesPerformance = createServerFn({ method: "GET" })
       rows,
       currencies,
       mixedCurrencies: !data.currency && currencies.length > 1,
+      workHours: {
+        fromCalendar: work.fromCalendar,
+        days: work.org.workingDays,
+        start: work.org.workStart,
+        end: work.org.workEnd,
+      },
 
       summary: {
         reps: rows.length,

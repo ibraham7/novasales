@@ -366,6 +366,8 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   // Sent from the agent's own phone: remember who that was (the number's owner), so reports such as the
   // response time count it. sent_by_user_id stays empty: elsewhere it tells phone messages from system ones.
   if (fromMe && ctx.ownerUserId) mediaMeta.phone_sender_id = ctx.ownerUserId;
+  // It reached us late (the number was disconnected): created_at is now, so keep when it was really written.
+  if (Date.now() - Date.parse(msg.occurredAt) > 2 * 60_000) mediaMeta.occurred_at = msg.occurredAt;
 
   // WhatsApp may hold a message back: it keeps the time it was written, to stand before the replies to it.
   const late = lateFields(msg.occurredAt);
