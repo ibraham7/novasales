@@ -3,9 +3,10 @@
 type Access = { isSuperAdmin?: boolean; roleKeys?: string[] };
 type Stage = { id: string; name: string; is_won?: boolean | null; is_lost?: boolean | null };
 
-/** Only the platform's super admin and the organization's general supervisor. */
+/** The platform's super admin, and the organization's owner and general supervisor. */
+const ORDERING_ROLES = ["owner", "org_owner", "supervisor"];
 export const canOrderStages = (access: Access | null | undefined): boolean =>
-  access?.isSuperAdmin === true || (access?.roleKeys ?? []).includes("supervisor");
+  access?.isSuperAdmin === true || (access?.roleKeys ?? []).some((role) => ORDERING_ROLES.includes(role));
 
 const isOpen = (s: Stage) => !s.is_won && !s.is_lost;
 // The first two places do a job: a new customer's ticket starts in the first stage, and moves to the second after the agent's first message.
