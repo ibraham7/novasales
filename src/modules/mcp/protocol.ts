@@ -10,6 +10,8 @@ export type Tool = {
   inputSchema: Record<string, unknown>;
   /** Changes something. The others only read. */
   writes?: boolean;
+  /** What it changes can set off something outside the system, such as an automation that messages the customer. */
+  reachesOut?: boolean;
 };
 export type ToolResult = { text: string; isError?: boolean };
 
@@ -48,9 +50,9 @@ export async function answer(server: Server, message: unknown): Promise<object |
   if (method === "ping") return ok({});
   if (method === "tools/list")
     return ok({
-      tools: server.tools.map(({ writes, ...tool }) => ({
+      tools: server.tools.map(({ writes, reachesOut, ...tool }) => ({
         ...tool,
-        annotations: { title: tool.title, readOnlyHint: !writes, destructiveHint: false, idempotentHint: !writes, openWorldHint: false },
+        annotations: { title: tool.title, readOnlyHint: !writes, destructiveHint: false, idempotentHint: !writes, openWorldHint: !!reachesOut },
       })),
     });
   if (method === "tools/call") {

@@ -4,10 +4,10 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getWorkspaceAccess } from "@/platform/rbac/rbac.server";
 import { runAs, type Actor } from "@/platform/workspace/workspace.server";
 import { hashApiKey } from "@/modules/integrations/api-keys.server";
-import { MCP_ALL, MCP_READ } from "./scopes";
+import { MCP_ALL, MCP_READ, MCP_WRITE } from "./scopes";
 
 export type OrgRef = { id: string; name: string };
-export type Caller = { keyId: string; userId: string; superAdmin: boolean; orgs: OrgRef[]; homeOrgId: string; /** The organizations this request reached, for the log. */ used: Set<string> };
+export type Caller = { keyId: string; userId: string; superAdmin: boolean; canWrite: boolean; orgs: OrgRef[]; homeOrgId: string; /** The organizations this request reached, for the log. */ used: Set<string> };
 
 const db = supabaseAdmin as any;
 async function rows(query: any): Promise<any[]> {
@@ -44,7 +44,7 @@ export async function callerOf(authorization: string | null): Promise<Caller | n
   }
   if (!orgs.length) return null;
   db.from("integ_api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id).then(() => undefined, () => undefined);
-  return { keyId: key.id, userId, superAdmin, orgs, homeOrgId: key.organization_id, used: new Set() };
+  return { keyId: key.id, userId, superAdmin, canWrite: scopes.includes(MCP_WRITE), orgs, homeOrgId: key.organization_id, used: new Set() };
 }
 
 export const actorIn = (caller: Caller, organizationId: string): Actor => ({ userId: caller.userId, organizationId, superAdmin: caller.superAdmin });

@@ -51,10 +51,11 @@ export function ClaudeTab() {
   const [name, setName] = useState("");
   const [days, setDays] = useState("90");
   const [reach, setReach] = useState<"one" | "all">("one");
+  const [may, setMay] = useState<"read" | "write">("read");
   const [key, setKey] = useState<string | null>(null);
 
   const make = useMutation({
-    mutationFn: () => create({ data: { name, days: Number(days), allOrgs: reach === "all" } }),
+    mutationFn: () => create({ data: { name, days: Number(days), allOrgs: reach === "all", canWrite: may === "write" } }),
     onSuccess: (r) => { setKey(r.key); refresh(); },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -64,7 +65,7 @@ export function ClaudeTab() {
     onError: (e: Error) => toast.error(e.message),
     onSettled: refresh,
   });
-  const start = () => { setName(""); setDays("90"); setReach("one"); setKey(null); setOpen(true); };
+  const start = () => { setName(""); setDays("90"); setReach("one"); setMay("read"); setKey(null); setOpen(true); };
   const forbidden = q.isError && q.error.message.startsWith("Forbidden");
   const address = typeof window === "undefined" ? "" : `${window.location.origin}/api/mcp`;
 
@@ -73,7 +74,7 @@ export function ClaudeTab() {
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
           <CardTitle className="flex items-center gap-2"><Bot className="h-5 w-5" /> ربط كلود</CardTitle>
-          <p className="mt-1 text-sm text-muted-foreground">كلود تبعك يقرأ الدردشات والتذاكر والحملات ويلخّصها لك. يقرأ فقط، ولا يعدّل ولا يرسل شيئاً.</p>
+          <p className="mt-1 text-sm text-muted-foreground">كلود تبعك يقرأ الدردشات والتذاكر والحملات ويلخّصها لك، ويجهّز الحملات كمسودة إذا سمحت له بالتعديل. لا يحذف شيئاً ولا يطلق حملة.</p>
         </div>
         {q.data && <Button onClick={start}>+ مفتاح لكلود</Button>}
       </CardHeader>
@@ -94,6 +95,7 @@ export function ClaudeTab() {
                     <div className="flex flex-wrap items-center gap-2 font-medium">
                       <span className="break-words">{k.name}</span>
                       {k.allOrgs && <Badge variant="secondary">كل المؤسسات</Badge>}
+                      {k.canWrite && <Badge variant="secondary">يقرأ ويعدّل</Badge>}
                       {k.revokedAt ? <Badge variant="destructive">متوقف</Badge> : ended ? <Badge variant="destructive">انتهت مدته</Badge> : null}
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
@@ -129,7 +131,7 @@ export function ClaudeTab() {
                   <li>اضغط Add، واسأل كلود: «شو صار اليوم بالسيلز؟»</li>
                 </ol>
               </div>
-              <p className="text-xs text-muted-foreground">المفتاح مثل كلمة السر: من يملكه يقرأ ما تقرأه أنت. لا ترسله لأحد.</p>
+              <p className="text-xs text-muted-foreground">المفتاح مثل كلمة السر: من يملكه يصل لما تصل إليه أنت. لا ترسله لأحد.</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -149,6 +151,17 @@ export function ClaudeTab() {
                   </Select>
                 </div>
               )}
+              <div>
+                <Label>ماذا يقدر أن يفعل</Label>
+                <Select dir="rtl" value={may} onValueChange={(v) => setMay(v as "read" | "write")}>
+                  <SelectTrigger aria-label="ماذا يقدر أن يفعل"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="read">يقرأ فقط</SelectItem>
+                    <SelectItem value="write">يقرأ ويعدّل</SelectItem>
+                  </SelectContent>
+                </Select>
+                {may === "write" && <p className="mt-2 text-xs text-muted-foreground">ينقل تذكرة، يكتب ملاحظة أو مهمة، ويجهّز قالباً أو حملة كمسودة. الإطلاق يبقى بيدك. انتبه: نقل التذكرة يشغّل الأتمتة المرتبطة بالمرحلة، كما لو نقلتها أنت.</p>}
+              </div>
               <div>
                 <Label>مدة المفتاح</Label>
                 <Select dir="rtl" value={days} onValueChange={setDays}>
