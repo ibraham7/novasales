@@ -221,7 +221,7 @@ test("the request asks Google not to keep the conversation, and the key is only 
   assert.equal(seen.init.headers["x-goog-api-key"], "SECRET");
   assert.ok(!seen.url.includes("SECRET") && !seen.init.body.includes("SECRET"));
   assert.equal(JSON.parse(seen.init.body).store, false);
-  assert.equal(requestBody({ model: "gemini-3.8-flash", system: "s", prompt: "p", media: [] }).generation_config.thinking_level, "low");
+  for (const model of ["gemini-3.5-flash-lite", "gemini-3.8-flash"]) assert.equal(requestBody({ model, system: "s", prompt: "p", media: [] }).generation_config.thinking_level, "low");
 });
 
 test("Google's errors are told apart", async () => {
