@@ -92,7 +92,6 @@ export function PipelinesPanel() {
           pipelineId: selectedId!,
           name: s.name,
           color: s.color,
-          ord: s.ord,
           probability: s.probability,
           isWon: s.is_won,
           isLost: s.is_lost,
@@ -200,7 +199,7 @@ export function PipelinesPanel() {
               </div>
 
               <div data-tour="spipe-stages" className="space-y-2">
-                {(current.stages ?? []).map((s: any, idx: number) => (
+                {(current.stages ?? []).map((s: any) => (
                   <StageRow
                     key={s.id}
                     stage={s}
@@ -219,7 +218,6 @@ export function PipelinesPanel() {
                       id: undefined,
                       name: "مرحلة جديدة",
                       color: "#94a3b8",
-                      ord: (current.stages?.length ?? 0) + 1,
                       probability: 0,
                       is_won: false,
                       is_lost: false,

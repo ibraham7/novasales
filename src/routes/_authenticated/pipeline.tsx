@@ -22,7 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getPipelinePageMeta, moveOpportunityToStage, listOpportunitiesBoard, getBoardStageCounts, reorderBoardColumn, addTicketFollowup, undoTicketFollowup, createOpportunityInStage, listOppLabels, createOppLabel, upsertStage, getOpportunityWorkspace } from "@/modules/crm";
+import { getPipelinePageMeta, moveOpportunityToStage, listOpportunitiesBoard, getBoardStageCounts, reorderBoardColumn, addTicketFollowup, undoTicketFollowup, createOpportunityInStage, listOppLabels, createOppLabel, upsertStage, reorderStages, getOpportunityWorkspace } from "@/modules/crm";
 import { getMergedChatForOpportunity } from "@/modules/messaging";
 import { setStageQualityLevel } from "@/modules/integrations/conversions.functions";
 import { QUALITY_LEVELS, QUALITY_LEVEL_KEYS, type QualityLevel } from "@/modules/integrations/conversion-model";
@@ -43,6 +43,9 @@ import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-
 import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
 import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, floatsUnreadFirst, isBoardSort, isContactSort, parseAmount, placeInColumn, sortByContact, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
+import { StageDragHandle } from "@/components/crm/stage-drag-handle";
+import { stageOrderEffect, stageOrderProblem } from "@/modules/crm/stage-order";
+import { askConfirm } from "@/components/ui/confirm-dialog";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -353,7 +356,6 @@ function PipelinePage() {
           pipelineId: v.stage.pipeline_id,
           name: v.name,
           color: v.stage.color,
-          ord: v.stage.ord,
           probability: v.stage.probability,
           isWon: v.stage.is_won,
           isLost: v.stage.is_lost,
@@ -391,6 +393,43 @@ function PipelinePage() {
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["pipeline-page-meta"] }),
   });
+
+  const saveStageOrder = useServerFn(reorderStages);
+  const stageOrderMut = useMutation({
+    mutationFn: (v: { pipelineId: string; stages: any[] }) =>
+      saveStageOrder({ data: { pipelineId: v.pipelineId, orderedIds: v.stages.map((s) => s.id) } }),
+    // The column lands at once; it goes back if the save fails.
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ["pipeline-page-meta"] });
+      const previous = qc.getQueryData(["pipeline-page-meta"]);
+      qc.setQueryData(["pipeline-page-meta"], (data: any) =>
+        !data?.pipelines
+          ? data
+          : { ...data, pipelines: data.pipelines.map((pipe: any) => (pipe.id === v.pipelineId ? { ...pipe, stages: v.stages } : pipe)) },
+      );
+      return { previous };
+    },
+    onSuccess: () => toast.success("تم حفظ ترتيب المراحل"),
+    onError: (e: Error, _v, context) => {
+      if (context?.previous !== undefined) qc.setQueryData(["pipeline-page-meta"], context.previous);
+      toast.error(e.message);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["pipeline-page-meta"] });
+      void qc.invalidateQueries({ queryKey: ["pipelines"] });
+    },
+  });
+  const dropStage = async (draggedId: string, targetId: string, after: boolean) => {
+    if (!currentPipe) return;
+    const ids = placeInColumn(stages.map((s) => s.id as string), draggedId, targetId, after);
+    if (!ids) return;
+    const next = ids.map((id) => stages.find((s) => s.id === id));
+    const problem = stageOrderProblem(stages, next);
+    if (problem) return void toast.error(problem);
+    const effect = stageOrderEffect(stages, next);
+    if (effect && !(await askConfirm({ title: "تغيير ترتيب المراحل؟", description: effect, confirmLabel: "غيّر الترتيب" }))) return;
+    stageOrderMut.mutate({ pipelineId: currentPipe.id, stages: next });
+  };
 
   const saveQuality = useServerFn(setStageQualityLevel);
   const qualityMut = useMutation({
@@ -437,7 +476,6 @@ function PipelinePage() {
           pipelineId: pipelineId!,
           name: v.name,
           color: "#94a3b8",
-          ord: ((pipesQ.data?.find((p: any) => p.id === pipelineId)?.stages?.length as number | undefined) ?? 0) + 1,
           probability: 0,
           isWon: false,
           isLost: false,
@@ -511,7 +549,7 @@ function PipelinePage() {
 
   const canRedistribute = (permsQ.data ?? []).includes("crm.leads.assign");
   // The first working stage (not won/lost) of the pipeline on screen: where imported tickets land.
-  const firstOpenStage = [...stages].filter((st: any) => !st.is_won && !st.is_lost).sort((a: any, b: any) => (a.ord ?? 0) - (b.ord ?? 0))[0];
+  const firstOpenStage = stages.find((st: any) => !st.is_won && !st.is_lost);
   const canAssignTickets = ["crm.leads.assign", "opportunities.assign", "org.manage", "crm.pipelines.manage"].some((p) => (permsQ.data ?? []).includes(p));
   const conflictsQ = useAgentConflicts(canAssignTickets);
   const conflictCount = conflictsQ.data?.conflicts?.length ?? 0;
@@ -985,6 +1023,8 @@ function PipelinePage() {
               loading={boardQ.isLoading && !boardQ.data}
               members={members}
               canManageStages={canManageStages}
+              onStageDrop={metaQ.data?.canOrderStages && stages.length > 1 ? (targetId, after) => void dropStage(s.id, targetId, after) : undefined}
+              stageDropBusy={stageOrderMut.isPending}
               onAdd={canAddTicket ? () => setAddStage(s) : undefined}
               isDragOver={dragOver === s.id}
               onDragOver={() => setDragOver(s.id)}
@@ -1026,6 +1066,8 @@ function KanbanColumn({
   loading,
   members,
   canManageStages,
+  onStageDrop,
+  stageDropBusy,
   onAdd,
   isDragOver,
   onDragOver,
@@ -1057,6 +1099,9 @@ function KanbanColumn({
   stages: any[];
   onMove: (oppId: string, stageId: string) => void;
   canManageStages: boolean;
+  /** The column was dropped before or after another stage; unset for whoever may not order the stages. */
+  onStageDrop?: (targetId: string, after: boolean) => void;
+  stageDropBusy?: boolean;
   onAdd?: () => void;
   isDragOver: boolean;
   onDragOver: () => void;
@@ -1086,6 +1131,7 @@ function KanbanColumn({
   return (
     <div
       data-stage-id={stage.id}
+      data-stage-column={stage.id}
       data-stage-name={stage.name}
       className={cn(
         "bg-muted rounded-xl border border-border/80 shadow-sm p-3 flex flex-col min-h-0 transition-colors",
@@ -1107,6 +1153,7 @@ function KanbanColumn({
       </div>
       <div data-tour="stage-header" className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-border shrink-0">
         <div className="flex items-center gap-2 min-w-0">
+          {onStageDrop && <StageDragHandle name={stage.name} disabled={stageDropBusy} onDrop={onStageDrop} />}
           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color }} />
           <StageNameEditor stage={stage} canEdit={canManageStages} onRename={onRename} />
         </div>

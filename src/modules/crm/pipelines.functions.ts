@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
+import { canOrderStages, stageOrderProblem } from "./stage-order";
 
 async function managementContext() {
   const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
@@ -176,7 +177,6 @@ export const upsertStage = createServerFn({ method: "POST" })
           .string()
           .regex(/^#[0-9a-fA-F]{6}$/)
           .default("#94a3b8"),
-        ord: z.number().int().min(0).max(1000),
         probability: z.number().int().min(0).max(100).default(0),
         isWon: z.boolean().default(false),
         isLost: z.boolean().default(false),
@@ -191,11 +191,11 @@ export const upsertStage = createServerFn({ method: "POST" })
       pipeline_id: data.pipelineId,
       name: data.name,
       color: data.color,
-      ord: data.ord,
       probability: data.probability,
       is_won: data.isWon,
       is_lost: data.isLost,
     };
+    // A stage's place changes only through reorderStages, so saving its name or color never puts it back where it was.
     if (data.id) {
       // The pipeline is already checked against the organization, so filtering the update by that
       // pipeline keeps a stage from moving to another pipeline without a separate lookup first
@@ -210,9 +210,15 @@ export const upsertStage = createServerFn({ method: "POST" })
       if (!updated?.length) throw new Error("المرحلة غير موجودة ضمن هذا القمع");
       return { ok: true, id: data.id };
     }
+    const { data: others, error: othersError } = await db
+      .from("crm_pipeline_stages")
+      .select("ord")
+      .eq("pipeline_id", data.pipelineId);
+    if (othersError) throw new Error(othersError.message);
+    const last = Math.max(0, ...(others ?? []).map((s: any) => Number(s.ord ?? 0)));
     const { data: inserted, error } = await db
       .from("crm_pipeline_stages")
-      .insert(row)
+      .insert({ ...row, ord: last + 1 })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
@@ -235,30 +241,39 @@ export const deleteStage = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Saves the stages in this order (every stage of the pipeline, first to last). Super admin and general supervisor only. */
 export const reorderStages = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z
-      .object({
-        pipelineId: z.string().uuid(),
-        order: z.array(z.object({ id: z.string().uuid(), ord: z.number().int().min(0) })),
-      })
-      .parse(d),
+    z.object({ pipelineId: z.string().uuid(), orderedIds: z.array(z.string().uuid()).min(1).max(200) }).parse(d),
   )
   .handler(async ({ data }) => {
-    const { db, organizationId } = await managementContext();
-    await assertPipeline(db, organizationId, data.pipelineId);
-    for (const r of data.order) {
-      const stage = await assertStage(db, organizationId, r.id);
-      if (stage.pipeline_id !== data.pipelineId) throw new Error("المرحلة ليست ضمن هذا القمع");
-    }
+    const { getWorkspaceAccess } = await import("@/platform/rbac/rbac.server");
+    const { supabaseAdmin } = await import("@/platform/workspace/workspace.server");
+    const db = supabaseAdmin as any;
+    const access = await getWorkspaceAccess();
+    if (!canOrderStages(access)) throw new Error("ترتيب المراحل للسوبر أدمن والمشرف العام فقط");
+    await assertPipeline(db, access.organizationId, data.pipelineId);
+    const { data: rows, error } = await db
+      .from("crm_pipeline_stages")
+      .select("id,name,ord,is_won,is_lost")
+      .eq("pipeline_id", data.pipelineId)
+      .order("ord", { ascending: true });
+    if (error) throw new Error(error.message);
+    const before = (rows ?? []) as any[];
+    const byId = new Map(before.map((s) => [s.id, s]));
+    const after = [...new Set(data.orderedIds)].map((id) => byId.get(id)).filter(Boolean);
+    // Someone added or deleted a stage meanwhile: saving would leave a stage without a place.
+    if (after.length !== before.length || data.orderedIds.length !== before.length)
+      throw new Error("تغيّرت المراحل قبل الحفظ، جرّب مرة ثانية");
+    const problem = stageOrderProblem(before, after);
+    if (problem) throw new Error(problem);
     const results = await Promise.all(
-      data.order.map((r) =>
-        db
-          .from("crm_pipeline_stages")
-          .update({ ord: r.ord })
-          .eq("id", r.id)
-          .eq("pipeline_id", data.pipelineId),
-      ),
+      after
+        .map((stage, i) => ({ stage, ord: i + 1 }))
+        .filter(({ stage, ord }) => stage.ord !== ord)
+        .map(({ stage, ord }) =>
+          db.from("crm_pipeline_stages").update({ ord }).eq("id", stage.id).eq("pipeline_id", data.pipelineId),
+        ),
     );
     for (const result of results) if (result.error) throw new Error(result.error.message);
     return { ok: true };
