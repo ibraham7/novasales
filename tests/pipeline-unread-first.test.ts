@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
 import { fakeDb } from "./helpers/fake-db.ts";
+import * as boardMoney from "../src/modules/crm/board-money.ts";
 
 const source = readFileSync(new URL("../src/modules/crm/pipeline.functions.ts", import.meta.url), "utf8").replace(/import\("([^"]+)"\)/g, (_, path) => `Promise.resolve(__deps[${JSON.stringify(path)}])`);
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -34,7 +35,7 @@ function setup() {
     return builder;
   };
   const exports: any = {};
-  vm.runInNewContext(code, { exports, require: (name: string) => (name === "@tanstack/react-start" ? { createServerFn } : { z }), __deps: {
+  vm.runInNewContext(code, { exports, require: (name: string) => (name === "@tanstack/react-start" ? { createServerFn } : name === "./board-money" ? boardMoney : { z }), __deps: {
     "@/platform/workspace/workspace.server": { supabaseAdmin: db, getWorkspace: async () => access },
     "@/platform/rbac/rbac.server": { requireAnyPermission: async () => access, getWorkspaceAccess: async () => access },
     "@/platform/rbac/data-scope.server": { getOpportunityVisibility: () => "all" },
@@ -59,4 +60,17 @@ test("with the option, a ticket with a new message comes along even when it is o
 test("another organization's unread tickets never come in", async () => {
   const rows = await setup()({ data: { perStage: 2, withUnread: true } });
   assert.ok(!ids(rows).includes("t4"));
+});
+
+test("by last contact, a stage brings the right tickets even when they are not among its newest", async () => {
+  const oldest = await setup()({ data: { perStage: 1, sort: "contact_oldest" } });
+  assert.equal(ids(oldest), "t2");
+  const newest = await setup()({ data: { perStage: 1, sort: "contact_newest" } });
+  assert.equal(ids(newest), "t3");
+  // t1 has no chat: it comes after the others, whichever way
+  for (const sort of ["contact_oldest", "contact_newest"]) {
+    const all = await setup()({ data: { perStage: 10, sort } });
+    assert.equal(ids(all), "t1,t2,t3", "never another organization's ticket");
+    assert.equal(all.at(-1).id, "t1");
+  }
 });

@@ -41,7 +41,7 @@ import { TicketValueField } from "@/components/crm/ticket-value-field";
 import { ConflictsDialog, useAgentConflicts, useConflictOpportunityIds } from "@/components/pipeline-admin/conflicts-dialog";
 import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-dialog";
 import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
-import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, floatsUnreadFirst, isBoardSort, parseAmount, placeInColumn, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
+import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, floatsUnreadFirst, isBoardSort, isContactSort, parseAmount, placeInColumn, sortByContact, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { startDragAutoscroll } from "@/lib/drag-autoscroll";
 import { Textarea } from "@/components/ui/textarea";
@@ -623,6 +623,7 @@ function PipelinePage() {
     });
     // The latest moves first: also right after a move, before the board has been read again.
     if (sort === "stage_entered") for (const [stageId, arr] of map) map.set(stageId, sortByStageEntered(arr));
+    if (isContactSort(sort)) for (const [stageId, arr] of map) map.set(stageId, sortByContact(arr, sort));
     // A hand-made order, or «last moved first», is the person's own choice: floating the tickets with new messages to the top would put a
     // ticket back where it was the moment it is dropped between two others.
     if (unreadOnTop) for (const [stageId, arr] of map) map.set(stageId, floatUnreadFirst(arr));
