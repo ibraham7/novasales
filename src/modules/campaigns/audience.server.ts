@@ -11,6 +11,8 @@ export interface AudienceFilter {
   contact_ids?: string[];
   /** Whoever got one of these earlier campaigns is left out. */
   exclude_campaign_ids?: string[];
+  /** The numbers the campaign sends from, when there is more than one (see senders-core). */
+  send_from?: string[];
 }
 export interface AudienceRecipient {
   contact_id: string;
@@ -134,7 +136,7 @@ export async function resolveAudienceWithSkipped(
 }
 export async function previewAudience(org: string, filter: AudienceFilter) {
   const { recipients, unknownNumbers, excluded } = await resolveAudienceWithSkipped(org, filter);
-  return { count: recipients.length, sample: recipients.slice(0, 10), unknownNumbers, excluded };
+  return { count: recipients.length, sample: recipients.slice(0, 10), unknownNumbers, excluded, contactIds: recipients.map((r) => r.contact_id) };
 }
 export function estimateSendTime(count: number, perMinute: number) {
   const minutes = Math.ceil(count / Math.max(1, perMinute));

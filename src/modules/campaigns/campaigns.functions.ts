@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
 import { campaignAccess, ownCampaign, checked, allRows } from "./access.server";
+import { senderIds } from "./senders-core";
 
 const AudienceSchema = z
   .object({
@@ -12,6 +13,18 @@ const AudienceSchema = z
     exclude_campaign_ids: z.array(z.string().uuid()).max(50).optional(),
   })
   .partial();
+const NumbersSchema = z.array(z.string().uuid()).min(1, "اختر رقم واتساب واحدًا على الأقل").max(50);
+
+/** The chosen numbers, each connected and of this organization, in the order they were chosen. */
+async function connectedNumbers(db: any, organizationId: string, ids: string[]) {
+  const wanted = [...new Set(ids)];
+  const rows = await checked<any[]>(db.from("msg_channel_accounts").select("id,display_name,status").eq("organization_id", organizationId).in("id", wanted));
+  const accounts = wanted.map((id) => rows.find((r) => r.id === id));
+  if (accounts.some((a) => !a)) throw new Error("اختر حساب واتساب متصلًا تابعًا لمؤسستك");
+  const off = accounts.filter((a) => a.status !== "connected");
+  if (off.length) throw new Error(`هذه الأرقام غير متصلة: ${off.map((a) => a.display_name).join("، ")}`);
+  return accounts as { id: string; display_name: string }[];
+}
 
 export const listCampaigns = createServerFn({ method: "GET" }).handler(async () => {
   const { organizationId, db, canManage, canSend } = await campaignAccess();
@@ -42,7 +55,10 @@ export const getCampaign = createServerFn({ method: "GET" })
     const excluded = excludedIds.length
       ? await checked<any[]>(db.from("cmp_campaigns").select("id,name").eq("organization_id", organizationId).in("id", excludedIds))
       : [];
-    return { campaign: c, recipients, excluded: excluded.map((e) => e.name as string) };
+    const numbers = senderIds(c);
+    const accounts = await checked<any[]>(db.from("msg_channel_accounts").select("id,display_name").eq("organization_id", organizationId).in("id", numbers));
+    const senders = numbers.map((id) => ({ id, name: (accounts.find((a) => a.id === id)?.display_name ?? "رقم محذوف") as string }));
+    return { campaign: c, recipients, excluded: excluded.map((e) => e.name as string), senders };
   });
 
 export const previewCampaignAudience = createServerFn({ method: "POST" })
@@ -51,15 +67,27 @@ export const previewCampaignAudience = createServerFn({ method: "POST" })
       .object({
         audience_filter: AudienceSchema,
         throttle_per_minute: z.number().int().min(1).max(1000).default(20),
+        channel_account_ids: NumbersSchema.optional(),
       })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const { organizationId } = await campaignAccess("manage");
+    const { organizationId, db } = await campaignAccess("manage");
     const { previewAudience, estimateSendTime } = await import("./audience.server");
-    const preview = await previewAudience(organizationId, data.audience_filter as any);
+    const { contactIds, ...preview } = await previewAudience(organizationId, data.audience_filter as any);
+    // How many customers each number writes to, before anything is saved.
+    let senders: { id: string; name: string; count: number; fresh: number }[] = [];
+    if ((data.channel_account_ids?.length ?? 0) > 1) {
+      const accounts = await connectedNumbers(db, organizationId, data.channel_account_ids!);
+      const { assignSenders } = await import("./senders.server");
+      const choices = [...(await assignSenders(organizationId, contactIds, accounts.map((a) => a.id))).values()];
+      senders = accounts.map((a) => {
+        const own = choices.filter((c) => c.accountId === a.id);
+        return { id: a.id, name: a.display_name, count: own.length, fresh: own.filter((c) => c.why !== "chat").length };
+      });
+    }
     const eta = estimateSendTime(preview.count, data.throttle_per_minute);
-    return { count: preview.count, sample: preview.sample, eta, unknownNumbers: preview.unknownNumbers, excluded: preview.excluded };
+    return { count: preview.count, sample: preview.sample, eta, unknownNumbers: preview.unknownNumbers, excluded: preview.excluded, senders };
   });
 
 /** Imports cleaned numbers from an Excel/CSV file as contacts and returns their ids for the campaign. */
@@ -122,7 +150,8 @@ export const saveCampaign = createServerFn({ method: "POST" })
       .object({
         id: z.string().uuid().optional(),
         name: z.string().trim().min(1).max(200),
-        channel_account_id: z.string().uuid(),
+        /** One number, or several: then every customer gets it from the number they talk to. */
+        channel_account_ids: NumbersSchema,
         template_id: z.string().uuid(),
         audience_filter: AudienceSchema,
         throttle_per_minute: z.number().int().min(1).max(1000).default(20),
@@ -148,16 +177,7 @@ export const saveCampaign = createServerFn({ method: "POST" })
       const known = await checked<any[]>(db.from("cmp_campaigns").select("id").eq("organization_id", organizationId).in("id", excluded));
       if (known.length !== excluded.length || excluded.includes(data.id ?? "")) throw new Error("إحدى الحملات المستثناة لم تعد موجودة؛ حدّث الصفحة");
     }
-    const account = await checked<any>(
-      db
-        .from("msg_channel_accounts")
-        .select("id,status")
-        .eq("id", data.channel_account_id)
-        .eq("organization_id", organizationId)
-        .maybeSingle(),
-    );
-    if (!account || account.status !== "connected")
-      throw new Error("اختر حساب واتساب متصلًا تابعًا لمؤسستك");
+    const accounts = await connectedNumbers(db, organizationId, data.channel_account_ids);
     const { data: tpl } = await db
       .from("cmp_templates")
       .select("version,body,media_url")
@@ -166,14 +186,14 @@ export const saveCampaign = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!tpl) throw new Error("القالب غير موجود في مؤسستك");
     const { assertNumberCanSend } = await import("./attachment.server");
-    await assertNumberCanSend(data.channel_account_id, tpl.media_url);
+    for (const a of accounts) await assertNumberCanSend(a.id, tpl.media_url);
     const row: Record<string, any> = {
       organization_id: organizationId,
       name: data.name,
-      channel_account_id: data.channel_account_id,
+      channel_account_id: accounts[0]!.id,
       template_id: data.template_id,
       template_version: tpl?.version ?? 1,
-      audience_filter: data.audience_filter,
+      audience_filter: { ...data.audience_filter, ...(accounts.length > 1 ? { send_from: accounts.map((a) => a.id) } : {}) },
       throttle_per_minute: data.throttle_per_minute,
       scheduled_at: data.scheduled_at ?? null,
     };
@@ -222,17 +242,9 @@ export const launchCampaign = createServerFn({ method: "POST" })
     const vars = [...String(tpl.body).matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]);
     if (vars.some((v) => v !== "name"))
       throw new Error("قوالب الحملات تدعم متغير {{name}} فقط حاليًا");
-    const account = await checked<any>(
-      db
-        .from("msg_channel_accounts")
-        .select("status")
-        .eq("id", c.channel_account_id)
-        .eq("organization_id", organizationId)
-        .single(),
-    );
-    if (account.status !== "connected") throw new Error("جلسة واتساب غير متصلة");
+    const accounts = await connectedNumbers(db, organizationId, senderIds(c));
     const { assertNumberCanSend } = await import("./attachment.server");
-    await assertNumberCanSend(c.channel_account_id, tpl.media_url);
+    for (const a of accounts) await assertNumberCanSend(a.id, tpl.media_url);
     await checked(
       db
         .from("cmp_campaigns")

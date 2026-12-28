@@ -5,6 +5,8 @@ import { INTERRUPTED } from "./exclude-core";
 import { catchUpStatus } from "./recipient-status.server";
 import { ensureActionsRegistered, getAction } from "@/modules/workflow/actions/registry.server";
 import { campaignPacing, retryDelayMinutes } from "./pacing";
+import { senderIds } from "./senders-core";
+import { assignSenders, claimInTurns, failDeletedNumbers, restNumber, splitSenders, waitingNote } from "./senders.server";
 import { dayStart, daysSince, decideNext, parseSchedule } from "./send-schedule";
 const db = supabaseAdmin as any;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,8 +53,13 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
           .eq("status", "sending")
           .lt("claimed_at", new Date(Date.now() - 600000).toISOString()),
       );
+      // Several numbers: every customer is written to by one of them, decided once, when the campaign starts.
+      const numbers = senderIds(c);
+      const several = numbers.length > 1;
       if (!c.audience_ready) {
         const audience = await resolveAudience(org, c.audience_filter ?? {});
+        const senders = several ? await assignSenders(org, audience.map((r) => r.contact_id), numbers) : null;
+        if (senders && audience.some((r) => !senders.has(r.contact_id))) throw new Error("أرقام هذه الحملة لم تعد موجودة");
         for (let i = 0; i < audience.length; i += 200)
           await checked(
             db.from("cmp_recipients").upsert(
@@ -61,7 +68,7 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
                 campaign_id: c.id,
                 contact_id: r.contact_id,
                 phone: r.phone,
-                variables: { name: r.display_name },
+                variables: { name: r.display_name, ...(senders ? { account_id: senders.get(r.contact_id)!.accountId } : {}) },
                 status: "queued",
               })),
               { onConflict: "campaign_id,phone", ignoreDuplicates: true },
@@ -76,8 +83,10 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
         );
       }
       const { pickBestAccountForOutreach } = await import("@/modules/risk/risk.server");
-      const account = await pickBestAccountForOutreach(org, [c.channel_account_id]);
-      if (!account) continue;
+      const split = several ? await splitSenders(org, numbers) : null;
+      if (split?.gone.length) await failDeletedNumbers(org, c.id, split.gone);
+      const account = several ? null : await pickBestAccountForOutreach(org, [c.channel_account_id]);
+      if (!several && !account) continue;
       // A slow schedule (a daily limit inside a window of hours): one message at a time, with a random gap
       // that spreads the day's messages over the window; outside the window or past the limit the campaign
       // simply waits for the next opening. Without a schedule: spread over the minute as before.
@@ -104,14 +113,16 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
       }
       // Messages are spread over the minute with a random gap, never sent in one burst.
       const pacing = paced ? { batch: 1, budgetMs: 50000, gapMs: () => 0 } : campaignPacing(c.throttle_per_minute);
-      let batch = await checked<any[]>(
-        db.rpc("cmp_claim_recipients", {
-          p_id: c.id,
-          p_org: org,
-          p_token: token,
-          p_limit: pacing.batch,
-        }),
-      );
+      let batch = split
+        ? await claimInTurns(org, c.id, split.ready, pacing.batch)
+        : await checked<any[]>(
+            db.rpc("cmp_claim_recipients", {
+              p_id: c.id,
+              p_org: org,
+              p_token: token,
+              p_limit: pacing.batch,
+            }),
+          );
       // Numbers on the organization's «do not send» list are skipped, in every kind of campaign.
       const { blockedPhones } = await import("@/modules/marketing/outbound-core");
       let blocked = new Set<string>();
@@ -148,7 +159,15 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
           : Promise.resolve();
       let waiting: { reason: string; minutes: number } | null = null;
       let sentHere = 0;
+      const rested = new Set<string>();
       for (const [index, r] of batch.entries()) {
+        const { account_id: ownNumber, ...variables } = (r.variables ?? {}) as Record<string, unknown>;
+        const from = several ? String(ownNumber ?? "") : account!;
+        // This number reached a limit a moment ago: its customers wait for it, the other numbers go on.
+        if (rested.has(from)) {
+          await requeue([r.id]);
+          continue;
+        }
         if (index > 0) {
           if (Date.now() - started > pacing.budgetMs) {
             await requeue(batch.slice(index).map((x) => x.id));
@@ -184,13 +203,13 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
           result = await handler(
             {
               channel: "whatsapp",
-              channel_account_id: account,
+              channel_account_id: from,
               risk_source: "campaign",
               phone: r.phone,
               contact_id: r.contact_id,
               template_id: c.template_id,
               template_version: c.template_version,
-              variables: r.variables,
+              variables,
             },
             {
               organizationId: org,
@@ -206,6 +225,12 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
         // A protection limit of the number (per hour, per day, new chats, new number): the message
         // waits for a later run instead of failing, together with the rest of this batch.
         const delay = result.ok ? null : retryDelayMinutes(result.error);
+        if (delay !== null && several) {
+          await requeue([r.id]);
+          restNumber(from, delay);
+          rested.add(from);
+          continue;
+        }
         if (delay !== null) {
           await requeue(batch.slice(index).map((x) => x.id));
           waiting = { reason: String(result.error), minutes: delay };
@@ -269,7 +294,10 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
       }
       if (paced && sentHere)
         await checked(db.from("cmp_campaigns").update({ next_batch_at: new Date(Date.now() + paced.gapMs).toISOString() }).eq("id", c.id).eq("organization_id", org));
-      if (sentHere && c.error)
+      if (split) {
+        const note = await waitingNote(org, c.id, rested.size ? (await splitSenders(org, numbers)).waiting : split.waiting);
+        if (note !== (c.error ?? null)) await checked(db.from("cmp_campaigns").update({ error: note }).eq("id", c.id).eq("organization_id", org));
+      } else if (sentHere && c.error)
         await checked(db.from("cmp_campaigns").update({ error: null }).eq("id", c.id).eq("organization_id", org));
       const pending = await checked<any[]>(
         db
