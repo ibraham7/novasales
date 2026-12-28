@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
 import { fakeDb } from "./helpers/fake-db.ts";
+import * as mcpScopes from "../src/modules/mcp/scopes.ts";
 import * as scopes from "../src/modules/integrations/api-scopes.ts";
 
 const KEY = "00000000-0000-0000-0000-0000000000a1";
@@ -21,7 +22,7 @@ function setup(file: string, permissions: string[]) {
     return builder;
   };
   const exports: any = {};
-  vm.runInNewContext(code, { exports, Date, require: (name: string) => (name === "@tanstack/react-start" ? { createServerFn } : name === "./api-scopes" ? scopes : { z }), __deps: {
+  vm.runInNewContext(code, { exports, Date, require: (name: string) => (name === "@tanstack/react-start" ? { createServerFn } : name === "./api-scopes" ? scopes : name === "@/modules/mcp/scopes" ? mcpScopes : { z }), __deps: {
     "@/integrations/supabase/client.server": { supabaseAdmin: db },
     "@/platform/workspace/workspace.server": { supabaseAdmin: db, getWorkspace: async () => access },
     "@/platform/rbac/rbac.server": { requireAnyPermission: async (any: string[]) => { if (!any.some((p) => permissions.includes(p))) throw new Error("Forbidden: missing permission"); return access; } },

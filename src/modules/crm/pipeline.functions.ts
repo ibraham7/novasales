@@ -36,32 +36,6 @@ async function readByIds(db: any, table: string, select: string, ids: string[], 
   return pages.flat();
 }
 
-// Every row of a query, a page at a time (the database returns at most 1000 per read).
-async function readPages(page: () => any): Promise<any[]> {
-  const out: any[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const rows = await checkedRows(page().order("id").range(offset, offset + 999));
-    out.push(...rows);
-    if (rows.length < 1000) return out;
-  }
-}
-
-/** When each ticket's customer last wrote or was written to: the latest message over all the ticket's chats. */
-async function lastContactByTicket(db: any, organizationId: string): Promise<Map<string, string>> {
-  const [links, sessions] = await Promise.all([
-    readPages(() => db.from("crm_opportunity_sessions").select("opportunity_id,session_ref").eq("organization_id", organizationId)),
-    readPages(() => db.from("msg_sessions").select("id,last_message_at").eq("organization_id", organizationId)),
-  ]);
-  const at = new Map<string, string>(sessions.filter((s) => s.last_message_at).map((s) => [s.id, s.last_message_at]));
-  const last = new Map<string, string>();
-  for (const l of links) {
-    const time = at.get(l.session_ref);
-    const had = last.get(l.opportunity_id);
-    if (time && (!had || Date.parse(time) > Date.parse(had))) last.set(l.opportunity_id, time);
-  }
-  return last;
-}
-
 export const getPipelinePageMeta = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin, getWorkspace } = await import("@/platform/workspace/workspace.server");
   const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
@@ -174,6 +148,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
     // The last message's time is not on the ticket, so the database cannot order by it: the order is worked out here over every ticket of
     // the stage (not over the few it shows), then only the first few are read in full.
     const loadByContact = async (sort: "contact_newest" | "contact_oldest") => {
+      const { lastContactByTicket, readPages } = await import("./last-contact.server");
       const [tickets, last] = await Promise.all([readPages(() => inView("id,stage_id,opened_at")), lastContactByTicket(db, organizationId)]);
       const newestFirst = tickets
         .map((t) => ({ ...t, last_message_at: last.get(t.id) }))

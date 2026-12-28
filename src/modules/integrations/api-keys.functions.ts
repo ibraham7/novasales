@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
 import { API_SCOPES } from "./api-scopes";
+import { isMcpKey } from "@/modules/mcp/scopes";
 
 const ScopeSchema = z.array(z.enum(API_SCOPES)).min(1).max(30);
 
@@ -23,7 +24,8 @@ export const listApiKeys = createServerFn({ method: "GET" }).handler(async () =>
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return data ?? [];
+  // Keys made for Claude have their own tab.
+  return (data ?? []).filter((k: any) => !isMcpKey(k.scopes));
 });
 
 export const createApiKey = createServerFn({ method: "POST" })
