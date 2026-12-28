@@ -34,6 +34,18 @@ async function lidIdentifiers(org: string) {
   return new Set(sessions.map((s) => String(s.peer_identifier).split("@")[0]));
 }
 
+/**
+ * The WhatsApp numbers linked to the organization itself. They can be saved as customers too (someone tried a message between two of
+ * them), and lists made by stage or kind of customer must not write to them. A person chosen by hand always stays.
+ */
+async function ownNumbers(org: string): Promise<Set<string>> {
+  const accounts = await checked<any[]>(db.from("msg_channel_accounts").select("id,identifier").eq("organization_id", org));
+  if (!accounts.length) return new Set();
+  const linked = await checked<any[]>(db.from("plugin_whatsapp_evolution_instances").select("phone_number").in("channel_account_id", accounts.map((a) => a.id)));
+  const digits = [...accounts.map((a) => a.identifier), ...linked.map((l) => l.phone_number)].map((x) => String(x ?? "").split(/[@:]/)[0]!.replace(/[\s+()-]/g, ""));
+  return new Set(digits.filter((d) => /^\d{7,15}$/.test(d)));
+}
+
 /** The campaigns of a «إرسال للمتبقي» chain. Asked again at every send, so two of them prepared on the same day never reach one person twice. */
 async function chainOf(org: string, root?: string): Promise<string[]> {
   if (!root) return [];
@@ -129,6 +141,7 @@ export async function resolveAudienceWithSkipped(
   );
   const byId = new Map(contacts.map((c) => [c.id, c]));
   const lids = await lidIdentifiers(org);
+  const own = filter.contact_ids ? new Set<string>() : await ownNumbers(org);
   const unknown = new Set<string>();
   const phones = new Set<string>(),
     seen = new Set<string>();
@@ -145,6 +158,7 @@ export async function resolveAudienceWithSkipped(
       !allowed.has(p.contact_id) ||
       seen.has(p.contact_id) ||
       phones.has(phone) ||
+      own.has(phone) ||
       !/^\d{7,15}$/.test(phone)
     )
       continue;
@@ -223,6 +237,14 @@ export async function importAudienceContacts(org: string, rows: { phone: string;
 }
 
 /** Contacts with a WhatsApp number matching a name or number, for choosing campaign recipients. */
+export async function contactNames(org: string, ids: string[]): Promise<Record<string, string>> {
+  const [contacts, points] = await Promise.all([
+    checked<any[]>(db.from("crm_contacts").select("id,display_name,full_name").eq("organization_id", org).in("id", ids)),
+    checked<any[]>(db.from("crm_contact_points").select("contact_id,identifier").eq("organization_id", org).eq("channel_type", "whatsapp").in("contact_id", ids).order("is_primary", { ascending: false })),
+  ]);
+  const phone = (id: string) => String(points.find((p) => p.contact_id === id)?.identifier ?? "").split("@")[0]!;
+  return Object.fromEntries(contacts.map((c) => [c.id, String(c.display_name || c.full_name || phone(c.id))]));
+}
 export async function searchAudienceContacts(org: string, search: string) {
   const term = search.trim().replace(/[%_,()]/g, "");
   const digits = term.replace(/[^0-9٠-٩]/g, "").replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
@@ -288,7 +310,7 @@ export async function stageContacts(org: string, stageIds: string[], minDays: nu
     contacts.push(...(await checked<any[]>(db.from("crm_contacts").select("id,display_name,full_name").eq("organization_id", org).in("id", part))));
     points.push(...(await checked<any[]>(db.from("crm_contact_points").select("contact_id,identifier,is_primary").eq("organization_id", org).eq("channel_type", "whatsapp").in("contact_id", part).order("is_primary", { ascending: false }))));
   }
-  const lids = await lidIdentifiers(org);
+  const [lids, own] = await Promise.all([lidIdentifiers(org), ownNumbers(org)]);
   const nameOf = new Map(contacts.map((c) => [c.id, (c.display_name ?? c.full_name ?? null) as string | null]));
   const stageOf = new Map(stages.map((s) => [s.id, s.name as string]));
   // The first usable number: a hidden WhatsApp id next to a real number does not leave the person out.
@@ -297,9 +319,10 @@ export async function stageContacts(org: string, stageIds: string[], minDays: nu
     const phone = String(p.identifier ?? "").split("@")[0]!.replace(/\D/g, "");
     if (!phoneOf.has(p.contact_id) && /^\d{7,15}$/.test(phone) && !lids.has(phone) && !looksLikeLid(phone)) phoneOf.set(p.contact_id, phone);
   }
-  const out = found.flatMap((s) => {
+  const people = found.filter((s) => !own.has(phoneOf.get(s.contactId) ?? ""));
+  const out = people.flatMap((s) => {
     const phone = phoneOf.get(s.contactId);
     return phone ? [{ id: s.contactId, name: nameOf.get(s.contactId) ?? null, phone, days: s.days, stage: stageOf.get(s.stageId ?? "") ?? "" }] : [];
   });
-  return { contacts: out, noNumber: found.length - out.length };
+  return { contacts: out, noNumber: people.length - out.length };
 }

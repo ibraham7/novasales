@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { FileSpreadsheet, Search, Users, X } from "lucide-react";
-import { importCampaignAudience, listReachedCampaigns, listStageContacts, searchCampaignContacts } from "@/modules/campaigns";
+import { campaignContactNames, importCampaignAudience, listReachedCampaigns, listStageContacts, searchCampaignContacts } from "@/modules/campaigns";
 import { listPipelines } from "@/modules/crm";
 import { audienceFromRows, parseCsv, readAudienceFile, type AudienceFileResult } from "@/modules/campaigns/audience-file";
 import { isClosedStage } from "@/modules/campaigns/stuck-core";
@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -190,6 +191,11 @@ function ContactsAudience({ selected, onChange }: { selected: string[]; onChange
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [names, setNames] = useState<Record<string, string>>({});
+  // People chosen before (a draft, or «إرسال للمتبقي»): only their ids are known here, so the names shown are asked for.
+  const namesFn = useServerFn(campaignContactNames);
+  const unnamed = selected.slice(0, 12).filter((id) => !names[id]);
+  const namesQ = useQuery({ queryKey: ["campaign-contact-names", unnamed.join()], queryFn: () => namesFn({ data: { ids: unnamed } }), enabled: unnamed.length > 0, placeholderData: (old) => old });
+  const nameOf = (id: string) => names[id] || namesQ.data?.[id] || (namesQ.isFetching ? "…" : "جهة اتصال");
   // The results close after a choice and open again when searching.
   const [open, setOpen] = useState(selected.length === 0);
   useEffect(() => {
@@ -229,7 +235,7 @@ function ContactsAudience({ selected, onChange }: { selected: string[]; onChange
           </span>
           {selected.slice(0, 12).map((id) => (
             <span key={id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
-              {names[id] || "جهة اتصال"}
+              <bdi>{nameOf(id)}</bdi>
               <button type="button" aria-label="إزالة" onClick={() => onChange(selected.filter((x) => x !== id))}>
                 <X className="h-3 w-3" />
               </button>
@@ -360,7 +366,7 @@ function StageAudience({ value, onChange }: { value: AudienceChoice; onChange: (
       })}
       <label className="flex flex-wrap items-center gap-2 text-sm">
         بالمرحلة من
-        <Input type="number" min={0} max={365} className="w-20" value={minDays} onChange={(e) => set({ minDays: Math.min(365, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
+        <NumberInput aria-label="عدد الأيام بالمرحلة" min={0} max={365} className="w-20" value={minDays} onChange={(days) => set({ minDays: days })} />
         يوم أو أكثر
         <span className="text-xs text-muted-foreground">(0 = الكل)</span>
       </label>

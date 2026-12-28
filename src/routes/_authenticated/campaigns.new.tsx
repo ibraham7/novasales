@@ -7,6 +7,7 @@ import { ArrowRight, Plus, Users, Clock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -371,13 +372,7 @@ function CampaignFormPage({ initial, onFirstSave }: { initial: CampaignForm | nu
             />
             <div>
               <Label>عدد الرسائل في الدقيقة</Label>
-              <Input
-                type="number"
-                value={throttle}
-                onChange={(e) => setThrottle(Math.min(1000, Math.max(1, Number(e.target.value) || 1)))}
-                min={1}
-                max={1000}
-              />
+              <NumberInput aria-label="عدد الرسائل في الدقيقة" value={throttle} onChange={setThrottle} min={1} max={1000} />
               <p className="mt-1 text-xs text-muted-foreground">
                 الرسائل تُوزَّع على الدقيقة بفاصل عشوائي. ننصح بـ 10 إلى 20 في الدقيقة، وأقل للأرقام الجديدة.{accountIds.length > 1 && " العدد للحملة كلها ويتوزع على أرقامها."}
               </p>
