@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
+import { isContactSort, sortByContact } from "./board-money";
 
 /** A ticket title that is just a dash (or nothing) is not a name. */
 function isRealTitle(t: unknown): t is string {
@@ -33,6 +34,32 @@ async function readByIds(db: any, table: string, select: string, ids: string[], 
     }),
   );
   return pages.flat();
+}
+
+// Every row of a query, a page at a time (the database returns at most 1000 per read).
+async function readPages(page: () => any): Promise<any[]> {
+  const out: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const rows = await checkedRows(page().order("id").range(offset, offset + 999));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+/** When each ticket's customer last wrote or was written to: the latest message over all the ticket's chats. */
+async function lastContactByTicket(db: any, organizationId: string): Promise<Map<string, string>> {
+  const [links, sessions] = await Promise.all([
+    readPages(() => db.from("crm_opportunity_sessions").select("opportunity_id,session_ref").eq("organization_id", organizationId)),
+    readPages(() => db.from("msg_sessions").select("id,last_message_at").eq("organization_id", organizationId)),
+  ]);
+  const at = new Map<string, string>(sessions.filter((s) => s.last_message_at).map((s) => [s.id, s.last_message_at]));
+  const last = new Map<string, string>();
+  for (const l of links) {
+    const time = at.get(l.session_ref);
+    const had = last.get(l.opportunity_id);
+    if (time && (!had || Date.parse(time) > Date.parse(had))) last.set(l.opportunity_id, time);
+  }
+  return last;
 }
 
 export const getPipelinePageMeta = createServerFn({ method: "GET" }).handler(async () => {
@@ -97,7 +124,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       /** حدّ خاص بمراحل طلب المستخدم عرض المزيد منها */
       limits: z.record(z.number().int().min(1).max(500)).optional(),
       /** ترتيب التذاكر داخل كل مرحلة (الافتراضي: الأحدث أولاً) */
-      sort: z.enum(["newest", "stage_entered", "oldest", "value_desc", "value_asc", "manual"]).optional(),
+      sort: z.enum(["newest", "stage_entered", "oldest", "contact_newest", "contact_oldest", "value_desc", "value_asc", "manual"]).optional(),
       /** Tickets just moved by this user: always loaded, even when they are beyond the newest few of their new stage. */
       include: z.array(z.string().uuid()).max(30).optional(),
       /** Also load every ticket with an unread message, even if it is beyond the newest few of its stage, so it can go to the top. */
@@ -126,9 +153,14 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       if (departmentIds.length === 0) return [];
     }
 
+    const inView = (columns: string) => {
+      let q = db.from("opp_opportunities").select(columns).eq("organization_id", organizationId).is("deleted_at", null);
+      if (ownerAgentId) q = q.eq("owner_agent_id", ownerAgentId);
+      if (departmentIds) q = q.in("department_id", departmentIds);
+      return q;
+    };
     const build = (sort: string | undefined = data.sort) => {
-      let q = db.from("opp_opportunities").select("*")
-        .eq("organization_id", organizationId).is("deleted_at", null);
+      let q = inView("*");
       // Tickets without a value always go last, whichever way the values are sorted.
       if (sort === "oldest") q = q.order("opened_at", { ascending: true });
       else if (sort === "value_desc") q = q.order("value", { ascending: false, nullsFirst: false }).order("opened_at", { ascending: false });
@@ -137,13 +169,31 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       else if (sort === "stage_entered") q = q.order("stage_entered_at", { ascending: false, nullsFirst: false }).order("opened_at", { ascending: false });
       else if (sort === "manual") q = q.order("board_pos", { ascending: true, nullsFirst: false }).order("opened_at", { ascending: false });
       else q = q.order("opened_at", { ascending: false });
-      q = q.order("id");
-      if (ownerAgentId) q = q.eq("owner_agent_id", ownerAgentId);
-      if (departmentIds) q = q.in("department_id", departmentIds);
-      return q;
+      return q.order("id");
+    };
+    // The last message's time is not on the ticket, so the database cannot order by it: the order is worked out here over every ticket of
+    // the stage (not over the few it shows), then only the first few are read in full.
+    const loadByContact = async (sort: "contact_newest" | "contact_oldest") => {
+      const [tickets, last] = await Promise.all([readPages(() => inView("id,stage_id,opened_at")), lastContactByTicket(db, organizationId)]);
+      const newestFirst = tickets
+        .map((t) => ({ ...t, last_message_at: last.get(t.id) }))
+        .sort((a, b) => (Date.parse(b.opened_at) || 0) - (Date.parse(a.opened_at) || 0));
+      const taken = new Map<string, number>();
+      const moved = new Set(data.include ?? []);
+      const wanted = sortByContact(newestFirst, sort).filter((t) => {
+        if (!t.stage_id) return false;
+        const count = taken.get(t.stage_id) ?? 0;
+        taken.set(t.stage_id, count + 1);
+        return count < (data.limits?.[t.stage_id] ?? data.perStage!) || moved.has(t.id);
+      });
+      const chunks: string[][] = [];
+      for (let i = 0; i < wanted.length; i += 100) chunks.push(wanted.slice(i, i + 100).map((t) => t.id));
+      const rows = new Map((await Promise.all(chunks.map((ids) => checkedRows(inView("*").in("id", ids))))).flat().map((o) => [o.id, o]));
+      return wanted.map((t) => rows.get(t.id)).filter(Boolean);
     };
     const loadRows = async (sort: string | undefined) => {
       const out: any[] = [];
+      if (data.perStage && !data.all && isContactSort(sort)) return loadByContact(sort);
       if (data.perStage && !data.all) {
         // Only the newest few of each stage: a stage with hundreds of tickets no longer loads them all.
         const stageRows = await checkedRows(

@@ -77,6 +77,20 @@ test("the latest move into a stage comes first; tickets without a date keep thei
   assert.ok(isBoardSort("stage_entered") && BOARD_SORTS.includes("stage_entered"));
 });
 
+test("by last contact: newest or oldest message first; tickets without a message stay last both ways", async () => {
+  const { sortByContact } = await import("../src/modules/crm/board-money.ts");
+  const items = [
+    { id: "none1", last_message_at: null },
+    { id: "mid", last_message_at: "2026-12-10T10:00:00+00:00" },
+    { id: "new", last_message_at: "2026-12-10T10:00:00.5Z" },
+    { id: "none2" },
+    { id: "old", last_message_at: "2026-11-01T10:00:00Z" },
+  ];
+  assert.deepEqual(sortByContact(items, "contact_newest").map((o) => o.id), ["new", "mid", "old", "none1", "none2"]);
+  assert.deepEqual(sortByContact(items, "contact_oldest").map((o) => o.id), ["old", "mid", "new", "none1", "none2"]);
+  assert.equal(items[0]!.id, "none1", "the input is not changed");
+});
+
 test("millions are written short, smaller amounts as before", async () => {
   const { formatMoney } = await import("../src/modules/crm/board-money.ts");
   assert.equal(formatMoney(1_284_950.75, "USD"), "1.28 مليون USD");

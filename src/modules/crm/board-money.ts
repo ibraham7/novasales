@@ -1,10 +1,12 @@
 /** Money on the sales board: sort choices, per-currency totals and how amounts are written. Pure, so it is tested without a browser. */
-export const BOARD_SORTS = ["newest", "stage_entered", "oldest", "value_desc", "value_asc", "manual"] as const;
+export const BOARD_SORTS = ["newest", "stage_entered", "oldest", "contact_newest", "contact_oldest", "value_desc", "value_asc", "manual"] as const;
 export type BoardSort = (typeof BOARD_SORTS)[number];
 export const BOARD_SORT_LABELS: Record<BoardSort, string> = {
   newest: "الأحدث أولاً",
   stage_entered: "آخر نقل للمرحلة أولاً",
   oldest: "الأقدم أولاً",
+  contact_newest: "أحدث تواصل أولاً",
+  contact_oldest: "أقدم تواصل أولاً",
   value_desc: "الأعلى قيمة أولاً",
   value_asc: "الأقل قيمة أولاً",
   manual: "ترتيبي اليدوي",
@@ -17,6 +19,17 @@ export function sortByStageEntered<T extends { stage_entered_at?: string | null 
   return items
     .map((item, index) => ({ item, index }))
     .sort((a, b) => stamp(b.item) - stamp(a.item) || a.index - b.index)
+    .map((x) => x.item);
+}
+
+export const isContactSort = (sort: unknown): sort is "contact_newest" | "contact_oldest" => sort === "contact_newest" || sort === "contact_oldest";
+
+/** Ordered by the last message with the customer (theirs or ours); tickets without any message keep their order at the end, both ways. */
+export function sortByContact<T extends { last_message_at?: string | null }>(items: T[], sort: "contact_newest" | "contact_oldest"): T[] {
+  const way = sort === "contact_newest" ? -1 : 1;
+  return items
+    .map((item, index) => ({ item, index, at: item.last_message_at ? Date.parse(item.last_message_at) || 0 : 0 }))
+    .sort((a, b) => (!a.at || !b.at ? Number(!a.at) - Number(!b.at) : way * (a.at - b.at)) || a.index - b.index)
     .map((x) => x.item);
 }
 
