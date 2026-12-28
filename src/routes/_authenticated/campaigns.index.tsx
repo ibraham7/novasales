@@ -79,13 +79,13 @@ function CampaignsPage() {
         description: `تصل الرسالة إلى ${count} عميل${senders.length ? `: ${senders.map((s) => `${s.count} من \u2068${s.name}\u2069`).join("، ")}` : ""}.`,
         confirmLabel: v.sendNow ? "إطلاق" : "اعتماد",
       });
-      if (!sure) return false;
+      if (!sure) return null;
       await launch({ data: { id: v.id, sendNow: v.sendNow } });
-      return true;
+      return v.sendNow ? "تم الإطلاق؛ يبدأ الإرسال وحده خلال دقيقة تقريبًا" : "تم اعتماد الموعد؛ تنطلق الحملة وحدها في وقتها";
     },
-    onSuccess: (launched) => {
-      if (!launched) return;
-      toast.success("الحملة جاهزة؛ اضغط معالجة الحملات أو انتظر التشغيل الدوري");
+    onSuccess: (message) => {
+      if (!message) return;
+      toast.success(message);
       qc.invalidateQueries({ queryKey: ["campaigns"] });
     },
     onError: (e: any) => toast.error(e.message),

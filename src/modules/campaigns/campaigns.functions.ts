@@ -159,6 +159,15 @@ export const searchCampaignContacts = createServerFn({ method: "GET" })
     return searchAudienceContacts(organizationId, data.search);
   });
 
+/** Names of people chosen earlier (id → name, or the number when there is no name). */
+export const campaignContactNames = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(20) }).parse(d))
+  .handler(async ({ data }) => {
+    const { organizationId } = await campaignAccess("manage");
+    const { contactNames } = await import("./audience.server");
+    return contactNames(organizationId, data.ids);
+  });
+
 /** Customers whose ticket is in the chosen stages (for N days or more), to send them a campaign such as an offer. */
 export const listStageContacts = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ stageIds: z.array(z.string().uuid()).min(1).max(100), minDays: z.number().int().min(0).max(365).default(0) }).parse(d))
