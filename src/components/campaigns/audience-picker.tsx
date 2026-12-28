@@ -324,14 +324,24 @@ function StageAudience({ value, onChange }: { value: AudienceChoice; onChange: (
       {pipes.isError && <p className="text-xs text-destructive">تعذر تحميل المراحل</p>}
       {pipelines.map((p) => {
         const open = p.stages.filter((s: any) => !isClosedStage(s)).map((s: any) => s.id as string);
-        const allOpen = open.length > 0 && open.every((id: string) => stageIds.includes(id));
+        const all = p.stages.map((s: any) => s.id as string);
+        const picked = stageIds.filter((id) => all.includes(id));
+        const allOn = picked.length === all.length;
+        const openOnly = picked.length === open.length && open.every((id: string) => picked.includes(id));
+        /** Exactly these stages of this pipeline; the other pipelines stay as they are. */
+        const pick = (ids: string[]) => set({ stageIds: [...stageIds.filter((id) => !all.includes(id)), ...ids] });
         return (
           <div key={p.id} className="space-y-2">
             {pipelines.length > 1 && <p className="text-xs font-medium text-muted-foreground">{p.name}</p>}
             <div className="flex flex-wrap gap-2" role="group" aria-label={`مراحل ${p.name}`}>
-              {open.length > 1 && (
-                <button type="button" aria-pressed={allOpen} className={chip(allOpen)} onClick={() => toggleStages(open, !allOpen)}>
-                  كل المراحل المفتوحة
+              {all.length > 1 && (
+                <button type="button" aria-pressed={allOn} className={chip(allOn)} onClick={() => pick(allOn ? [] : all)}>
+                  كل المراحل
+                </button>
+              )}
+              {open.length > 1 && open.length < all.length && (
+                <button type="button" aria-pressed={openOnly} className={chip(openOnly)} title="بدون المراحل المغلقة مثل الربح والخسارة" onClick={() => pick(openOnly ? [] : open)}>
+                  المفتوحة فقط
                 </button>
               )}
               {p.stages.map((s: any) => {
