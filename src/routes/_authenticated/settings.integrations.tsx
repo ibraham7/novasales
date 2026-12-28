@@ -19,6 +19,8 @@ import {
   listMarketplaceApps, installApp, uninstallApp,
 } from "@/modules/integrations";
 
+import { ClaudeTab } from "@/modules/mcp/components/ClaudeTab";
+
 export const Route = createFileRoute("/_authenticated/settings/integrations")({
   head: () => ({
     meta: [
@@ -45,14 +47,16 @@ function IntegrationsPage() {
         <Plug className="h-6 w-6" />
         <h2 className="text-xl font-bold">التكاملات والمطورين</h2>
       </div>
-      <Tabs defaultValue="api-keys" className="w-full">
+      <Tabs dir="rtl" defaultValue="api-keys" className="w-full">
         <TabsList data-tour="int-tabs">
           <TabsTrigger data-tour="int-tab-keys" value="api-keys">مفاتيح API</TabsTrigger>
+          <TabsTrigger value="claude">كلود</TabsTrigger>
           <TabsTrigger data-tour="int-tab-webhooks" value="webhooks">Webhooks</TabsTrigger>
           <TabsTrigger data-tour="int-tab-market" value="marketplace">متجر التطبيقات</TabsTrigger>
           <TabsTrigger data-tour="int-tab-docs" value="docs">توثيق المطورين</TabsTrigger>
         </TabsList>
         <TabsContent value="api-keys" className="mt-4"><ApiKeysTab /></TabsContent>
+        <TabsContent value="claude" className="mt-4"><ClaudeTab /></TabsContent>
         <TabsContent value="webhooks" className="mt-4"><WebhooksTab /></TabsContent>
         <TabsContent value="marketplace" className="mt-4"><MarketplaceTab /></TabsContent>
         <TabsContent value="docs" className="mt-4"><DocsTab /></TabsContent>

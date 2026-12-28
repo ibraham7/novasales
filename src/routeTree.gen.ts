@@ -16,6 +16,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StopTokenRouteImport } from './routes/stop.$token'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AuthenticatedTeamsRouteImport } from './routes/_authenticated/teams'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -122,6 +123,11 @@ const IndexRoute = IndexRouteImport.update({
 const StopTokenRoute = StopTokenRouteImport.update({
   id: '/stop/$token',
   path: '/stop/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
@@ -552,6 +558,7 @@ export interface FileRoutesByFullPath {
   '/sales': typeof AuthenticatedSalesRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/teams': typeof AuthenticatedTeamsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/invite/$token': typeof InviteTokenRoute
   '/stop/$token': typeof StopTokenRoute
   '/admin/logs': typeof AuthenticatedAdminLogsRoute
@@ -630,6 +637,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsRoute
   '/sales': typeof AuthenticatedSalesRoute
   '/teams': typeof AuthenticatedTeamsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/invite/$token': typeof InviteTokenRoute
   '/stop/$token': typeof StopTokenRoute
   '/admin/logs': typeof AuthenticatedAdminLogsRoute
@@ -713,6 +721,7 @@ export interface FileRoutesById {
   '/_authenticated/sales': typeof AuthenticatedSalesRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/_authenticated/teams': typeof AuthenticatedTeamsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/invite/$token': typeof InviteTokenRoute
   '/stop/$token': typeof StopTokenRoute
   '/_authenticated/admin/logs': typeof AuthenticatedAdminLogsRoute
@@ -796,6 +805,7 @@ export interface FileRouteTypes {
     | '/sales'
     | '/settings'
     | '/teams'
+    | '/api/mcp'
     | '/invite/$token'
     | '/stop/$token'
     | '/admin/logs'
@@ -874,6 +884,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/sales'
     | '/teams'
+    | '/api/mcp'
     | '/invite/$token'
     | '/stop/$token'
     | '/admin/logs'
@@ -956,6 +967,7 @@ export interface FileRouteTypes {
     | '/_authenticated/sales'
     | '/_authenticated/settings'
     | '/_authenticated/teams'
+    | '/api/mcp'
     | '/invite/$token'
     | '/stop/$token'
     | '/_authenticated/admin/logs'
@@ -1019,6 +1031,7 @@ export interface RootRouteChildren {
   DataDeletionRoute: typeof DataDeletionRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   InviteTokenRoute: typeof InviteTokenRoute
   StopTokenRoute: typeof StopTokenRoute
   ApiPublicCallLineRoute: typeof ApiPublicCallLineRoute
@@ -1087,6 +1100,13 @@ declare module '@tanstack/react-router' {
       path: '/stop/$token'
       fullPath: '/stop/$token'
       preLoaderRoute: typeof StopTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite/$token': {
@@ -1779,6 +1799,7 @@ const rootRouteChildren: RootRouteChildren = {
   DataDeletionRoute: DataDeletionRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  ApiMcpRoute: ApiMcpRoute,
   InviteTokenRoute: InviteTokenRoute,
   StopTokenRoute: StopTokenRoute,
   ApiPublicCallLineRoute: ApiPublicCallLineRoute,

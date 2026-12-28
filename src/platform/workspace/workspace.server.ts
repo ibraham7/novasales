@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getRequest } from "@tanstack/react-start/server";
 
@@ -66,7 +67,16 @@ async function resolveFromToken(token: string): Promise<{ userId: string; organi
   return { userId, organizationId: orgId! };
 }
 
+/** A person working through something other than a signed-in browser (a key they made for Claude), already verified by the caller. */
+export type Actor = { userId: string; organizationId: string; superAdmin: boolean };
+const actors = new AsyncLocalStorage<Actor>();
+export const currentActor = () => actors.getStore();
+/** Runs `work` as this person in this organization: every permission check inside sees them, exactly as if they had clicked it. */
+export const runAs = <T>(actor: Actor, work: () => Promise<T>): Promise<T> => actors.run(actor, work);
+
 export async function getWorkspace() {
+  const actor = currentActor();
+  if (actor) return { userId: actor.userId, organizationId: actor.organizationId, whatsappChannelId: WHATSAPP_CHANNEL_ID };
   const request = getRequest();
   const authHeader = request?.headers.get("authorization") ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";

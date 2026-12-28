@@ -1,4 +1,4 @@
-import { getWorkspace } from "@/platform/workspace/workspace.server";
+import { currentActor, getWorkspace } from "@/platform/workspace/workspace.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export type WorkspaceAccess = {
@@ -16,6 +16,7 @@ export type WorkspaceAccess = {
  */
 export async function requirePermission(permission: string): Promise<{ userId: string; organizationId: string }> {
   const { userId, organizationId } = await getWorkspace();
+  if (currentActor()?.superAdmin) return { userId, organizationId };
   const db = supabaseAdmin as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: boolean | null; error: { message: string } | null }>;
   };
@@ -55,6 +56,15 @@ export function forgetWorkspaceAccess() {
 }
 
 export async function getWorkspaceAccess(): Promise<WorkspaceAccess> {
+  const actor = currentActor();
+  if (!actor?.superAdmin) return cachedAccess();
+  // A super admin may work in an organization they are not a member of, where the lookup has nothing to say about them.
+  const { userId, organizationId } = actor;
+  const access = await cachedAccess().catch(() => ({ userId, organizationId, permissions: [], roleKeys: [], departmentIds: [] }));
+  return { ...access, isSuperAdmin: true };
+}
+
+async function cachedAccess(): Promise<WorkspaceAccess> {
   const { userId, organizationId } = await getWorkspace();
   const key = `${userId}:${organizationId}`;
   const cached = accessCache.get(key);

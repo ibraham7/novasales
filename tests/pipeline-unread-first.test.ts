@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
 import { fakeDb } from "./helpers/fake-db.ts";
+import * as lastContact from "../src/modules/crm/last-contact.server.ts";
 import * as boardMoney from "../src/modules/crm/board-money.ts";
 
 const source = readFileSync(new URL("../src/modules/crm/pipeline.functions.ts", import.meta.url), "utf8").replace(/import\("([^"]+)"\)/g, (_, path) => `Promise.resolve(__deps[${JSON.stringify(path)}])`);
@@ -36,6 +37,7 @@ function setup() {
   };
   const exports: any = {};
   vm.runInNewContext(code, { exports, require: (name: string) => (name === "@tanstack/react-start" ? { createServerFn } : name === "./board-money" ? boardMoney : { z }), __deps: {
+    "./last-contact.server": lastContact,
     "@/platform/workspace/workspace.server": { supabaseAdmin: db, getWorkspace: async () => access },
     "@/platform/rbac/rbac.server": { requireAnyPermission: async () => access, getWorkspaceAccess: async () => access },
     "@/platform/rbac/data-scope.server": { getOpportunityVisibility: () => "all" },
