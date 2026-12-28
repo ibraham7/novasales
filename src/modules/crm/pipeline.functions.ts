@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
 import { isContactSort, sortByContact } from "./board-money";
+import { canOrderStages } from "./stage-order";
 
 /** A ticket title that is just a dash (or nothing) is not a name. */
 function isRealTitle(t: unknown): t is string {
@@ -83,6 +84,7 @@ export const getPipelinePageMeta = createServerFn({ method: "GET" }).handler(asy
     visibility,
     filterDepartmentIds,
     filterMemberIds,
+    canOrderStages: canOrderStages(access),
   };
 });
 

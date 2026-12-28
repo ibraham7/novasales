@@ -312,6 +312,12 @@ html.card-dragging body {
   -webkit-user-select: none;
 }
 
+/* A whole stage is being dragged by its grip: the line shows where it will land (the board runs right to left). */
+[data-stage-column][data-stage-dragging] { opacity: 0.45; }
+[data-stage-column][data-stage-drop="before"] { box-shadow: 6px 0 0 -1px var(--primary); }
+[data-stage-column][data-stage-drop="after"] { box-shadow: -6px 0 0 -1px var(--primary); }
+html.stage-dragging, html.stage-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+
 /* Voice note recorder (components/chat/voice-recorder.tsx). The --vr-* values are set live from the finger and the voice. */
 .vr-held { transform: translate(var(--vr-x, 0), var(--vr-y, 0)); }
 .vr-held .vr-face { transform: scale(1.75); }

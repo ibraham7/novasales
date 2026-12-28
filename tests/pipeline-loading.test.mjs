@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { z } from 'zod';
+import { canOrderStages } from '../src/modules/crm/stage-order.ts';
 
 // Run the actual server handlers with a deterministic database and session.
 const source = readFileSync(new URL('../src/modules/crm/pipeline.functions.ts', import.meta.url), 'utf8')
@@ -45,7 +46,7 @@ function setup(scope = 'all', failTable) {
   } };
   const createServerFn = () => { let validate = d => d; const builder = { inputValidator(v) { validate = v; return builder; }, handler(fn) { return args => fn({ data: validate(args?.data ?? {}) }); } }; return builder; };
   const exports = {};
-  vm.runInNewContext(code, { exports, require: name => name === '@tanstack/react-start' ? { createServerFn } : { z }, __deps: {
+  vm.runInNewContext(code, { exports, require: name => name === '@tanstack/react-start' ? { createServerFn } : name === './stage-order' ? { canOrderStages } : { z }, __deps: {
     '@/platform/workspace/workspace.server': { supabaseAdmin: db, getWorkspace: async () => access },
     '@/platform/rbac/rbac.server': { requireAnyPermission: async () => access, getWorkspaceAccess: async () => access },
     '@/platform/rbac/data-scope.server': { getOpportunityVisibility: () => scope },
