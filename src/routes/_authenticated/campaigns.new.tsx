@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
-import { ArrowRight, Users, Clock } from "lucide-react";
+import { ArrowRight, Plus, Users, Clock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,18 +18,86 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { saveCampaign, previewCampaignAudience, listTemplates } from "@/modules/campaigns";
+import { formatDay } from "@/lib/day";
+import { getCampaignForm, saveCampaign, previewCampaignAudience, listTemplates } from "@/modules/campaigns";
+import type { CampaignForm } from "@/modules/campaigns/setup.server";
+import { TemplateDialog, type EditedTemplate } from "@/components/campaigns/template-dialog";
 import { CampaignAudiencePicker, EMPTY_AUDIENCE, type AudienceChoice } from "@/components/campaigns/audience-picker";
 import { AttachmentPreview, STICKER_NOTE } from "@/components/campaigns/attachment-preview";
 import { listInstances } from "@/modules/channels";
 
+const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+
 export const Route = createFileRoute("/_authenticated/campaigns/new")({
+  // draft: go on with a saved draft. rest: a new campaign for whoever that campaign did not reach.
+  validateSearch: (s: Record<string, unknown>) => ({ draft: isId(s.draft) ? s.draft : undefined, rest: isId(s.rest) ? s.rest : undefined }) as { draft?: string; rest?: string },
   head: () => ({ meta: [{ title: "حملة جديدة - NovaSales" }] }),
   component: NewPage,
 });
 
+/** «2026-01-31T10:00» in the person's own time, as the date field writes it. */
+const localInput = (iso: string) => {
+  const d = new Date(iso);
+  return `${formatDay(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
 function NewPage() {
+  const search = Route.useSearch();
   const nav = useNavigate();
+  const formFn = useServerFn(getCampaignForm);
+  const wanted = search.draft ? `draft:${search.draft}` : search.rest ? `rest:${search.rest}` : "new";
+  // The form writes its own draft into the address after the first save; that must not start the form again.
+  const session = useRef({ key: `${Date.now()}`, wanted, saved: "" });
+  if (session.current.wanted !== wanted) {
+    const own = wanted === `draft:${session.current.saved}`;
+    session.current = own ? { ...session.current, wanted } : { key: `${session.current.key}+`, wanted, saved: "" };
+  }
+  const key = session.current.key;
+  const start = useRef({ key: "", search });
+  if (start.current.key !== key) start.current = { key, search };
+  const from = start.current.search;
+  const id = from.draft ?? from.rest;
+  const q = useQuery({
+    queryKey: ["campaign-form", key],
+    queryFn: () => formFn({ data: { id: id!, as: from.draft ? "draft" : "rest" } }),
+    enabled: !!id,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: 1,
+  });
+  if (id && !q.data)
+    return (
+      <div className="p-3 sm:p-6 lg:p-8 max-w-3xl mx-auto" dir="rtl">
+        {q.isError ? (
+          <Card className="space-y-3 p-6">
+            <p className="text-destructive">{(q.error as Error).message}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => q.refetch()}>إعادة المحاولة</Button>
+              <Button variant="outline" onClick={() => nav({ to: "/campaigns" })}>الحملات</Button>
+            </div>
+          </Card>
+        ) : (
+          <Card className="p-6">جارٍ تحميل الحملة…</Card>
+        )}
+      </div>
+    );
+  return (
+    <CampaignFormPage
+      key={key}
+      initial={id ? q.data! : null}
+      onFirstSave={(draft) => {
+        session.current.saved = draft;
+        nav({ to: "/campaigns/new", search: { draft }, replace: true });
+      }}
+    />
+  );
+}
+
+function CampaignFormPage({ initial, onFirstSave }: { initial: CampaignForm | null; onFirstSave: (id: string) => void }) {
+  const nav = useNavigate();
+  const qc = useQueryClient();
   const save = useServerFn(saveCampaign);
   const preview = useServerFn(previewCampaignAudience);
   const tplFn = useServerFn(listTemplates);
@@ -37,19 +105,27 @@ function NewPage() {
   const tplQ = useQuery({ queryKey: ["templates"], queryFn: () => tplFn() });
   const instQ = useQuery({ queryKey: ["instances"], queryFn: () => instFn() });
 
-  const [step, setStep] = useState(1);
-  const [name, setName] = useState("");
-  const [accountIds, setAccountIds] = useState<string[]>([]);
-  const [templateId, setTemplateId] = useState("");
-  const [audience, setAudience] = useState<AudienceChoice>(EMPTY_AUDIENCE);
-  const [throttle, setThrottle] = useState(20);
-  const [scheduledAt, setScheduledAt] = useState<string>("");
+  const [step, setStep] = useState(initial?.step ?? 1);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [accountIds, setAccountIds] = useState<string[]>(initial?.accountIds ?? []);
+  const [templateId, setTemplateId] = useState(initial?.templateId ?? "");
+  const [audience, setAudience] = useState<AudienceChoice>(initial?.audience ?? EMPTY_AUDIENCE);
+  const [throttle, setThrottle] = useState(initial?.throttle ?? 20);
+  const [scheduledAt, setScheduledAt] = useState<string>(initial?.scheduledAt ? localInput(initial.scheduledAt) : "");
+  const [editing, setEditing] = useState<{ template: EditedTemplate | null } | null>(null);
 
   const template = (tplQ.data?.templates ?? []).find((t: any) => t.id === templateId);
 
   const audience_filter: any = {
     ...(audience.mode === "stage" ? { lifecycle_stage: audience.lifecycle } : { contact_ids: audience.contactIds }),
     ...(audience.excludeIds.length ? { exclude_campaign_ids: audience.excludeIds } : {}),
+    setup: {
+      mode: audience.mode,
+      step,
+      ...(audience.mode === "pipeline" ? { stage_ids: audience.stages.stageIds, min_days: audience.stages.minDays, unticked: audience.stages.unticked } : {}),
+      // Taking the first campaign off the exclusions makes this an ordinary campaign again (a deleted one was never in the list).
+      ...(initial?.root && (audience.excludeIds.includes(initial.root) || !initial.audience.excludeIds.includes(initial.root)) ? { root: initial.root } : {}),
+    },
   };
   const audienceReady = audience.mode === "stage" || audience.contactIds.length > 0;
   const previewMut = useMutation({
@@ -57,24 +133,80 @@ function NewPage() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const payload = {
+    name: name.trim(),
+    channel_account_ids: accountIds,
+    template_id: templateId,
+    audience_filter,
+    throttle_per_minute: throttle,
+    scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+  };
+  // The draft saves itself from the moment it has a name, a number and a text. Saves run one after the other, so there is one draft.
+  const signature = JSON.stringify(payload);
+  const complete = !!payload.name && accountIds.length > 0 && !!templateId;
+  const [draft, setDraft] = useState<{ state: "none" | "saving" | "saved" | "error"; message?: string }>({ state: initial?.draftId ? "saved" : "none" });
+  const io = useRef({ id: initial?.draftId ?? null, savedSignature: initial ? signature : "", signature, payload, complete, closed: false, alive: true, queue: Promise.resolve() as Promise<unknown> });
+  Object.assign(io.current, { signature, payload, complete });
+  const autosave = () => {
+    const s = io.current;
+    s.queue = s.queue.then(async () => {
+      if (s.closed || !s.complete || s.signature === s.savedSignature) return;
+      const sent = s.signature;
+      if (s.alive) setDraft({ state: "saving" });
+      try {
+        const r = await save({ data: { ...s.payload, id: s.id ?? undefined, unfinished: true } });
+        const first = !s.id;
+        s.id = r.id;
+        s.savedSignature = sent;
+        qc.invalidateQueries({ queryKey: ["campaigns"] });
+        if (!s.alive) return;
+        setDraft({ state: "saved" });
+        if (first) onFirstSave(r.id);
+      } catch (e) {
+        if (s.alive) setDraft({ state: "error", message: (e as Error).message });
+        else toast.error(`لم تُحفظ مسودة الحملة: ${(e as Error).message}`);
+      }
+    });
+  };
+  useEffect(() => {
+    if (!complete || signature === io.current.savedSignature) return;
+    const timer = setTimeout(autosave, 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, complete]);
+  useEffect(() => {
+    const s = io.current;
+    s.alive = true;
+    // Another tab or app comes in front, or the page closes: do not wait for the delay.
+    const hidden = () => document.visibilityState === "hidden" && autosave();
+    document.addEventListener("visibilitychange", hidden);
+    // Leaving the page: what was changed in the last moment is saved too.
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      s.alive = false;
+      autosave();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const saveMut = useMutation({
-    mutationFn: () =>
-      save({
-        data: {
-          name,
-          channel_account_ids: accountIds,
-          template_id: templateId,
-          audience_filter,
-          throttle_per_minute: throttle,
-          scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
-        },
-      }),
+    mutationFn: async () => {
+      const s = io.current;
+      await s.queue;
+      const r = await save({ data: { ...s.payload, id: s.id ?? undefined } });
+      s.id = r.id;
+      s.closed = true;
+      return r;
+    },
     onSuccess: (r) => {
       toast.success("تم الحفظ كمسودة؛ يلزم إطلاقها من قائمة الحملات");
+      qc.invalidateQueries({ queryKey: ["campaigns"] });
       nav({ to: "/campaigns/$id", params: { id: r.id } });
     },
     onError: (e: any) => toast.error(e.message),
   });
+  // A chosen number that lost its connection stays in the list, so it can be seen and taken off.
+  const numbers = (instQ.data ?? []).filter((i: any) => i.status === "connected" || accountIds.includes(i.id));
 
   return (
     <div className="p-3 sm:p-6 lg:p-8 max-w-3xl mx-auto space-y-6" dir="rtl">
@@ -84,7 +216,12 @@ function NewPage() {
             <ArrowRight className="h-4 w-4" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">حملة جديدة</h1>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">{initial?.source ? "إرسال للمتبقي" : initial?.draftId ? "تعديل الحملة" : "حملة جديدة"}</h1>
+          <p className="text-xs text-muted-foreground" role="status">
+            {draft.state === "saving" ? "جارٍ حفظ المسودة…" : draft.state === "saved" ? "محفوظة كمسودة، تقدر تطلع وترجع تكمّل" : draft.state === "error" ? <span className="text-destructive">لم تُحفظ المسودة: {draft.message}</span> : "تُحفظ كمسودة تلقائيًا بعد اختيار القالب"}
+          </p>
+        </div>
         <div data-tour="cnew-steps" className="flex gap-1 mr-auto">
           {[1, 2, 3, 4].map((n) => (
             <Badge key={n} variant={step >= n ? "default" : "outline"}>
@@ -94,6 +231,16 @@ function NewPage() {
         </div>
       </div>
 
+      {(initial?.source || !!initial?.notices.length) && (
+        <Card className="space-y-1 border-primary/40 bg-primary/5 p-4 text-sm">
+          {initial?.source && (
+            <p>
+              تصل هذه الحملة لمن لم تصلهم «<bdi>{initial.source}</bdi>» ولا أي «متبقي» قبلها. غيّر ما تريد أو اتركه كما هو، ثم احفظ وأطلق.
+            </p>
+          )}
+          {initial?.notices.map((n) => <p key={n} className="text-amber-700">{n}</p>)}
+        </Card>
+      )}
       {(tplQ.isError || instQ.isError) && (
         <Card className="p-4 text-destructive">
           تعذر تحميل القوالب أو جلسات واتساب.{" "}
@@ -127,9 +274,7 @@ function NewPage() {
               <Label id="campaign-numbers">أرقام واتساب المُرسلة</Label>
               <p className="mb-1 text-xs text-muted-foreground">اختر رقمًا أو أكثر.</p>
               <div role="group" aria-labelledby="campaign-numbers" className="max-h-72 divide-y overflow-y-auto rounded-md border">
-                {(instQ.data ?? [])
-                  .filter((i: any) => i.status === "connected")
-                  .map((i: any) => (
+                {numbers.map((i: any) => (
                     <label key={i.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm hover:bg-muted/50 ${accountIds.includes(i.id) ? "bg-primary/10" : ""}`}>
                       <Checkbox
                         checked={accountIds.includes(i.id)}
@@ -138,7 +283,10 @@ function NewPage() {
                           previewMut.reset();
                         }}
                       />
-                      <span className="min-w-0 flex-1 truncate">{i.display_name}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {i.display_name}
+                        {i.status !== "connected" && <span className="text-xs text-destructive"> (غير متصل)</span>}
+                      </span>
                       <span dir="ltr" className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.phone_number ?? "-"}</span>
                     </label>
                   ))}
@@ -174,14 +322,22 @@ function NewPage() {
                   ))}
                 </SelectContent>
               </Select>
-              {(tplQ.data?.templates ?? []).length === 0 && (
-                <div className="text-xs text-muted-foreground mt-1">
-                  لا توجد قوالب —{" "}
-                  <Link to="/campaigns/templates" className="underline">
-                    أنشئ قالباً
-                  </Link>
-                </div>
-              )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {template && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditing({ template })}>
+                    تعديل النص
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="outline" disabled={!tplQ.data?.canManage} onClick={() => setEditing({ template: null })}>
+                  <Plus className="h-4 w-4 ml-1" /> قالب جديد
+                </Button>
+              </div>
+              <TemplateDialog
+                open={!!editing}
+                template={editing?.template ?? null}
+                onOpenChange={(open) => !open && setEditing(null)}
+                onSaved={setTemplateId}
+              />
             </div>
             {templateId && (
               <Card className="space-y-2 p-3 bg-muted/50">

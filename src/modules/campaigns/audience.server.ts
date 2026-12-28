@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { allRows, checked } from "./access.server";
 import { looksLikeLid } from "./audience-file";
 import { wasReached, withoutReached } from "./exclude-core";
+import type { CampaignSetup } from "./setup-core";
 const db = supabaseAdmin as any;
 export interface AudienceFilter {
   lifecycle_stage?: string;
@@ -13,6 +14,8 @@ export interface AudienceFilter {
   exclude_campaign_ids?: string[];
   /** The numbers the campaign sends from, when there is more than one (see senders-core). */
   send_from?: string[];
+  /** What was chosen in the form (see setup-core). */
+  setup?: CampaignSetup;
 }
 export interface AudienceRecipient {
   contact_id: string;
@@ -31,16 +34,41 @@ async function lidIdentifiers(org: string) {
   return new Set(sessions.map((s) => String(s.peer_identifier).split("@")[0]));
 }
 
+/** The campaigns of a «إرسال للمتبقي» chain. Asked again at every send, so two of them prepared on the same day never reach one person twice. */
+async function chainOf(org: string, root?: string): Promise<string[]> {
+  if (!root) return [];
+  const rows = await allRows(() =>
+    db.from("cmp_campaigns").select("id").eq("organization_id", org).neq("status", "draft").or(`id.eq.${root},audience_filter->setup->>root.eq.${root}`).order("id"),
+  );
+  return rows.map((r) => r.id as string);
+}
+
+/**
+ * An older campaign this one must leave out has started but its people are not written down yet (both launched at the same moment):
+ * this one waits a minute, otherwise neither would see the other's people.
+ */
+export async function waitsForOlder(org: string, campaign: { id: string; created_at: string; audience_filter?: AudienceFilter | null }): Promise<boolean> {
+  const f = campaign.audience_filter ?? {};
+  const ids = new Set([...(f.exclude_campaign_ids ?? []), ...(await chainOf(org, f.setup?.root))]);
+  if (!ids.size) return false;
+  const starting = await checked<any[]>(
+    db.from("cmp_campaigns").select("id").eq("organization_id", org).eq("status", "running").eq("audience_ready", false).lt("created_at", campaign.created_at).limit(100),
+  );
+  return starting.some((x) => ids.has(x.id));
+}
+
 /** Everyone the given campaigns reached. A campaign that is no longer there stops the send: guessing would message people twice. */
 async function reachedBefore(org: string, campaignIds: string[]) {
   const ids = [...new Set(campaignIds)];
   if (!ids.length) return [];
-  const campaigns = await checked<any[]>(db.from("cmp_campaigns").select("id,status").eq("organization_id", org).in("id", ids));
-  if (campaigns.length !== ids.length) throw new Error("حملة من الحملات المستثناة لم تعد موجودة؛ أنشئ الحملة من جديد");
+  const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
+  const campaigns: any[] = [];
+  for (const part of parts) campaigns.push(...(await checked<any[]>(db.from("cmp_campaigns").select("id,status").eq("organization_id", org).in("id", part))));
+  if (campaigns.length !== ids.length) throw new Error("حملة من الحملات المستثناة لم تعد موجودة؛ افتح الحملة واحفظها من جديد");
   const statusOf = new Map(campaigns.map((c) => [c.id, c.status as string]));
-  const rows = await allRows(() =>
-    db.from("cmp_recipients").select("id,campaign_id,contact_id,phone,status,error").eq("organization_id", org).in("campaign_id", ids).order("id"),
-  );
+  const rows: any[] = [];
+  for (const part of parts)
+    rows.push(...(await allRows(() => db.from("cmp_recipients").select("id,campaign_id,contact_id,phone,status,error").eq("organization_id", org).in("campaign_id", part).order("id"))));
   return rows.filter((r) => wasReached(r, statusOf.get(r.campaign_id) ?? "")) as { contact_id: string | null; phone: string }[];
 }
 
@@ -131,7 +159,7 @@ export async function resolveAudienceWithSkipped(
   }
   // A contact skipped for an unknown id but reachable on a real number is not counted as skipped.
   for (const r of out) unknown.delete(r.contact_id);
-  const { kept, excluded } = withoutReached(out, await reachedBefore(org, filter.exclude_campaign_ids ?? []));
+  const { kept, excluded } = withoutReached(out, await reachedBefore(org, [...(filter.exclude_campaign_ids ?? []), ...(await chainOf(org, filter.setup?.root))]));
   return { recipients: kept, unknownNumbers: unknown.size, excluded };
 }
 export async function previewAudience(org: string, filter: AudienceFilter) {

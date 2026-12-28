@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { resolveAudience } from "./audience.server";
+import { resolveAudience, waitsForOlder } from "./audience.server";
 import { checked } from "./access.server";
 import { INTERRUPTED } from "./exclude-core";
 import { catchUpStatus } from "./recipient-status.server";
@@ -57,6 +57,7 @@ export async function tickCampaigns(organizationId?: string): Promise<{ processe
       const numbers = senderIds(c);
       const several = numbers.length > 1;
       if (!c.audience_ready) {
+        if (await waitsForOlder(org, c)) continue;
         const audience = await resolveAudience(org, c.audience_filter ?? {});
         const senders = several ? await assignSenders(org, audience.map((r) => r.contact_id), numbers) : null;
         if (senders && audience.some((r) => !senders.has(r.contact_id))) throw new Error("أرقام هذه الحملة لم تعد موجودة");

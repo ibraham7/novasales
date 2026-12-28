@@ -312,9 +312,11 @@ function StageAudience({ value, onChange }: { value: AudienceChoice; onChange: (
   const chosen = contacts.filter((c) => !off.has(c.id)).map((c) => c.id);
   const chosenKey = chosen.join();
   useEffect(() => {
+    // While the list loads (or failed to), the people already chosen stay as they are.
+    if (stageIds.length && !q.data) return;
     if (chosenKey !== value.contactIds.join()) onChange({ ...value, contactIds: chosen });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosenKey, value.contactIds]);
+  }, [chosenKey, value.contactIds, !!q.data]);
   const toggleStages = (ids: string[], on: boolean) => set({ stageIds: on ? [...new Set([...stageIds, ...ids])] : stageIds.filter((id) => !ids.includes(id)) });
   const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm transition-colors ${on ? "border-primary bg-primary/10 font-medium text-primary" : "hover:bg-accent"}`;
 
@@ -425,11 +427,23 @@ function ExcludeReached({ selected, onChange }: { selected: string[]; onChange: 
             if (!e.target.checked) onChange([]);
           }}
         />
-        لا ترسل لمن وصلتهم حملة سابقة
+        استثناء حملات محددة
       </label>
       {open && (
         <>
-          <p className="text-xs text-muted-foreground">اختر الحملة السابقة. من فشل إرسالها له سيستلم هذه الحملة.</p>
+          <p className="text-xs text-muted-foreground">
+            علّم على حملة أو أكثر: من وصلته واحدة منها لن تصله هذه الحملة. الحملات التي لا تعلّم عليها لا تؤثر، ومن فشل الإرسال له سيستلم.
+          </p>
+          {selected.length > 0 && (
+            <p className="text-xs font-medium text-primary">
+              مستثنى من وصلتهم:{" "}
+              {selected.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && "، "}«<bdi>{campaigns.find((c) => c.id === id)?.name ?? "حملة سابقة"}</bdi>»
+                </span>
+              ))}
+            </p>
+          )}
           {q.isLoading && <p className="text-xs text-muted-foreground">جارٍ التحميل...</p>}
           {q.isError && <p className="text-xs text-destructive">تعذر تحميل الحملات السابقة</p>}
           <div className="max-h-52 divide-y overflow-y-auto rounded-md border empty:hidden">
