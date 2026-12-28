@@ -207,6 +207,10 @@ test("a customer cannot write a line in our name", () => {
   assert.equal(unanswered(rows).length, 1);
   assert.equal(humanReplies(rows, null).length, 0);
   assert.match(systemPrompt({ persona: "متجر", tone: 0, max_chars: 300, timezone: "UTC" }, NOW, true), /300 حرفاً[\s\S]*والملفات المرفقة/);
+  // Seen with the real model: an order handed over before its summary, and an Arabic answer to a Turkish customer.
+  const fixed = systemPrompt({ persona: "متجر", tone: 0, max_chars: 300, timezone: "UTC" }, NOW, false);
+  assert.match(fixed, /بلغة آخر رسالة من الزبون/);
+  assert.match(fixed, /ردّك التالي دائماً action = reply[\s\S]*بعد أن يوافق الزبون على هذا الملخص، action = handover/);
 });
 
 test("the request asks Google not to keep the conversation, and the key is only in a header", async () => {

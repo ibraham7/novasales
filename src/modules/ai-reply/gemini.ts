@@ -37,7 +37,9 @@ export function errorFor(status: number, code: string): AiError {
   if (status === 402) return new AiError("config", "رصيد حساب Gemini انتهى");
   if (status === 403) return new AiError("config", "مفتاح Gemini لا يملك صلاحية، أو الحساب يحتاج تفعيل الدفع");
   if (status === 404) return new AiError("config", "نموذج Gemini المختار غير متاح لهذا المفتاح");
-  if (status === 408 || status === 429 || status >= 500) return new AiError("retry", "خدمة Gemini مشغولة حالياً");
+  // Kept apart: 429 is the key's own limit (the free plan is tight), the rest is Google's side.
+  if (status === 429) return new AiError("retry", "وصل مفتاح Gemini إلى حد الطلبات المسموح لهذا النموذج؛ انتظر دقيقة، أو فعّل الدفع، أو اختر نموذجاً آخر");
+  if (status === 408 || status >= 500) return new AiError("retry", `خدمة Gemini مشغولة حالياً (${status})`);
   return new AiError("config", `رفضت خدمة Gemini الطلب (${code || status})`);
 }
 
