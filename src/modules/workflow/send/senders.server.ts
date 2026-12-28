@@ -50,7 +50,7 @@ async function sendWhatsapp(m: Parameters<Senders["whatsapp"]>[0]): Promise<Send
       await db.from("msg_sessions").update({ last_message_preview: m.text.slice(0, 500), last_message_at: now }).eq("id", sessionId);
     }
     if (sessionId) {
-      await db.from("msg_messages").insert({ organization_id: m.organizationId, session_id: sessionId, direction: "outbound", message_type: "text", content: m.text, status: "sent", external_id: externalId });
+      await db.from("msg_messages").insert({ organization_id: m.organizationId, session_id: sessionId, direction: "outbound", message_type: "text", content: m.text, status: "sent", external_id: externalId, media_meta: { auto: true } });
       // Same as the welcome message: link the chat to the ticket; a link that already exists is simply ignored.
       if (m.opportunityId) await db.from("crm_opportunity_sessions").insert({ organization_id: m.organizationId, opportunity_id: m.opportunityId, session_ref: sessionId, channel: "whatsapp" }).select().maybeSingle().then(() => {}, () => {});
     }
