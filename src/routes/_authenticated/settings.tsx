@@ -1,10 +1,11 @@
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
-import { Building2, User, Users, Mail, Shield, ListPlus, CreditCard, Plug, Share2, Bell, Megaphone, CalendarDays } from "lucide-react";
+import { Building2, User, Users, Mail, Shield, ListPlus, CreditCard, Plug, Share2, Bell, Megaphone, CalendarDays, Bot } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getMyPermissions } from "@/modules/identity";
 import { isAdmin } from "@/modules/admin";
+import { aiReplyAvailable } from "@/modules/ai-reply";
 import { getRoutePolicy, hasAnyPermission } from "@/platform/rbac/route-policies";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -26,6 +27,7 @@ const TABS = [
   { to: "/settings/invitations", icon: Mail, label: "الدعوات" },
   { to: "/settings/social", icon: Share2, label: "ربط وسائل التواصل" },
   { to: "/settings/calendar", icon: CalendarDays, label: "التقويم" },
+  { to: "/settings/ai-reply", icon: Bot, label: "الرد الذكي" },
   { to: "/settings/custom-fields", icon: ListPlus, label: "الحقول المخصصة" },
   { to: "/settings/billing", icon: CreditCard, label: "الفوترة" },
   { to: "/settings/integrations", icon: Plug, label: "التكاملات" },
@@ -37,9 +39,12 @@ function SettingsLayout() {
   const checkAdmin = useServerFn(isAdmin);
   const permsQ = useQuery({ queryKey: ["my-permissions"], queryFn: () => fetchPermissions() });
   const adminQ = useQuery({ queryKey: ["is-admin"], queryFn: () => checkAdmin() });
+  const checkAi = useServerFn(aiReplyAvailable);
+  const aiQ = useQuery({ queryKey: ["ai-reply-available"], queryFn: () => checkAi(), staleTime: 5 * 60_000 });
   const perms = permsQ.data ?? [];
   const isSuper = adminQ.data?.isAdmin === true;
   const tabs = TABS.filter((tab) => {
+    if (tab.to === "/settings/ai-reply" && !aiQ.data?.available) return false;
     const policy = getRoutePolicy(tab.to);
     return !policy || (policy.superAdminOnly ? isSuper : isSuper || hasAnyPermission(perms, policy.anyOf));
   });

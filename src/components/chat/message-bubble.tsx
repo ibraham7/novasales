@@ -1,5 +1,5 @@
 import { memo, useRef, useState, type KeyboardEvent, type MouseEvent, type TouchEvent } from "react";
-import { AlertCircle, Check, CheckCheck, Clock, Paperclip, Reply } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, Clock, Paperclip, Reply } from "lucide-react";
 import { AdCard } from "@/components/chat/ad-card";
 import { MissingMedia } from "@/components/chat/missing-media";
 import { RichMessage } from "@/components/chat/rich-message";
@@ -51,6 +51,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
   const skipClick = useRef(false);
   const canReply = !message.id.startsWith("pending-");
   const mine = message.from_me;
+  const byAi = mine && (message.media_meta as any)?.ai === true;
 
   const slide = (dx: number) => {
     row.current?.style.setProperty("--slide", `${dx}px`);
@@ -148,7 +149,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
         className={cn(
           "chat-row-body min-w-0 max-w-[85%] sm:max-w-[70%] lg:max-w-[62%]",
           "rounded-2xl px-3 pt-1.5 pb-1 text-[14.5px] leading-relaxed shadow-[0_1px_1px_rgb(0_0_0/0.08)] overflow-hidden",
-          mine ? "bg-chat-out text-chat-out-foreground" : "bg-chat-in text-foreground",
+          byAi ? "bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-50" : mine ? "bg-chat-out text-chat-out-foreground" : "bg-chat-in text-foreground",
           !continues && (mine ? "rounded-tr-md" : "rounded-tl-md"),
         )}
       >
@@ -203,6 +204,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
         )}
 
         <div className="text-[10px] mt-0.5 flex items-center justify-end gap-1 text-chat-meta">
+          {byAi && <span className="flex items-center gap-0.5 font-medium text-violet-700 dark:text-violet-300"><Bot className="h-3 w-3" />البوت</span>}
           {late && <span>{late} ·</span>}
           <span>{clock.format(new Date(message.created_at))}</span>
           {mine && <Ticks status={message.status} />}

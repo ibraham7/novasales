@@ -56,6 +56,13 @@ export function startCampaignTicker() {
       console.error("[tickets] catch-up failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { tickAiReplies } = await import("@/modules/ai-reply/worker.server");
+      const { processed } = await tickAiReplies();
+      if (processed) console.log(`[ai-reply] caught up on ${processed}`);
+    } catch (error) {
+      console.error("[ai-reply] run failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { runWorkflowTick } = await import("@/modules/workflow/auto-tick.server");
       const result = await runWorkflowTick();
       if (result && (result.processed || result.failed || result.skipped)) console.log(`[workflow] processed ${result.processed}, failed ${result.failed}, skipped ${result.skipped}`);
