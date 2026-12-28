@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { processJob, setChatState, type EngineDeps } from "../src/modules/ai-reply/engine.ts";
 import { AiError, askGemini, checkKey, errorFor, readAnswer, requestBody } from "../src/modules/ai-reply/gemini.ts";
-import { clipReply, enableProblem, humanReplies, insideHours, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
+import { clipReply, enableProblem, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
 
 const NOW = new Date("2026-12-29T10:00:00.000Z");
 const at = (secondsAgo: number) => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
@@ -182,6 +182,23 @@ test("only the agreed answer form is used", () => {
   assert.deepEqual(parseAnswer('{"action":"handover"}', 400), { action: "handover" });
   assert.equal(clipReply("جملة أولى طويلة. جملة ثانية لا تتسع هنا", 25), "جملة أولى طويلة.");
   assert.ok(clipReply("كلمة ".repeat(100), 80).length <= 80);
+});
+
+test("a total is worked out here, never taken from the model", () => {
+  const order = [{ name: "ورد", unit_price: 300, quantity: 2 }, { name: "عود", unit_price: 450, quantity: 3 }, { name: "توصيل", unit_price: 50, quantity: 1 }];
+  const say = (message: string, lines: unknown = order) => parseAnswer(JSON.stringify({ action: "reply", lines, message }), 400);
+  const no = { action: "handover", why: "sum" };
+  assert.deepEqual(say("المجموع مع التوصيل [[TOTAL]] ليرة. هل كل شيء صحيح؟"), { action: "reply", message: "المجموع مع التوصيل 2000 ليرة. هل كل شيء صحيح؟" });
+  // The two mistakes the real model made.
+  assert.deepEqual(say("المجموع مع التوصيل هو 1950 ليرة"), no);
+  assert.deepEqual(say("المجموع هو 950 ليرة (900 للعطور و100 للتوصيل)", [{ name: "ورد", unit_price: 300, quantity: 3 }, { name: "توصيل", unit_price: 100, quantity: 1 }]), no);
+  // Right without the mark is fine, however it is written; unknown lines are not.
+  for (const right of ["المجموع 2000 ليرة", "الإجمالي ٢٬٠٠٠ ليرة", "Toplam 2.000 TL", "Total: 2,000 TL"]) assert.deepEqual(say(right), { action: "reply", message: right });
+  for (const lines of [[], null, [{ name: "ورد", unit_price: "300", quantity: 2 }], [{ name: "ورد", unit_price: 300, quantity: 0 }]]) assert.deepEqual(say("المجموع [[TOTAL]] ليرة", lines), no);
+  // No total in the message: nothing to check.
+  assert.deepEqual(say("عطر العود 450 ليرة", []), { action: "reply", message: "عطر العود 450 ليرة" });
+  assert.deepEqual(say("المجموع [[TOTAL]]", [{ name: "x", unit_price: 0.1, quantity: 3 }]), { action: "reply", message: "المجموع 0.3" });
+  assert.deepEqual(numbersIn("1,950 و 12.5 و ٣ و 1.250.000"), [1950, 12.5, 3, 1250000]);
 });
 
 test("hours, numbers and organizations", () => {

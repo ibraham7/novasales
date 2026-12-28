@@ -142,7 +142,7 @@ export function systemPrompt(s: Pick<AiSettings, "persona" | "tone" | "max_chars
     "- إذا سألك هل أنت إنسان، قل بصدق إنك مساعد آلي ويمكنك تحويله إلى موظف.",
     "- اختر action = handover إذا: طلب الزبون شخصاً، أو اشتكى أو غضب، أو سأل عن معلومة غير مكتوبة عندك، أو وافق على ملخص طلبه، أو أرسل شيئاً لا تستطيع فتحه. غير ذلك action = reply.",
     "- الطلب يمر بخطوتين: (1) عندما تكتمل معلوماته، ردّك التالي دائماً action = reply وفيه ملخص الطلب (المنتج والكمية والاسم والعنوان والمجموع مع التوصيل إن كانت أسعاره عندك) وسؤال: هل كل شيء صحيح؟ (2) بعد أن يوافق الزبون على هذا الملخص، action = handover. وصول العنوان وحده ليس سبباً للتحويل. لا تسأل عن معلومة كتبها الزبون من قبل، ولا عن رقم هاتفه إلا إذا طلبت تعليمات الشركة ذلك (هو يكتب لك من واتساب).",
-    "- قبل أن تكتب أي مجموع: اضرب السعر بالكمية، ثم أضف التوصيل، وتأكد من الناتج.",
+    `- المجموع يحسبه النظام لا أنت. كلما ذكرت مجموعاً: ضع في lines سطراً لكل منتج (سعر القطعة والكمية) وسطراً للتوصيل إن كان سعره معروفاً، واكتب ${TOTAL} في الرسالة مكان رقم المجموع النهائي، مثل: «المجموع مع التوصيل ${TOTAL} ليرة». اذكر سعر القطعة والكمية، ولا تكتب حاصل ضرب أو جمع بنفسك. إذا لم تذكر مجموعاً فاترك lines فارغة.`,
     "",
     `الوقت الآن: ${date}.`,
   ].join("\n");
@@ -150,16 +150,29 @@ export function systemPrompt(s: Pick<AiSettings, "persona" | "tone" | "max_chars
 
 export const userPrompt = (lines: string) => `المحادثة حتى الآن:\n${lines}\n\nاكتب الرد التالي باسم الشركة على آخر رسائل الزبون، وبلغة آخر رسالة منه.`;
 
+/** The model writes this where the total goes; the number itself is worked out here (see `parseAnswer`). */
+const TOTAL = "[[TOTAL]]";
+
 export const ANSWER_SCHEMA = {
   type: "object",
   properties: {
     action: { type: "string", enum: ["reply", "handover"], description: "reply: أرسل الرد. handover: حوّل المحادثة إلى موظف" },
-    message: { type: "string", description: "نص الرد على الزبون؛ فارغ عند التحويل" },
+    lines: {
+      type: "array",
+      description: "ما يدخل في المجموع المذكور في الرسالة: سطر لكل منتج وسطر للتوصيل. فارغة إذا لم تذكر مجموعاً",
+      items: {
+        type: "object",
+        properties: { name: { type: "string" }, unit_price: { type: "number" }, quantity: { type: "number" } },
+        required: ["name", "unit_price", "quantity"],
+      },
+    },
+    message: { type: "string", description: `نص الرد على الزبون، وفيه ${TOTAL} مكان رقم المجموع؛ فارغ عند التحويل` },
   },
-  required: ["action", "message"],
+  required: ["action", "lines", "message"],
 } as const;
 
-export type Answer = { action: "reply"; message: string } | { action: "handover" };
+/** `why: "sum"`: the answer spoke of a total that could not be confirmed, so a person gets the chat instead. */
+export type Answer = { action: "reply"; message: string } | { action: "handover"; why?: "sum" };
 
 /** Cuts at the end of a sentence (or a word) when the model wrote more than it was allowed to. */
 export function clipReply(text: string, max: number): string {
@@ -172,6 +185,35 @@ export function clipReply(text: string, max: number): string {
   return `${part.slice(0, word > 0 ? word : max - 1).trim()}…`;
 }
 
+const TOTAL_MARK = /\[+\s*TOTAL\s*\]+/gi;
+const TOTAL_WORD = /مجموع|[إا]جمالي|toplam|total/i;
+
+/** The numbers written in a text, whatever the digits: «١٬٩٥٠», «1,950» and «1.950» are all 1950. */
+export function numbersIn(text: string): number[] {
+  const latin = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٫/g, ".");
+  return (latin.match(/\d+(?:[.,٬]\d+)*/g) ?? []).map((n) => Number(n.replace(/[.,٬](?=\d{3}(?!\d))/g, "").replace(",", ".")));
+}
+
+/**
+ * Puts the right total into the message, or gives null when it cannot vouch for it. Seen with the real model: 900 + 100 = 950,
+ * and 1950 where 2000 was right. A wrong price is worse than no answer.
+ */
+function withTotal(message: string, lines: unknown): string | null {
+  const marked = message.search(TOTAL_MARK) >= 0;
+  if (!marked && !(TOTAL_WORD.test(message) && /[\d٠-٩]/.test(message))) return message;
+  if (!Array.isArray(lines) || !lines.length) return null;
+  let sum = 0;
+  for (const line of lines) {
+    const price = line?.unit_price;
+    const quantity = line?.quantity;
+    if (!Number.isFinite(price) || !Number.isFinite(quantity) || price < 0 || quantity <= 0) return null;
+    sum += price * quantity;
+  }
+  const total = Math.round(sum * 100) / 100;
+  const text = message.replace(TOTAL_MARK, String(total));
+  return numbersIn(text).includes(total) ? text : null;
+}
+
 /** What the model answered, or null when it is not usable. Never guesses: text that is not the agreed form is not sent to a customer. */
 export function parseAnswer(raw: string, maxChars: number): Answer | null {
   let value: any;
@@ -182,7 +224,8 @@ export function parseAnswer(raw: string, maxChars: number): Answer | null {
   }
   if (value?.action === "handover") return { action: "handover" };
   if (value?.action !== "reply" || typeof value.message !== "string" || !value.message.trim()) return null;
-  return { action: "reply", message: clipReply(value.message, maxChars) };
+  const message = withTotal(value.message, value.lines);
+  return message === null ? { action: "handover", why: "sum" } : { action: "reply", message: clipReply(message, maxChars) };
 }
 
 /** Why the assistant cannot be switched on yet, or null. */
