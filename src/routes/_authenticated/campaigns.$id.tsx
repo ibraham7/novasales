@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { CampaignAbout } from "@/components/campaigns/campaign-about";
 import { getCampaign } from "@/modules/campaigns";
 
 export const Route = createFileRoute("/_authenticated/campaigns/$id")({
@@ -70,6 +71,15 @@ function DetailPage() {
             }
           </Badge>
         )}
+        {c && q.data?.canManage && c.kind !== "outbound" && (c.status === "draft" || Number(s.total) > 0) && (
+          <Button asChild size="sm" variant="outline" className="sm:mr-auto">
+            {c.status === "draft" ? (
+              <Link to="/campaigns/new" search={{ draft: c.id }}>متابعة التعديل</Link>
+            ) : (
+              <Link to="/campaigns/new" search={{ rest: c.id }}>إرسال للمتبقي</Link>
+            )}
+          </Button>
+        )}
       </div>
 
       {q.isPending && <Card className="p-8">جارٍ التحميل…</Card>}
@@ -97,21 +107,22 @@ function DetailPage() {
           </div>
 
           {c?.error && <Card className="p-4 text-destructive">{c.error}</Card>}
-          {(q.data?.excluded ?? []).length > 0 && (
-            <p className="text-sm text-muted-foreground">لا تُرسل لمن وصلتهم: {q.data!.excluded.map((n: string) => `«${n}»`).join("، ")}</p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            {senders.length > 1 ? "من الأرقام: " : "من الرقم: "}
-            {senders.map((s, i) => {
-              const own = (q.data?.recipients ?? []).filter((r: any) => r.variables?.account_id === s.id);
-              return (
-                <span key={s.id}>
-                  {i > 0 && "، "}«<bdi>{s.name}</bdi>»
-                  {senders.length > 1 && own.length > 0 && ` (أرسل ${own.filter((r: any) => ["sent", "delivered", "read"].includes(r.status)).length} من ${own.length})`}
-                </span>
-              );
-            })}
-          </p>
+          <Card className="space-y-3 p-4">
+            <h2 className="font-semibold">إعدادات الحملة</h2>
+            <CampaignAbout about={q.data.about} campaign={c} />
+            {senders.length > 1 && (
+              <p className="text-sm text-muted-foreground">
+                {senders.map((s, i) => {
+                  const own = (q.data?.recipients ?? []).filter((r: any) => r.variables?.account_id === s.id);
+                  return (
+                    <span key={s.id}>
+                      {i > 0 && "، "}«<bdi>{s.name}</bdi>» أرسل {own.filter((r: any) => ["sent", "delivered", "read"].includes(r.status)).length} من {own.length}
+                    </span>
+                  );
+                })}
+              </p>
+            )}
+          </Card>
           <Card className="p-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
               <h2 data-tour="cdet-recipients" className="font-semibold">المستلمون</h2>

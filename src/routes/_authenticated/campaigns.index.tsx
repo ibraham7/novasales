@@ -5,11 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "@/lib/toast";
 import { askConfirm } from "@/components/ui/confirm-dialog";
-import { Megaphone, Plus, Play, Pause, XCircle, Trash2, FileText } from "lucide-react";
+import { CampaignAbout } from "@/components/campaigns/campaign-about";
+import { ChevronDown, Megaphone, Pencil, Plus, Smartphone, UserPlus, Play, Pause, XCircle, Trash2, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  checkCampaignLaunch,
   listCampaigns,
   launchCampaign,
   controlCampaign,
@@ -62,13 +64,27 @@ function CampaignsPage() {
   const nav = useNavigate();
   const list = useServerFn(listCampaigns);
   const launch = useServerFn(launchCampaign);
+  const check = useServerFn(checkCampaignLaunch);
+  const [opened, setOpened] = useState<string[]>([]);
   const control = useServerFn(controlCampaign);
   const del = useServerFn(deleteCampaign);
   const q = useQuery({ queryKey: ["campaigns"], queryFn: () => list(), refetchInterval: 10000 });
 
   const launchMut = useMutation({
-    mutationFn: (v: { id: string; sendNow: boolean }) => launch({ data: v }),
-    onSuccess: () => {
+    // The people are counted again right before the send, and the person sees how many real customers get a message.
+    mutationFn: async (v: { id: string; name: string; sendNow: boolean }) => {
+      const { count, senders } = await check({ data: { id: v.id } });
+      const sure = await askConfirm({
+        title: v.sendNow ? `إطلاق «${v.name}» الآن؟` : `اعتماد موعد «${v.name}»؟`,
+        description: `تصل الرسالة إلى ${count} عميل${senders.length ? `: ${senders.map((s) => `${s.count} من \u2068${s.name}\u2069`).join("، ")}` : ""}.`,
+        confirmLabel: v.sendNow ? "إطلاق" : "اعتماد",
+      });
+      if (!sure) return false;
+      await launch({ data: { id: v.id, sendNow: v.sendNow } });
+      return true;
+    },
+    onSuccess: (launched) => {
+      if (!launched) return;
       toast.success("الحملة جاهزة؛ اضغط معالجة الحملات أو انتظر التشغيل الدوري");
       qc.invalidateQueries({ queryKey: ["campaigns"] });
     },
@@ -161,11 +177,12 @@ function CampaignsPage() {
           .filter(matches)
           .map((c: any) => {
             const s = c.stats ?? {};
+            const isOpen = opened.includes(c.id);
             return (
               <Card key={c.id} data-tour="camp-card" className="p-4">
                 <div className="flex flex-wrap items-center gap-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to="/campaigns/$id"
                         params={{ id: c.id }}
@@ -174,6 +191,12 @@ function CampaignsPage() {
                         {c.name}
                       </Link>
                       <Badge className={STATUS_COLOR[c.status]}>{STATUS_LABEL[c.status]}</Badge>
+                      {c.about.numbers.map((n: string, i: number) => (
+                        <Badge key={i} variant="outline" className="gap-1 font-normal" title="الرقم المُرسل">
+                          <Smartphone className="h-3 w-3" />
+                          <bdi>{n}</bdi>
+                        </Badge>
+                      ))}
                       <span className="text-xs text-muted-foreground">
                         إيقاع: {c.throttle_per_minute}/دقيقة
                       </span>
@@ -186,13 +209,38 @@ function CampaignsPage() {
                       <span className="text-red-500">فاشل: {s.failed ?? 0}</span>
                     </div>
                   </div>
+                  <Button
+                    data-tour="camp-about"
+                    size="sm"
+                    variant="outline"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpened(isOpen ? opened.filter((id) => id !== c.id) : [...opened, c.id])}
+                  >
+                    <ChevronDown className={`h-3 w-3 ml-1 transition-transform ${isOpen ? "rotate-180" : ""}`} /> تفاصيل
+                  </Button>
+                  {c.status === "draft" && c.kind !== "outbound" && q.data?.canManage && (
+                    <Button size="sm" variant="outline" onClick={() => nav({ to: "/campaigns/new", search: { draft: c.id } })}>
+                      <Pencil className="h-3 w-3 ml-1" /> متابعة التعديل
+                    </Button>
+                  )}
+                  {c.status !== "draft" && c.kind !== "outbound" && Number(s.total) > 0 && q.data?.canManage && (
+                    <Button
+                      data-tour="camp-rest"
+                      size="sm"
+                      variant="outline"
+                      title="حملة لمن لم تصلهم هذه الحملة"
+                      onClick={() => nav({ to: "/campaigns/new", search: { rest: c.id } })}
+                    >
+                      <UserPlus className="h-3 w-3 ml-1" /> إرسال للمتبقي
+                    </Button>
+                  )}
                   {c.status === "draft" && (
                     <Button
                       data-tour="camp-launch"
                       validate
                       size="sm"
                       disabled={busy || !q.data?.canSend}
-                      onClick={() => launchMut.mutate({ id: c.id, sendNow: true })}
+                      onClick={() => launchMut.mutate({ id: c.id, name: c.name, sendNow: true })}
                     >
                       <Play className="h-3 w-3 ml-1" /> إطلاق
                     </Button>
@@ -200,7 +248,7 @@ function CampaignsPage() {
                   {c.status === "draft" && c.scheduled_at && (
                     <Button
                       disabled={busy || !q.data?.canSend}
-                      onClick={() => launchMut.mutate({ id: c.id, sendNow: false })}
+                      onClick={() => launchMut.mutate({ id: c.id, name: c.name, sendNow: false })}
                     >
                       اعتماد الموعد
                     </Button>
@@ -260,7 +308,7 @@ function CampaignsPage() {
                       if (
                         await askConfirm({
                           title: `حذف حملة «${c.name}»؟`,
-                          description: "تُحذف الحملة وسجل مستلميها نهائيًا.",
+                          description: c.status === "draft" ? "تُحذف المسودة نهائيًا." : "تُحذف الحملة وسجل مستلميها نهائيًا. بعدها لا نعرف من وصلتهم، فلا يمكن استثناؤهم من حملة قادمة.",
                           confirmLabel: "حذف",
                           destructive: true,
                         })
@@ -271,6 +319,11 @@ function CampaignsPage() {
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 </div>
+                {isOpen && (
+                  <div className="mt-4 border-t pt-4">
+                    <CampaignAbout about={c.about} campaign={c} />
+                  </div>
+                )}
               </Card>
             );
           })}

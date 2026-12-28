@@ -8,66 +8,35 @@ import { askConfirm } from "@/components/ui/confirm-dialog";
 import { ArrowRight, Plus, Trash2, History } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   listTemplates,
-  saveTemplate,
   deleteTemplate,
   listTemplateVersions,
 } from "@/modules/campaigns";
-import { CAPTION_MAX, attachmentLabel, parseAttachment } from "@/modules/campaigns/attachment";
-import { AttachmentField, type ChosenAttachment } from "@/components/campaigns/attachment-field";
-import { AttachmentPreview, type AttachmentView } from "@/components/campaigns/attachment-preview";
+import { attachmentLabel, parseAttachment } from "@/modules/campaigns/attachment";
+import { TemplateDialog, type EditedTemplate } from "@/components/campaigns/template-dialog";
+import { AttachmentPreview } from "@/components/campaigns/attachment-preview";
 
 export const Route = createFileRoute("/_authenticated/campaigns/templates")({
   head: () => ({ meta: [{ title: "قوالب الحملات - NovaSales" }] }),
   component: TemplatesPage,
 });
 
-function extractVars(body: string): string[] {
-  const re = /\{\{\s*(\w+)\s*\}\}/g;
-  const out = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(body))) out.add(m[1]);
-  return Array.from(out);
-}
-
 function TemplatesPage() {
   const qc = useQueryClient();
   const listFn = useServerFn(listTemplates);
-  const saveFn = useServerFn(saveTemplate);
   const delFn = useServerFn(deleteTemplate);
   const versFn = useServerFn(listTemplateVersions);
   const q = useQuery({ queryKey: ["templates"], queryFn: () => listFn() });
 
-  const [open, setOpen] = useState(false);
-  const [editId, setEditId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [body, setBody] = useState("");
-  // The saved attachment is shown until another is chosen; `undefined` = not touched, so it stays as it is.
-  const [saved, setSaved] = useState<AttachmentView | null>(null);
-  const [chosen, setChosen] = useState<ChosenAttachment | null | undefined>(undefined);
-  const [uploading, setUploading] = useState(false);
-  const attachment = chosen === undefined ? saved : chosen;
-  const reset = () => {
-    setEditId(null);
-    setName("");
-    setBody("");
-    setSaved(null);
-    setChosen(undefined);
-    setUploading(false);
-  };
+  const [editing, setEditing] = useState<{ template: EditedTemplate | null } | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const versQ = useQuery({
     queryKey: ["template-versions", historyId],
@@ -75,25 +44,6 @@ function TemplatesPage() {
     enabled: !!historyId,
   });
 
-  const saveMut = useMutation({
-    mutationFn: () =>
-      saveFn({
-        data: {
-          id: editId ?? undefined,
-          name,
-          body,
-          variables: extractVars(body),
-          attachment: chosen ? { kind: chosen.kind, path: chosen.path, name: chosen.name } : chosen,
-        },
-      }),
-    onSuccess: () => {
-      toast.success("تم الحفظ");
-      setOpen(false);
-      reset();
-      qc.invalidateQueries({ queryKey: ["templates"] });
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
   const delMut = useMutation({
     mutationFn: (id: string) => delFn({ data: { id } }),
     onSuccess: () => {
@@ -102,15 +52,6 @@ function TemplatesPage() {
     },
     onError: (e: any) => toast.error(e.message),
   });
-
-  const startEdit = (t: any) => {
-    setEditId(t.id);
-    setName(t.name);
-    setBody(t.body);
-    setSaved(t.attachment ?? null);
-    setChosen(undefined);
-    setOpen(true);
-  };
 
   return (
     <div className="p-3 sm:p-6 lg:p-8 space-y-6 min-w-0" dir="rtl">
@@ -123,69 +64,10 @@ function TemplatesPage() {
           </Link>
           <h1 className="text-2xl font-bold">قوالب الحملات</h1>
         </div>
-        <Dialog
-          open={open}
-          onOpenChange={(v) => {
-            setOpen(v);
-            if (!v) reset();
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button data-tour="ctpl-new" disabled={!q.data?.canManage}>
-              <Plus className="h-4 w-4 ml-1" /> قالب جديد
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{editId ? "تعديل قالب" : "قالب جديد"}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div>
-                <Label>الاسم</Label>
-                <Input
-                  required
-                  aria-label="اسم القالب"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>النص (استخدم {`{{name}}`} للمتغيرات)</Label>
-                <Textarea
-                  required
-                  aria-label="نص القالب"
-                  rows={6}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                />
-                {body && (
-                  <div className="text-xs text-muted-foreground mt-1">
-                    المتغيرات:{" "}
-                    {extractVars(body).map((v) => (
-                      <Badge key={v} variant="outline" className="ml-1">
-                        {v}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-                {attachment && attachment.kind !== "sticker" && body.length > CAPTION_MAX && (
-                  <p className="mt-1 text-xs text-destructive">
-                    النص مع المرفق يجب ألا يتجاوز {CAPTION_MAX} حرفًا (الآن {body.length}).
-                  </p>
-                )}
-              </div>
-              <div>
-                <Label>المرفق (اختياري)</Label>
-                <AttachmentField value={attachment} onChange={setChosen} onBusy={setUploading} />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button validate onClick={() => saveMut.mutate()} disabled={saveMut.isPending || uploading}>
-                حفظ
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <Button data-tour="ctpl-new" disabled={!q.data?.canManage} onClick={() => setEditing({ template: null })}>
+          <Plus className="h-4 w-4 ml-1" /> قالب جديد
+        </Button>
+        <TemplateDialog open={!!editing} template={editing?.template ?? null} onOpenChange={(open) => !open && setEditing(null)} />
       </div>
 
       {q.isPending && <Card className="p-8">جارٍ التحميل…</Card>}
@@ -216,7 +98,7 @@ function TemplatesPage() {
                 size="sm"
                 variant="outline"
                 disabled={!q.data?.canManage}
-                onClick={() => startEdit(t)}
+                onClick={() => setEditing({ template: t })}
               >
                 تعديل
               </Button>

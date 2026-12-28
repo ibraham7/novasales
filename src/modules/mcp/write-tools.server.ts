@@ -173,11 +173,13 @@ async function audienceOf(caller: Caller, scope: Scope, args: any) {
   if (args.min_days !== undefined && !args.stages?.length) throw new Error("min_days يعمل مع stages فقط");
   let contactIds: string[];
   let who: string;
+  let setup: { mode: "pipeline" | "contacts"; stage_ids?: string[]; min_days?: number } = { mode: "contacts" };
   if (args.stages?.length) {
     const stages = await stagesOf(scope);
     const chosen = [...new Map((args.stages as string[]).map((s) => one(stages, s, "مرحلة")).map((s) => [s.id, s])).values()];
     const { contacts } = await act(caller, org, () => listStageContacts({ data: { stageIds: chosen.map((s) => s.id), minDays: args.min_days ?? 0 } }));
     contactIds = contacts.map((c) => c.id);
+    setup = { mode: "pipeline", stage_ids: chosen.map((s) => s.id), min_days: args.min_days ?? 0 };
     who = `مراحل: ${chosen.map((s) => s.name).join("، ")}${args.min_days ? ` منذ ${args.min_days} يوم أو أكثر` : ""}`;
   } else {
     const wanted = new Set(uuids(args.ticket_ids, "ticket_ids"));
@@ -192,7 +194,7 @@ async function audienceOf(caller: Caller, scope: Scope, args: any) {
     ? ((await rows(db.from("cmp_campaigns").select("id,name").eq("organization_id", org.id).neq("status", "draft").order("created_at", { ascending: false }).limit(1000))) as { id: string; name: string }[])
     : [];
   const excluded = ((args.exclude_campaigns ?? []) as string[]).map((c) => one(earlier, c, "حملة سابقة"));
-  const filter = { contact_ids: contactIds, ...(excluded.length ? { exclude_campaign_ids: [...new Set(excluded.map((c) => c.id))] } : {}) };
+  const filter = { contact_ids: contactIds, setup, ...(excluded.length ? { exclude_campaign_ids: [...new Set(excluded.map((c) => c.id))] } : {}) };
   const preview = await previewAudience(org.id, filter);
   const said = [
     `الزبائن: ${who}${excluded.length ? `، ما عدا من وصلتهم: ${excluded.map((c) => oneLine(c.name, 60)).join("، ")}` : ""}`,
@@ -221,7 +223,7 @@ const previewAudienceTool: ToolDef = {
 const draftCampaign: ToolDef = {
   name: "create_campaign_draft",
   title: "تجهيز حملة كمسودة",
-  description: "يجهّز حملة ويحفظها كمسودة. لا تُرسل أي رسالة: صاحب الحساب يراجعها ويطلقها من صفحة الحملات. ملاحظة: قائمة الزبائن تتثبّت وقت الحفظ. اعرض النص والعدد على صاحب الحساب.",
+  description: "يجهّز حملة ويحفظها كمسودة. لا تُرسل أي رسالة: صاحب الحساب يراجعها ويطلقها من صفحة الحملات. ملاحظة: عند الإطلاق تتحدّث قائمة الزبائن حسب المراحل. اعرض النص والعدد على صاحب الحساب.",
   writes: true,
   fields: {
     ...ORG,
