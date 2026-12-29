@@ -456,8 +456,10 @@ function ExcludeReached({ selected, onChange }: { selected: string[]; onChange: 
             {campaigns.map((c) => (
               <label key={c.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-accent">
                 <input type="checkbox" checked={selected.includes(c.id)} onChange={() => onChange(selected.includes(c.id) ? selected.filter((id) => id !== c.id) : [...selected, c.id])} />
-                <span dir="auto" className="min-w-0 flex-1 truncate text-right">{c.name}</span>
-                <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatDate(c.at)}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-x-2 sm:flex-row sm:items-center">
+                  <span dir="auto" className="min-w-0 truncate text-right sm:flex-1">{c.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatDate(c.at)}</span>
+                </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   وصلت {c.reached}
                   {c.waiting > 0 && ` · بالطابور ${c.waiting}`}
