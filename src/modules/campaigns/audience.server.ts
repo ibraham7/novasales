@@ -25,7 +25,7 @@ export interface AudienceRecipient {
 /**
  * WhatsApp sometimes identifies a person by an internal id (LID, «136391484780684@lid») instead of a
  * phone number. Such ids cannot receive a campaign message, so they are left out. They are known from
- * chats stored with «@lid», and a 14–15 digit number starting with 1 is never a real phone number.
+ * chats stored with «@lid», and an id of 14 digits or more is never a real phone number.
  */
 async function lidIdentifiers(org: string) {
   const sessions = await allRows(() =>
@@ -281,8 +281,10 @@ export async function searchAudienceContacts(org: string, search: string) {
   const lids = await lidIdentifiers(org);
   return contacts
     .map((c) => {
-      const phone = points.find((p) => p.contact_id === c.id)?.identifier?.split("@")[0] ?? null;
-      return { id: c.id, name: c.display_name ?? c.full_name ?? null, phone, unknown: !!phone && (lids.has(phone) || looksLikeLid(phone)) };
+      const phones = points.filter((p) => p.contact_id === c.id && p.identifier).map((p) => String(p.identifier).split("@")[0]!);
+      // A hidden id next to a real number does not make the person unreachable.
+      const real = phones.find((x) => !lids.has(x) && !looksLikeLid(x));
+      return { id: c.id, name: c.display_name ?? c.full_name ?? null, phone: real ?? phones[0] ?? null, unknown: phones.length > 0 && !real };
     })
     .filter((c) => c.phone);
 }

@@ -22,11 +22,11 @@ export function normalizeCampaignPhone(raw: string, defaultCountryCode = ""): st
     if (!code) return null;
     digits = code + digits.replace(/^0+/, "");
   }
-  return /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
+  return /^[1-9]\d{7,12}$/.test(digits) ? digits : null;
 }
 
-/** A WhatsApp internal id (LID) rather than a phone number: 14–15 digits starting with 1. */
-export const looksLikeLid = (identifier: string) => /^1\d{13,14}$/.test(identifier);
+/** A WhatsApp internal id (LID) rather than a phone number: 14 digits or more, starting with any digit. Mobile numbers have 13 at most. */
+export const looksLikeLid = (identifier: string) => /^\d{14,}$/.test(identifier);
 
 /** CSV or pasted text into rows of cells; the separator (comma, semicolon or tab) is detected. */
 export function parseCsv(text: string): string[][] {

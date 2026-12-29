@@ -75,6 +75,10 @@ import { looksLikeLid } from "../src/modules/campaigns/audience-file.ts";
 
 test("WhatsApp internal ids are told apart from phone numbers", () => {
   assert.equal(looksLikeLid("136391484780684"), true);
+  assert.equal(looksLikeLid("20916742426672"), true);
+  assert.equal(looksLikeLid("761521189694911"), true);
+  assert.equal(normalizeCampaignPhone("20916742426672"), null);
+  assert.equal(looksLikeLid("4915112345678"), false);
   assert.equal(looksLikeLid("15551234567"), false);
   assert.equal(looksLikeLid("905516886988"), false);
   assert.equal(looksLikeLid("447876137354"), false);
