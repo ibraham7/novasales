@@ -24,15 +24,29 @@ export const listClaudeKeys = createServerFn({ method: "GET" }).handler(async ()
   if (error) throw new Error(error.message);
   const owners = [...new Set((data ?? []).map((k: any) => k.created_by).filter(Boolean))];
   const { data: people } = owners.length ? await db.from("profiles").select("id,full_name").in("id", owners) : { data: [] };
+  const { data: ai } = await db.from("ai_reply_settings").select("api_key_sealed,enabled").eq("organization_id", organizationId).maybeSingle();
   const names = new Map<string, string | null>((people ?? []).map((p: any) => [p.id, p.full_name]));
   return {
     canReachAll: superAdmin,
+    /** Voice notes are written out with this organization's Gemini key; the key itself never leaves the server. */
+    voice: { hasKey: !!ai?.api_key_sealed, assistantOn: !!ai?.enabled },
     keys: ((data ?? []) as any[]).map((k): ClaudeKey => ({
       id: k.id, name: k.name, allOrgs: k.scopes.includes(MCP_ALL), canWrite: k.scopes.includes(MCP_WRITE), owner: names.get(k.created_by) ?? null, mine: k.created_by === userId,
       lastUsedAt: k.last_used_at, expiresAt: k.expires_at, revokedAt: k.revoked_at,
     })),
   };
 });
+
+/** The Gemini key that writes voice notes out for Claude. Null removes it. */
+export const saveVoiceKey = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(20, "المفتاح قصير؛ انسخه كاملاً").max(300).nullable() }).parse(d))
+  .handler(async ({ data }) => {
+    const { organizationId, userId, db } = await access();
+    const [{ storeGeminiKey }, { DEFAULT_MODEL }] = await Promise.all([import("@/modules/ai-reply/key.server"), import("@/modules/ai-reply/rules")]);
+    const { error } = await storeGeminiKey({ db, organizationId, userId, key: data.key, model: DEFAULT_MODEL });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
 
 /** A key that acts as the person making it: it sees what they see, as long as they see it. Shown once. */
 export const createClaudeKey = createServerFn({ method: "POST" })

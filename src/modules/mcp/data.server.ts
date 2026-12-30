@@ -150,16 +150,18 @@ export async function contactsOf(scope: Scope, contactIds: Iterable<string | nul
 /** WhatsApp's hidden ids («…@lid») are not numbers anyone can call. */
 export const phoneOf = (identifier: unknown) => (String(identifier ?? "").includes("@lid") ? "رقم مخفي" : String(identifier ?? "").split("@")[0]!.slice(0, 30));
 
-export type Message = Msg & { id: string; session_id: string };
+export type Message = Msg & { id: string; organization_id: string; session_id: string };
 /** The messages of these chats, oldest first in each chat. */
-export async function messagesOf(scope: Scope, chatIds: string[], range: { from?: string; to?: string; find?: string }, columns = "content,message_type,media_meta,status,sent_by_user_id"): Promise<Map<string, Message[]>> {
-  const found = await byIds(chatIds, (p) => {
-    let q = db.from("msg_messages").select(`id,session_id,direction,is_internal,created_at,${columns}`).in("organization_id", scope.ids).in("session_id", p);
+export async function messagesOf(scope: Scope, chatIds: string[], range: { from?: string; to?: string; find?: string }, columns = "content,message_type,media_url,media_meta,status,sent_by_user_id"): Promise<Map<string, Message[]>> {
+  const read = (column: string) => byIds(chatIds, (p) => {
+    let q = db.from("msg_messages").select(`id,organization_id,session_id,direction,is_internal,created_at,${columns}`).in("organization_id", scope.ids).in("session_id", p);
     if (range.from) q = q.gte("created_at", range.from);
     if (range.to) q = q.lt("created_at", range.to);
-    if (range.find) q = q.ilike("content", `%${range.find.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    if (range.find) q = q.ilike(column, `%${range.find.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
     return q;
   });
+  // A search also looks in what was said in the voice notes that are written out.
+  const found = range.find ? (await Promise.all([read("content"), read("media_meta->>transcript")])).flat() : await read("content");
   const out = new Map<string, Message[]>();
   for (const m of new Map(found.map((m) => [m.id, m])).values()) (out.get(m.session_id) ?? out.set(m.session_id, []).get(m.session_id)!).push(m);
   for (const list of out.values()) list.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));

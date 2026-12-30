@@ -7,7 +7,7 @@ import { AI_MODELS, ANSWER_SCHEMA } from "./rules.ts";
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 export type MediaPart = { type: "document" | "image" | "audio"; data: string; mime_type: string };
-export type AskInput = { key: string; model: string; system: string; prompt: string; media: MediaPart[] };
+export type AskInput = { key: string; model: string; system: string; prompt: string; media: MediaPart[]; /** Ordinary text back, and room for a long one, instead of the assistant's fixed form. */ plain?: boolean };
 export type AskResult = { text: string; inputTokens: number | null; outputTokens: number | null };
 
 /** `retry`: worth another try in a moment. `config`: the manager has to fix something (key, billing, model). */
@@ -26,8 +26,8 @@ export function requestBody(input: Omit<AskInput, "key">) {
     system_instruction: input.system,
     input: [{ type: "user_input", content: [...input.media, { type: "text", text: input.prompt }] }],
     // The limit includes the model's thinking, so it is well above the longest reply.
-    generation_config: { max_output_tokens: 4096, thinking_level: AI_MODELS.find((m) => m.id === input.model)?.thinking ?? "low" },
-    response_format: { type: "text", mime_type: "application/json", schema: ANSWER_SCHEMA },
+    generation_config: { max_output_tokens: input.plain ? 16_384 : 4096, thinking_level: AI_MODELS.find((m) => m.id === input.model)?.thinking ?? "low" },
+    ...(input.plain ? {} : { response_format: { type: "text", mime_type: "application/json", schema: ANSWER_SCHEMA } }),
   };
 }
 

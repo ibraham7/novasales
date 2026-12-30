@@ -113,21 +113,12 @@ export const saveAiReplySettings = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Checks the key with Google first, then keeps it encrypted. Removing the key also switches the assistant off. */
 export const saveAiReplyKey = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(20, "المفتاح قصير؛ انسخه كاملاً").max(300).nullable(), model }).parse(d))
   .handler(async ({ data }) => {
     const { db, organizationId, userId } = await manager();
-    let patch: Record<string, unknown> = { api_key_sealed: null, enabled: false };
-    if (data.key) {
-      if (/\s/.test(data.key)) throw new Error("المفتاح فيه فراغات؛ انسخه من جديد");
-      await (await import("./gemini")).checkKey(data.key, data.model);
-      patch = { api_key_sealed: await (await import("@/modules/integrations/secret-box.server")).sealSecret(data.key), last_error: null, last_error_at: null };
-    }
-    const { error } = await db.from("ai_reply_settings").upsert({ organization_id: organizationId, ...patch, updated_by: userId, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+    const { error } = await (await import("./key.server")).storeGeminiKey({ db, organizationId, userId, key: data.key, model: data.model });
     if (error) throw fail(error);
-    await db.from("platform_audit_log").insert({ action: data.key ? "ai_reply.key_saved" : "ai_reply.key_removed", actor_user_id: userId, organization_id: organizationId, target_type: "ai_reply", target_id: organizationId, metadata: {} });
-    (await import("./worker.server")).forgetAiSwitch(organizationId);
     return { ok: true };
   });
 

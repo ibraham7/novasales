@@ -13,7 +13,9 @@ export type Tool = {
   /** What it changes can set off something outside the system, such as an automation that messages the customer. */
   reachesOut?: boolean;
 };
-export type ToolResult = { text: string; isError?: boolean };
+/** A picture Claude looks at itself: base64, with a line that says what it is. */
+export type Picture = { label: string; data: string; mimeType: string };
+export type ToolResult = { text: string; pictures?: Picture[]; isError?: boolean };
 
 export type Server = {
   instructions: string;
@@ -58,8 +60,9 @@ export async function answer(server: Server, message: unknown): Promise<object |
   if (method === "tools/call") {
     const name = String(params.name ?? "");
     if (!server.tools.some((t) => t.name === name)) return rpcError(id, ERRORS.params, `Unknown tool: ${name.slice(0, 60)}`);
-    const { text, isError } = await server.call(name, isObject(params.arguments) ? params.arguments : {});
-    return ok({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
+    const { text, pictures = [], isError } = await server.call(name, isObject(params.arguments) ? params.arguments : {});
+    const shown = pictures.flatMap((p) => [{ type: "text", text: p.label }, { type: "image", data: p.data, mimeType: p.mimeType }]);
+    return ok({ content: [{ type: "text", text }, ...shown], ...(isError ? { isError: true } : {}) });
   }
   return rpcError(id, ERRORS.method, `Method not found: ${method.slice(0, 60)}`);
 }
