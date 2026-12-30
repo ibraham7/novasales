@@ -20,6 +20,7 @@ function load(path: string): any {
   return exports;
 }
 loaded.set("modules/integrations/api-keys.server", {});
+loaded.set("modules/mcp/media.server", {});
 const { serverFor } = load("modules/mcp/server.server");
 const { READ_TOOLS } = load("modules/mcp/read-tools.server");
 const { WRITE_TOOLS } = load("modules/mcp/write-tools.server");

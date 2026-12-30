@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/lib/toast";
 import { formatDate } from "@/lib/utils";
 import { deleteApiKey, revokeApiKey } from "@/modules/integrations";
-import { createClaudeKey, listClaudeKeys } from "../keys.functions";
+import { createClaudeKey, listClaudeKeys, saveVoiceKey } from "../keys.functions";
 import { KEY_DAYS } from "../scopes";
 
 const DAYS_LABEL: Record<number, string> = { 30: "شهر", 90: "3 أشهر", 180: "6 أشهر", 365: "سنة" };
@@ -33,6 +33,43 @@ function CopyRow({ label, value }: { label: string; value: string }) {
         <div dir="ltr" className="min-w-0 flex-1 select-all break-all rounded-lg bg-muted p-3 font-mono text-sm">{value}</div>
         <Button variant="outline" size="icon" aria-label={`نسخ ${label}`} onClick={copy}><Copy className="h-4 w-4" /></Button>
       </div>
+    </div>
+  );
+}
+
+/** Claude reads text and pictures but cannot hear, so voice notes need the organization's own Gemini key. */
+function VoiceKey({ hasKey, assistantOn, onSaved }: { hasKey: boolean; assistantOn: boolean; onSaved: () => void }) {
+  const save = useServerFn(saveVoiceKey);
+  const [value, setValue] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const change = useMutation({
+    mutationFn: (key: string | null) => save({ data: { key } }),
+    onSuccess: (_r, key) => { setValue(""); setRemoving(false); toast.success(key ? "تم الحفظ؛ الصوتيات ستظهر لكلود كنص" : "تم حذف المفتاح"); onSaved(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <div className="mt-4 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center gap-2 font-medium">قراءة الرسائل الصوتية <Badge variant="secondary">{hasKey ? "تعمل" : "متوقفة"}</Badge></div>
+      <p className="mt-1 text-sm text-muted-foreground">كلود لا يسمع الصوت، فيحوّله Gemini إلى نص مرة واحدة ويُحفظ مع الرسالة. يعني هذا أن صوتيات الزبائن التي يقرؤها كلود تُرسل إلى Google. استعمل مفتاحاً مفعّلاً عليه الدفع: في الخطة المجانية تستعمل Google المحتوى لتحسين منتجاتها وقد يراجعه أشخاص. الصور لا تحتاج مفتاحاً.</p>
+      {hasKey ? (
+        removing ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span>{assistantOn ? "سيتوقف الرد الذكي أيضاً لأنه يستعمل نفس المفتاح. حذف المفتاح؟" : "حذف المفتاح؟"}</span>
+            <Button variant="destructive" size="sm" disabled={change.isPending} onClick={() => change.mutate(null)}>حذف</Button>
+            <Button variant="outline" size="sm" onClick={() => setRemoving(false)}>إلغاء</Button>
+          </div>
+        ) : (
+          <Button className="mt-3" variant="outline" size="sm" onClick={() => setRemoving(true)}>حذف المفتاح</Button>
+        )
+      ) : (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1 basis-56">
+            <Label htmlFor="voice-key">مفتاح Gemini لهذه المؤسسة</Label>
+            <Input id="voice-key" dir="ltr" type="password" autoComplete="off" maxLength={300} value={value} onChange={(e) => setValue(e.target.value)} />
+          </div>
+          <Button disabled={!value.trim() || change.isPending} onClick={() => change.mutate(value.trim())}>{change.isPending ? "جارٍ الفحص…" : "حفظ"}</Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -74,7 +111,7 @@ export function ClaudeTab() {
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
           <CardTitle className="flex items-center gap-2"><Bot className="h-5 w-5" /> ربط كلود</CardTitle>
-          <p className="mt-1 text-sm text-muted-foreground">كلود تبعك يقرأ الدردشات والتذاكر والحملات ويلخّصها لك، ويجهّز الحملات كمسودة إذا سمحت له بالتعديل. لا يحذف شيئاً ولا يطلق حملة.</p>
+          <p className="mt-1 text-sm text-muted-foreground">كلود تبعك يقرأ الدردشات بصوتياتها وصورها والتذاكر والحملات ويلخّصها لك، ويجهّز الحملات كمسودة إذا سمحت له بالتعديل. لا يحذف شيئاً ولا يطلق حملة.</p>
         </div>
         {q.data && <Button onClick={start}>+ مفتاح لكلود</Button>}
       </CardHeader>
@@ -112,6 +149,7 @@ export function ClaudeTab() {
             })}
           </div>
         )}
+        {q.data && <VoiceKey hasKey={q.data.voice.hasKey} assistantOn={q.data.voice.assistantOn} onSaved={refresh} />}
       </CardContent>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -169,7 +207,7 @@ export function ClaudeTab() {
                   <SelectContent>{KEY_DAYS.map((d) => <SelectItem key={d} value={String(d)}>{DAYS_LABEL[d]}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              <p className="text-xs text-muted-foreground">المفتاح باسمك: يرى ما تراه أنت فقط. نصوص الدردشات التي تطلبها تصل إلى حساب كلود تبعك.</p>
+              <p className="text-xs text-muted-foreground">المفتاح باسمك: يرى ما تراه أنت فقط. نصوص الدردشات وصورها التي تطلبها تصل إلى حساب كلود تبعك.</p>
             </div>
           )}
           <DialogFooter>

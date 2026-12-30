@@ -43,14 +43,18 @@ export const oneLine = (text: unknown, max = 200) => {
 };
 
 const MEDIA: Record<string, string> = { image: "صورة", video: "فيديو", audio: "رسالة صوتية", document: "ملف", sticker: "ستكر", location: "موقع" };
-export type Msg = { created_at: string; direction: string; content: string | null; message_type: string; media_meta?: any; is_internal?: boolean; status?: string | null; sent_by_user_id?: string | null };
+export type Msg = { id?: string; created_at: string; direction: string; content: string | null; message_type: string; media_url?: string | null; media_meta?: any; is_internal?: boolean; status?: string | null; sent_by_user_id?: string | null };
 
-/** What a message says. Its own line breaks are indented, so text a customer wrote never looks like a line of the transcript. */
+const OPENED = new Set(["image", "video", "document", "sticker"]);
+/** What a message says. A voice note is its written-out words; what has to be opened to be seen carries its media_id. Its own line breaks are indented, so text a customer wrote never looks like a line of the transcript. */
 export function messageText(m: Msg): string {
   const kind = MEDIA[m.message_type];
   const file = m.message_type === "document" && m.media_meta?.file_name ? ` ${oneLine(m.media_meta.file_name, 80)}` : "";
   const body = String(m.content ?? "").trim();
-  const text = [kind ? `[${kind}${file}]` : "", body].filter(Boolean).join(" ") || `[${oneLine(m.message_type, 30)}]`;
+  const spoken = m.message_type === "audio" || m.message_type === "video" ? String(m.media_meta?.transcript ?? "").trim() : "";
+  const state = m.message_type === "audio" && m.media_url && !spoken ? "، لم تُفرّغ بعد" : "";
+  const open = m.id && m.media_url?.startsWith("crm-files/") && OPENED.has(m.message_type) ? ` · media_id: ${m.id}` : "";
+  const text = [kind ? `[${kind}${state}${file}${open}]` : "", spoken && `(تفريغ آلي) ${spoken}`, body].filter(Boolean).join(" ") || `[${oneLine(m.message_type, 30)}]`;
   const cut = text.length > MESSAGE_CHARS ? `${text.slice(0, MESSAGE_CHARS)}… (الرسالة أطول)` : text;
   return cut.replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, "\n").replace(/\n+/g, "\n    ");
 }

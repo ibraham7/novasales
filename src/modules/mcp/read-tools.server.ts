@@ -6,13 +6,15 @@ import {
   chatMatches, chatsOf, contactsOf, db, messagesOf, namesOf, peopleOf, phoneOf, rows, scopeOf, stagesOf, ticketFilter, ticketsOf,
   type Chat, type Contact, type Message, type OrgScope, type Scope, type Ticket,
 } from "./data.server";
-import type { Tool } from "./protocol";
+import { openMedia, writeOutVoices } from "./media.server";
+import type { Picture, Tool, ToolResult } from "./protocol";
+import type { SpeechState } from "./speech";
 import { afterPlace, messageText, moment, money, newerFirst, oneLine, readCursor, RESULT_CHARS, stamp, transcript, writeCursor } from "./text";
 import { runAs } from "@/platform/workspace/workspace.server";
 import { actorIn } from "./caller.server";
 import { readPages } from "@/modules/crm/last-contact.server";
 
-export type ToolDef = Omit<Tool, "inputSchema"> & { fields: Fields; required?: string[]; run: (caller: Caller, args: any) => Promise<string> };
+export type ToolDef = Omit<Tool, "inputSchema"> & { fields: Fields; required?: string[]; run: (caller: Caller, args: any) => Promise<string | ToolResult> };
 
 const ORG = { organization: { type: "string", description: "اسم المؤسسة أو معرّفها. بدونه: كل المؤسسات التي يصلها المفتاح." } } as const;
 const RANGE = {
@@ -64,6 +66,23 @@ async function sendersOf(messages: Iterable<Message[]>, owners: Map<string, stri
   return new Map([...owners, ...(await namesOf(ids))]);
 }
 const sender = (people: Map<string, string>) => (id: string | null) => (id ? (people.get(id) ?? "موظف") : "المؤسسة");
+
+/** How long one call waits for voice notes to be written out; the rest goes on after the answer. */
+const VOICE_WAIT = 40_000;
+const newState = (): SpeechState => ({ waiting: 0, noKey: [], problem: null });
+async function hear(lists: Iterable<Message[]>, until: number, state: SpeechState) {
+  const r = await writeOutVoices([...lists].flat(), Math.max(0, until - Date.now()));
+  state.waiting += r.waiting;
+  state.noKey = [...new Set([...state.noKey, ...r.noKey])];
+  state.problem ??= r.problem;
+}
+/** What is missing of the voice notes and why, so that nobody takes a partial reading for a whole one. */
+const voiceNote = (s: SpeechState, scope: Scope) =>
+  [
+    s.problem ? `\nتفريغ الصوتيات متوقف مؤقتاً: ${s.problem}` : "",
+    s.waiting ? `\n${s.waiting} رسالة صوتية لم تُفرّغ بعد. ${s.problem ? "أعد نفس الطلب لاحقاً" : "التفريغ مستمر؛ أعد نفس الطلب بعد دقيقة"}، وقل لصاحب الحساب إن القراءة ناقصة إلى أن تكتمل.` : "",
+    s.noKey.length ? `\nالصوتيات غير مفرّغة في: ${s.noKey.map((id) => oneLine(scope.org(id).name, 60)).join("، ")}. يلزم مفتاح Gemini من الإعدادات ← التكاملات ← كلود داخل المؤسسة.` : "",
+  ].join("");
 
 async function filteredChats(scope: Scope, args: any, since?: string): Promise<Chat[]> {
   const [tickets, matches] = await Promise.all([ticketsOf(scope), ticketFilter(scope, args)]);
@@ -208,7 +227,7 @@ const readChats: ToolDef = {
   name: "read_chats",
   title: "قراءة الدردشات كنص",
   description:
-    "نصوص كل الدردشات التي فيها رسائل ضمن فترة (الافتراضي اليوم)، لمؤسسة أو لكل المؤسسات، ويمكن حصرها بموظف أو مرحلة. ترجع على دفعات: إذا انتهت النتيجة بـ cursor أعد الطلب معه حتى يختفي، قبل أن تلخّص. الصور والصوتيات تظهر كنوعها فقط.",
+    "نصوص كل الدردشات التي فيها رسائل ضمن فترة (الافتراضي اليوم)، لمؤسسة أو لكل المؤسسات، ويمكن حصرها بموظف أو مرحلة. ترجع على دفعات: إذا انتهت النتيجة بـ cursor أعد الطلب معه حتى يختفي، قبل أن تلخّص. الصوتيات تظهر كنص مفرّغ، والصور والفيديو والملفات تُفتح بـ open_media عبر media_id.",
   fields: { ...ORG, ...RANGE, ...AGENT, ...STAGE, chat_ids: { type: "array", description: "دردشات محددة فقط (chat_id).", items: { type: "string" }, maxItems: 100 }, ...CURSOR },
   run: async (caller, args) => {
     const scope = await scopeOf(caller, args.organization);
@@ -222,9 +241,13 @@ const readChats: ToolDef = {
     let size = 0;
     let next: (typeof left)[number] | null = null;
     let done: (typeof left)[number] | null = null;
+    const until = Date.now() + VOICE_WAIT;
+    const voices = newState();
     for (let i = 0; i < left.length && !next; i += 100) {
       const part = left.slice(i, i + 100);
       const messages = await messagesOf(scope, part.map((c) => c.id), range);
+      // In the order the chats are shown, so the first batch is ready first.
+      await hear(part.map((c) => messages.get(c.id) ?? []), until, voices);
       const people = await sendersOf(messages.values(), n.people);
       for (const c of part) {
         const list = messages.get(c.id);
@@ -242,6 +265,7 @@ const readChats: ToolDef = {
     return [
       range.said, `${blocks.length} دردشة في هذه الدفعة.`, NOTICE, "", blocks.join("\n\n"),
       next && done ? `\nبقي دردشات لم تظهر. cursor للمتابعة: ${writeCursor(done)}` : "\n(انتهت الدردشات في هذه الفترة)",
+      voiceNote(voices, scope),
     ].join("\n");
   },
 };
@@ -278,13 +302,17 @@ const readChat: ToolDef = {
     if (place && args.ticket_id) throw new Error("cursor يعمل مع chat_id؛ خذ chat_id من النتيجة السابقة");
     const room = Math.floor(RESULT_CHARS / chats.length);
     const out = [NOTICE];
+    const lists = new Map(chats.map((c) => [c.id, (messages.get(c.id) ?? []).filter((m) => !place || Date.parse(m.created_at) < Date.parse(place.at) || (m.created_at === place.at && m.id < place.id))]));
+    const voices = newState();
+    // The latest first: they are what this answer shows.
+    await hear([...lists.values()].map((l) => [...l].reverse()), Date.now() + VOICE_WAIT, voices);
     for (const c of chats) {
-      const list = (messages.get(c.id) ?? []).filter((m) => !place || Date.parse(m.created_at) < Date.parse(place.at) || (m.created_at === place.at && m.id < place.id));
+      const list = lists.get(c.id)!;
       const { shown, text } = latestThatFit(list, room, scope.org(c.orgId), people);
       out.push("", chatHead(c, scope, n), text || "لا توجد رسائل أقدم.");
       if (shown < list.length) out.push(`\nبقي ${list.length - shown} رسالة أقدم: read_chat مع chat_id هذا. cursor للمتابعة: ${cursorBefore(list, shown)}`);
     }
-    return out.join("\n");
+    return out.join("\n") + voiceNote(voices, scope);
   },
 };
 /** The organization a row belongs to, when the key reaches it. One it does not reach reads as «not there». */
@@ -297,7 +325,7 @@ export async function orgHolding(caller: Caller, table: string, id: string, miss
 const searchMessages: ToolDef = {
   name: "search_messages",
   title: "بحث بنصوص الرسائل",
-  description: "الرسائل التي تحوي كلمة أو جملة (مطابقة حرفية)، الأحدث أولاً. الافتراضي آخر 30 يوماً. جرّب أشكال الكلمة (سعر، السعر، بكم).",
+  description: "الرسائل التي تحوي كلمة أو جملة (مطابقة حرفية)، الأحدث أولاً. يشمل الصوتيات التي سبق تفريغها فقط (تُفرّغ عند قراءتها بـ read_chats أو read_chat). الافتراضي آخر 30 يوماً. جرّب أشكال الكلمة (سعر، السعر، بكم).",
   fields: { text: { type: "string", description: "الكلمة أو الجملة.", minLength: 2, maxLength: 100 }, ...ORG, ...RANGE, ...AGENT, ...STAGE, from_customer_only: { type: "boolean", description: "رسائل الزبائن فقط." }, ...limit(300, 100) },
   required: ["text"],
   run: async (caller, args) => {
@@ -542,7 +570,43 @@ const listTemplates: ToolDef = {
   },
 };
 
+const openMediaTool: ToolDef = {
+  name: "open_media",
+  title: "فتح صورة أو فيديو أو ملف",
+  description: "يعرض ما داخل مرفقات الدردشات: الصورة نفسها، لقطات من الفيديو مع الكلام فيه، نص ملف PDF، والنص الكامل لرسالة صوتية. خذ media_id من read_chats أو read_chat.",
+  fields: { media_ids: { type: "array", description: "media_id لكل مرفق، حتى 5 في الطلب.", items: { type: "string" }, minItems: 1, maxItems: 5 } },
+  required: ["media_ids"],
+  run: async (caller, args) => {
+    const ids = uuids(args.media_ids, "media_ids");
+    const found: (Message & { session_id: string })[] = await rows(
+      db.from("msg_messages").select("id,organization_id,session_id,direction,is_internal,created_at,content,message_type,media_url,media_meta").in("organization_id", caller.orgs.map((o) => o.id)).in("id", ids),
+    );
+    // The same rule as reading the chat: a message in a chat the person may not see reads as «not there».
+    const visible = new Set<string>();
+    for (const orgId of new Set(found.map((m) => m.organization_id))) {
+      const scope = await scopeOf(caller, orgId);
+      for (const c of await chatsOf(scope, await ticketsOf(scope), { ids: [...new Set(found.filter((m) => m.organization_id === orgId).map((m) => m.session_id))] })) visible.add(c.id);
+    }
+    const out = [NOTICE];
+    const pictures: Picture[] = [];
+    for (const id of ids) {
+      const m = found.find((x) => x.id === id && visible.has(x.session_id));
+      if (!m) { out.push("", `media_id: ${id}`, "المرفق غير موجود أو ليس ضمن صلاحيتك"); continue; }
+      const opened = await openMedia(m).catch((e) => {
+        console.error("[MCP] media not opened", id, e?.message ?? e);
+        return { text: /[\u0600-\u06ff]/.test(e?.message ?? "") ? e.message : "تعذر فتح هذا المرفق", pictures: [] as Picture[] };
+      });
+      const caption = String(m.content ?? "").trim();
+      out.push("", `media_id: ${id}`, ...(caption ? [`النص المرفق: ${indented(caption.slice(0, 1000))}`] : []), indented(opened.text.slice(0, Math.floor(RESULT_CHARS / ids.length))));
+      pictures.push(...opened.pictures.map((p) => ({ ...p, label: `${p.label} · media_id: ${id}` })));
+    }
+    return { text: out.join("\n"), pictures };
+  },
+};
+/** Text from outside keeps its lines, but none of them starts where ours do. */
+const indented = (text: string) => text.replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, "\n").replace(/\n+/g, "\n    ");
+
 export const READ_TOOLS: ToolDef[] = [
-  listOrganizations, describeOrganization, activitySummary, listChats, readChats, readChat, searchMessages, listTickets, getTicket, listTasks, listCampaigns, getCampaign, listTemplates,
+  listOrganizations, describeOrganization, activitySummary, listChats, readChats, readChat, openMediaTool, searchMessages, listTickets, getTicket, listTasks, listCampaigns, getCampaign, listTemplates,
 ];
 
