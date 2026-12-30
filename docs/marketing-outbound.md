@@ -87,3 +87,10 @@ A WhatsApp campaign can send like a person instead of in a burst: a **daily limi
 Wording options: `{مرحباً|أهلاً|السلام عليكم}` in the message gives each recipient one of the options at random, so the messages are not identical. A campaign without a schedule keeps the per-minute behaviour.
 
 Stored in `cmp_campaigns.send_schedule` (migration `20261112120000`, additive). Logic in `src/modules/campaigns/send-schedule.ts`, used by the dispatcher.
+
+## البحث عن الأشخاص (Hunter)
+- تبويب «الأشخاص» في التسويق: اختر شركات لها موقع (حتى 10 كل مرة) وستُجلب الأشخاص الذين لهم إيميل على نطاق الموقع مع المسمى الوظيفي والمستوى والقسم.
+- الإعداد: مفتاح `HUNTER_API_KEY` في `.env` على الخادم (لا يُكتب في الدردشة ولا في الكود). الحد الشهري `HUNTER_MAX_LOOKUPS_PER_MONTH` (الافتراضي 20؛ الخطة المجانية ≈ 25).
+- كل موقع = بحث واحد من الرصيد، ولا يُعاد البحث في نفس الموقع خلال 30 يوماً (يُعرض المحفوظ).
+- هجرة SQL: `20261130130000_marketing_people.sql` (جدولان للخادم فقط).
+- لا إرسال تلقائي: هذه بيانات للاطلاع، والمراسلة تتم عبر الحملات وقائمة «لا ترسل».
