@@ -131,6 +131,13 @@ export function fakeDb(seed: Record<string, any[]> = {}, unique: Record<string, 
         const keys = unique[this.table];
         const duplicate = keys && keys.every((k) => row[k] != null) && rows.some((r) => keys.every((k) => r[k] === row[k]));
         if (duplicate && this.options?.ignoreDuplicates) continue;
+        // Like the real one: a row with the same `onConflict` columns is changed, not added next to it.
+        const same: string[] = this.op === "upsert" && this.options?.onConflict ? String(this.options.onConflict).split(",").map((k) => k.trim()) : [];
+        const old = same.length ? rows.find((r) => same.every((k) => row[k] != null && r[k] === row[k])) : undefined;
+        if (old && !this.options.ignoreDuplicates) {
+          inserted.push({ ...Object.assign(old, row) });
+          continue;
+        }
         const stored = { id: `id-${++counter}`, ...row };
         rows.push(stored);
         inserted.push({ ...stored });

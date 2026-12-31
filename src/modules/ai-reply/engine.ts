@@ -7,7 +7,7 @@ import { UNREADABLE } from "../mcp/speech.ts";
 import { AiError, type AskInput, type AskResult, type MediaPart } from "./gemini.ts";
 import {
   CHAT_DAILY_LIMIT, HISTORY_ROWS, MAX_AGE_MINUTES, MAX_ATTEMPTS, MAX_MEDIA,
-  CORRECTIONS, humanReplies, insideHours, isSticker, parseAnswer, recent, samePhone, systemPrompt, transcript, unanswered, userPrompt,
+  CORRECTIONS, asksForPicture, handoverText, humanReplies, insideHours, isSticker, parseAnswer, recent, samePhone, systemPrompt, transcript, unanswered, userPrompt,
   type AiSettings, type Answer, type Facts, type Row,
 } from "./rules.ts";
 
@@ -151,7 +151,8 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   if (inOrg >= settings.daily_limit) return skip("daily_limit");
   const handOver = async (detail: string, usage?: AskResult, translated?: string) => {
     await setChatState(db, org, session.id, "handover", deps.now(), { resumedAt: chat.resumedAt });
-    if (settings.handover_message.trim()) await deps.send(session, translated || settings.handover_message.trim(), chat.waiting.map((r) => r.id));
+    const text = handoverText(settings.handover_message, chat.rows, translated);
+    if (text) await deps.send(session, text, chat.waiting.map((r) => r.id));
     deps.notifyHandover(session);
     return { result: { outcome: "handover", detail } as Outcome, usage };
   };
@@ -181,6 +182,7 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   const unread = (r: Row) =>
     !isSticker(r) && (r.message_type === "audio" ? r.media_meta?.transcript === UNREADABLE || (!r.media_meta?.transcript && !opened.has(r.id)) : r.message_type === "image" ? !opened.has(r.id) : !!r.message_type && r.message_type !== "text");
   if (chat.waiting.some(unread)) return handOver("attachment");
+  if (asksForPicture(chat.waiting)) return handOver("picture");
   let answer: Answer | null;
   let usage: AskResult;
   try {
@@ -202,14 +204,11 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   if (!after.waiting.length) return skip("answered");
   if (after.waiting.at(-1)!.id !== last.id) return { result: { outcome: "postponed" }, usage };
 
-  // The saved sentence is Arabic; the model's translation is used only for a customer who does not write Arabic.
-  if (answer.action === "handover") return handOver(answer.why ?? "asked", usage, /[\u0600-\u06ff]/.test(heardOrRead(last)) ? undefined : answer.message);
+  if (answer.action === "handover") return handOver(answer.why ?? "asked", usage, answer.message);
   const sent = await deps.send(session, answer.message, chat.waiting.map((r) => r.id));
   if (!sent.ok) deps.notifyHandover(session);
   return { result: sent.ok ? { outcome: "sent" } : { outcome: "failed", detail: sent.error ?? "send_failed" }, usage };
 }
-
-const heardOrRead = (r: Row) => `${r.content ?? ""} ${r.media_meta?.transcript ?? ""}`;
 
 /** Handles a claimed job and leaves the queue right: done, or due again later. Never throws. */
 export async function processJob(db: Db, deps: EngineDeps, job: Job): Promise<Outcome> {

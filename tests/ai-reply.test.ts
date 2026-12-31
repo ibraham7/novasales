@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { answerFor, asksForSilence, factsOf, processJob, setChatState, type EngineDeps } from "../src/modules/ai-reply/engine.ts";
 import { AiError, askGemini, checkKey, errorFor, readAnswer, requestBody } from "../src/modules/ai-reply/gemini.ts";
-import { clipReply, enableProblem, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
+import { asksForPicture, clipReply, enableProblem, handoverText, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
 
 const NOW = new Date("2026-12-29T10:00:00.000Z");
 const at = (secondsAgo: number) => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
@@ -279,6 +279,7 @@ test("a price nobody gave the assistant is not sent", () => {
   // Named by the customer: not a price of ours, but a house number is just repeated.
   assert.equal(say("نعم، العود بليرة: 1 ليرة", [], "العود ب 1 ليرة صح؟").why, "price");
   assert.equal(say("العنوان شارع 512، صحيح؟", [], "شارع 512").action, "reply");
+  assert.equal(say("بميزانية 400 ليرة يناسبك الورد بـ 300 ليرة", [], "معي 400 ليرة").action, "reply");
   // The lines behind a total are checked too, free delivery is a price.
   const line = (unit_price: number, quantity = 1) => ({ name: "x", unit_price, quantity });
   assert.equal(say("المجموع [[TOTAL]] ليرة", [line(450, 2), line(50)]).message, "المجموع 950 ليرة");
@@ -291,6 +292,12 @@ test("no unknown mark and no second total reaches a customer", () => {
   const lines = [{ name: "x", unit_price: 450, quantity: 2 }];
   const say = (message: string) => parseAnswer(JSON.stringify({ action: "reply", lines, message }), 400) as any;
   for (const bad of ["البضاعة [[TOTAL]] ومع التوصيل [[TOTAL]]", "السعر {{TOTAL}}", "السعر [[المجموع]]"]) assert.equal(say(bad).why, "sum", bad);
+  const mixed = (a: string, b: string) => parseAnswer(JSON.stringify({ action: "reply", lines: [{ name: "x", unit_price: 45, currency: a, quantity: 1 }, { name: "y", unit_price: 1250, currency: b, quantity: 1 }], message: "المجموع [[TOTAL]]" }), 400) as any;
+  assert.equal(mixed("دولار", "ليرة").why, "sum");
+  assert.equal(mixed("ليرة تركية", "TL").message, "المجموع 1295");
+  const offer = (lines: any[]) => parseAnswer(JSON.stringify({ action: "reply", lines, message: "3 حجابات بـ 20 دولار والرابع بـ 8 دولار، المجموع [[TOTAL]] دولار" }), 400) as any;
+  assert.equal(offer([{ name: "عرض", unit_price: 20, quantity: 1 }]).why, "sum", "the fourth was left out of the total");
+  assert.match(offer([{ name: "عرض", unit_price: 20, quantity: 1 }, { name: "حجاب", unit_price: 8, quantity: 1 }]).message, /المجموع 28 دولار/);
   assert.equal(say("**عطر العود** متوفر").message, "*عطر العود* متوفر");
 });
 
@@ -306,6 +313,37 @@ test("an answer that cannot be used is asked for once more, then a person gets t
   const stubborn = answers("العود 400 ليرة", "العود 410 ليرة");
   assert.deepEqual((await answerFor(stubborn.ask, input, 400, facts)).answer, { action: "handover", why: "price" });
   assert.equal(stubborn.prompts.length, 2);
+});
+
+test("customer, agent, bot: it steps back for a person and answers again when it is switched back on", async () => {
+  const w = world([msg("inbound", "كم السعر؟", 300), msg("outbound", "معك علي", 200), msg("inbound", "تمام", 100)]);
+  const again = () => { w.db.tables.ai_reply_jobs.push({ ...JOB, claimed_at: at(0) }); return processJob(w.db, w.deps, JOB); };
+  assert.equal((await w.run()).detail, "agent_replied");
+  await setChatState(w.db, "org", "chat", "on", new Date(NOW.getTime() - 50_000));
+  w.db.tables.msg_messages.push(msg("inbound", "والتوصيل؟", 20));
+  assert.equal((await again()).outcome, "sent");
+  assert.equal(w.db.tables.ai_reply_chats.length, 1);
+  w.db.tables.msg_messages.push(msg("outbound", "أنا بكمل معك", 5), msg("inbound", "أوكي", 1));
+  assert.equal((await again()).detail, "agent_replied");
+});
+
+test("the hand-over sentence can be read by the customer even when the model did not translate it", () => {
+  const ar = "رح يرد عليك زميلي";
+  const text = (content: string, translated?: string) => handoverText(ar, [msg("inbound", content, 5)], translated);
+  assert.match(text("Yetkili biriyle görüşmek istiyorum", ar), /ekibimizden[\s\S]*colleague/);
+  assert.match(text("I want a person"), /colleague/);
+  assert.equal(text("I want a person", "A colleague will write"), "A colleague will write");
+  for (const arabic of ["بدي موظف", "mar7aba bade 7ada", "👍"]) assert.equal(text(arabic, "A colleague"), ar, arabic);
+  assert.equal(handoverText("", [msg("inbound", "hi", 5)]), "");
+});
+
+test("a request for a photo goes to a person; a photo that was sent does not", async () => {
+  const ask = (content: string) => asksForPicture([msg("inbound", content, 5)]);
+  for (const yes of ["ابعتلي صورة المسك", "ممكن ترسلي صور؟", "في صور للعباية؟", "بدي شوف صورته", "can you send me a picture?", "fotoğraf gönderir misiniz"]) assert.equal(ask(yes), true, yes);
+  for (const no of ["بعتلك صورة الوصل", "كم سعر المسك؟", "بدي عطر", "في توصيل؟"]) assert.equal(ask(no), false, no);
+  const w = world([msg("inbound", "ابعتلي صورة المسك", 10)]);
+  assert.deepEqual(await w.run(), { outcome: "handover", detail: "picture" });
+  assert.equal(w.asked.length, 0);
 });
 
 test("every read and write stays inside the organization", async () => {
