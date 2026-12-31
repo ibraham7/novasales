@@ -2,6 +2,8 @@
  * The assistant's rules, without a database or a network: when it may answer, what it is told, and what of its answer is used.
  * Used by the engine, the settings page and the tests.
  */
+import { isDelivery, saidPlace } from "./place.ts";
+
 // "low", not "minimal": without any thinking the light model once told a customer 900 + 100 = 950.
 export const AI_MODELS = [
   { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", note: "الأسرع والأوفر، مناسب للردود القصيرة", thinking: "low" },
@@ -362,21 +364,16 @@ function costOf(line: any): number {
   return covers === 1 || line.quantity % covers === 0 ? (line.unit_price * line.quantity) / covers : Number.NaN;
 }
 
-const DELIVERY = /توصيل|kargo|teslimat|delivery|shipping|(^|(أجرة|اجرة|تكلفة|سعر|رسوم)\s+)(ال)?شحن(\s+(إلى|الى|ل)|\s*$)/i;
-const plainWords = (text: string) => text.toLocaleLowerCase("tr").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ıi̇]/g, "i").split(/[^\p{L}]+/u).filter((w) => w.length > 2);
-
 /**
  * A delivery price counted before the customer said where to. Seen live: «two pieces, how much?» answered with 1000, the price for
  * outside Istanbul. The place the model names has to stand in the customer's own words.
  */
 function guessedCity(lines: any[], city: unknown, customer: string): boolean {
-  if (!lines.some((l) => l.unit_price > 0 && DELIVERY.test(String(l.name ?? "")))) return false;
-  const said = plainWords(customer);
-  return !plainWords(typeof city === "string" ? city : "").some((w) => said.some((s) => s.includes(w.replace(/^ال(?=.{3})/, ""))));
+  return lines.some((l) => l.unit_price > 0 && isDelivery(l.name)) && !saidPlace(city, customer);
 }
 
 /** «900 without delivery (50 in Istanbul)»: the delivery price is named, and rightly not in the total. */
-const WITHOUT_DELIVERY = /(بدون|غير|قبل|من دون|دون|عدا)\s+(شامل\s+)?(سعر\s+|أجرة\s+)?(ال)?توصيل|(ي|ت)ضاف|kargo (hariç|dahil değil)|hariç|(without|excluding|plus|not including)\s+(the\s+)?(delivery|shipping)/i;
+const WITHOUT_DELIVERY = /(بدون|غير|قبل|من دون|دون|عدا)\s+(شامل\s+)?(سعر\s+|أجرة\s+|رسوم\s+)?(ال)?(توصيل|شحن)|(ي|ت)ضاف|kargo (hariç|dahil değil)|hariç|(without|excluding|plus|not including)\s+(the\s+)?(delivery|shipping)/i;
 
 /**
  * Puts the right total into the message, or gives null when it cannot vouch for it. Seen with the real model: 900 + 100 = 950,

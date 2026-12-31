@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { answerFor, asksForSilence, factsOf, processJob, setChatState, type EngineDeps } from "../src/modules/ai-reply/engine.ts";
 import { AiError, askGemini, checkKey, errorFor, readAnswer, requestBody } from "../src/modules/ai-reply/gemini.ts";
+import { isDelivery, saidPlace } from "../src/modules/ai-reply/place.ts";
 import { asksForPicture, clipReply, enableProblem, handoverText, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
 
 const NOW = new Date("2026-12-29T10:00:00.000Z");
@@ -458,4 +459,33 @@ test("delivery is not counted before the customer says where to", () => {
   assert.equal(say("İzmir", "izmir bornova").message, "المجموع 1000 ليرة");
   assert.equal(say("", "بدي حبتين", null).message, "المجموع 900 ليرة");
   assert.equal(say("", "بدي بطاقة", { name: "بطاقة شحن موبايل", unit_price: 100, currency: "ليرة", covers: 1, quantity: 1 }).message, "المجموع 1000 ليرة", "a product, not a delivery");
+});
+
+test("a delivery line is recognized by any name, and a top-up product is not one", () => {
+  for (const name of ["التوصيل", "أجرة التوصيل", "الشحن", "شحن", "الشحنة", "رسوم الشحن", "تكاليف الشحن", "سعر الشحن", "تكلفة الشحن الداخلي", "الشحن إلى إزمير", "الشحن لازمير", "شحن للمحافظات", "الشحن داخل اسطنبول", "شحن خارج إسطنبول", "شحن باقي تركيا", "الشحن (باقي تركيا)", "شحن سريع", "ديليفري", "دليفري", "خدمة إيصال", "Kargo", "KARGO ÜCRETİ", "Gönderim", "Shipping", "SHIPPING FEE", "Delivery"])
+    assert.equal(isDelivery(name), true, name);
+  for (const name of ["عطر عود", "بطاقة شحن موبايل", "كرت شحن", "شحن رصيد", "شحن ببجي 60 شدة", "شحن لعبة", "سعر شحن ببجي", "شاحن سريع", "توصيلة كهرباء", "ايصال", "", null])
+    assert.equal(isDelivery(name), false, String(name));
+});
+
+test("the customer's city is recognized however it is spelled, and never taken from other words", () => {
+  const yes: [string, string][] = [
+    ["اسطنبول", "ساكن بإسطنبول"], ["اسطنبول", "انا باستنبول"], ["إسطنبول", "انا باسطمبول"], ["إسطنبول", "ana b istanbul"], ["Istanbul", "لاسطنبول"], ["İstanbul", "ISTANBUL Esenyurt"], ["Istanbul", "İstanbul'dayım"],
+    ["Ağrı", "agri"], ["Şanlıurfa", "sanliurfa"], ["بورصا", "ع بورصة"], ["بورصة", "ببورصا"], ["إزمير", "izmir"], ["İzmir", "ع ازمير"], ["أنقرة", "ankara"], ["Antalya", "بانطاليا"], ["غازي عنتاب", "gaziantep"], ["Gaziantep", "غازي عنتاب"], ["غازي عنتاب", "عنتاب"], ["مرسين", "mersin"], ["مكة", "ع مكه"], ["مكة", "بمكة"], ["ديار بكر", "بديار بكر"], ["باقي تركيا، إزمير", "ازمير"],
+  ];
+  for (const [city, said] of yes) assert.equal(saidPlace(city, said), true, `${city} / ${said}`);
+  const no: [unknown, string][] = [
+    ["", "بدي حبتين"], [undefined, "بدي حبتين"], ["اسطنبول", "كم سعر العود؟"], ["باقي تركيا", "بدي الباقي بكرا"], ["خارج المدينة", "طلعت خارج البيت"], ["قيصري", "بدي تنورة قصيرة"], ["Antalya", "بدي بنطال"], ["أنطاليا", "بدي بنطلون"], ["إزمير", "لون اسمر"], ["izmir", "لون اسمر"], ["Konya", "كم كان سعره"], ["قونيا", "كمان وحدة"], ["Van", "وين انتو"], ["Kayseri", "بدي تنورة قصيرة"], ["Sakarya", "شكرا كتير"], ["ديار بكر", "بكرا ولا بعد بكرا"], ["اسطنبول", "ازمير"], ["ankara", "بورصة"],
+  ];
+  for (const [city, said] of no) assert.equal(saidPlace(city, said), false, `${city} / ${said}`);
+});
+
+test("the guard works for a company that says «الشحن»", () => {
+  const facts = (customer: string) => ({ company: "حذاء 450 ليرة. الشحن داخل اسطنبول 50 ليرة، باقي تركيا 100 ليرة", customer });
+  const shoes = { name: "حذاء", unit_price: 450, currency: "ليرة", covers: 1, quantity: 2 };
+  const say = (city: string, customer: string, message = "المجموع [[TOTAL]] ليرة", delivery = true) =>
+    parseAnswer(JSON.stringify({ unknown: "", city, action: "reply", lines: delivery ? [shoes, { ...shoes, name: "شحن باقي تركيا", unit_price: 100, quantity: 1 }] : [shoes], message }), 400, facts(customer)) as any;
+  assert.equal(say("", "بدي زوجين").why, "city");
+  assert.equal(say("إزمير", "بدي زوجين ع izmir").message, "المجموع 1000 ليرة");
+  assert.equal(say("", "بدي زوجين", "المجموع [[TOTAL]] ليرة بدون الشحن، والشحن باسطنبول 50 ليرة", false).message, "المجموع 900 ليرة بدون الشحن، والشحن باسطنبول 50 ليرة");
 });
