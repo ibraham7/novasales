@@ -30,6 +30,7 @@ function world(messages: any[], over: { settings?: any; chat?: any; deps?: Parti
     ask: async (input) => { asked.push(input); return { text: JSON.stringify({ action: "reply", message: "أهلاً، السعر 100" }), inputTokens: 10, outputTokens: 5 }; },
     files: async () => [],
     media: async () => ({ type: "audio", data: "AAA", mime_type: "audio/ogg" }),
+    hear: async () => {},
     phones: async () => ["+905321234567"],
     blocked: async () => false,
     send: async (_s, text) => { sent.push(text); return { ok: true }; },
@@ -143,6 +144,7 @@ test("a busy service is tried again; a bad key is reported and nothing is sent",
   assert.deepEqual([busy.db.tables.ai_reply_jobs[0].attempts, busy.db.tables.ai_reply_jobs[0].claimed_at, busy.db.tables.ai_reply_jobs[0].due_at], [1, null, "2026-12-29T10:00:20.000Z"]);
   assert.equal((await processJob(busy.db, busy.deps, { ...JOB, due_at: "2026-12-29T10:00:20.000Z", attempts: 2 })).outcome, "failed");
   assert.equal(busy.db.tables.ai_reply_jobs.length, 0);
+  assert.equal(busy.handovers(), 1, "someone is told that the customer got no answer");
   const bad = world([msg("inbound", "مرحبا", 10)], { deps: { ask: async () => { throw errorFor(401, "authentication"); } } });
   assert.equal((await bad.run()).outcome, "failed");
   assert.match(bad.db.tables.ai_reply_settings[0].last_error, /غير صحيح/);
@@ -161,6 +163,50 @@ test("a voice message is given to the model", async () => {
   await w.run();
   assert.deepEqual(w.asked[0].media, [{ type: "audio", data: "AAA", mime_type: "audio/ogg" }]);
   assert.match(w.asked[0].prompt, /\[رسالة صوتية\]/);
+});
+
+test("a welcome that leaves right after the first question is not an answer to it", async () => {
+  const w = world([msg("inbound", "كم السعر؟", 12), msg("outbound", "أهلاً، شكراً لتواصلك", 9, { media_meta: { auto: true } })]);
+  assert.equal((await w.run()).outcome, "sent");
+  assert.equal(w.asked.length, 1);
+});
+
+test("what was said in a voice message is known now and after it was answered", async () => {
+  const rows = [msg("inbound", "", 60, { message_type: "audio", media_url: "crm-files/a.ogg" }), msg("outbound", "شو اسمك؟", 50, { media_meta: { ai: true } }), msg("inbound", "أحمد", 10)];
+  const w = world(rows, { deps: { hear: async (_org, list) => { for (const r of list) r.media_meta = { ...r.media_meta, transcript: "بدي 2 عود" }; } } });
+  await w.run();
+  assert.match(w.asked[0].prompt, /\[رسالة صوتية\] بدي 2 عود/);
+  assert.deepEqual(w.asked[0].media, [], "written out: not played again");
+});
+
+test("a photo is still seen when the question about it comes later", async () => {
+  const photo = msg("inbound", "", 60, { message_type: "image", media_url: "crm-files/p.jpg" });
+  const w = world([photo, msg("outbound", "أهلاً", 50, { media_meta: { ai: true } }), msg("inbound", "كم سعر هاد؟", 10)], { deps: { media: async () => ({ type: "image", data: "P", mime_type: "image/jpeg" }) } });
+  await w.run();
+  assert.equal(w.asked[0].media.length, 1);
+  assert.match(w.asked[0].prompt, /\[صورة مرفقة رقم 1\]/);
+});
+
+test("the hand-over sentence is translated only for a customer who does not write Arabic", async () => {
+  const ask = async () => ({ text: '{"unknown":"","action":"handover","lines":[],"message":"Arkadaşım size yazacak"}', inputTokens: 1, outputTokens: 1 });
+  const tr = world([msg("inbound", "Yetkili ile görüşmek istiyorum", 10)], { deps: { ask } });
+  await tr.run();
+  assert.deepEqual(tr.sent, ["Arkadaşım size yazacak"]);
+  const ar = world([msg("inbound", "بدي موظف", 10)], { deps: { ask } });
+  await ar.run();
+  assert.deepEqual(ar.sent, ["زميلي معك حالاً"]);
+});
+
+test("asked for something it was not told, a person gets the chat", () => {
+  const say = (unknown: unknown) => parseAnswer(JSON.stringify({ unknown, action: "reply", lines: [], message: "ليس لدينا محل" }), 400);
+  assert.deepEqual(say("عنوان المحل"), { action: "handover", why: "unknown" });
+  for (const none of ["", " ", "-", "لا شيء", "none", undefined]) assert.equal(say(none)!.action, "reply", String(none));
+});
+
+test("an order's summary is not cut before its total and its question", () => {
+  const long = `${"عطر مسك فاخر جداً، ".repeat(12)}المجموع [[TOTAL]] ليرة. هل كل شيء صحيح؟`;
+  const r: any = parseAnswer(JSON.stringify({ action: "reply", lines: [{ name: "x", unit_price: 500, quantity: 2 }], message: long }), 100);
+  assert.match(r.message, /المجموع 1000 ليرة\. هل كل شيء صحيح؟$/);
 });
 
 test("every read and write stays inside the organization", async () => {

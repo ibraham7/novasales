@@ -116,6 +116,15 @@ async function mediaPart(row: Row): Promise<MediaPart | null> {
   return file ? { type, data: file.data, mime_type: mime } : null;
 }
 
+/** Written out by the same queue as for Claude's connection and kept with the message, so each voice message is paid for once. */
+async function hear(organizationId: string, rows: Row[]) {
+  if (!rows.length) return;
+  const { writeOutVoices } = await import("@/modules/mcp/media.server");
+  const voices = rows.map((r) => ({ id: r.id, organization_id: organizationId, message_type: "audio", media_url: r.media_url, media_meta: r.media_meta }));
+  await writeOutVoices(voices, 25_000);
+  voices.forEach((v, i) => { rows[i]!.media_meta = v.media_meta; });
+}
+
 /** The customer's numbers: the chat's own id, and those saved on their card (a chat may only show WhatsApp's hidden id). */
 async function phonesOf(session: Session): Promise<string[]> {
   const found = new Set<string>();
@@ -169,6 +178,7 @@ const realDeps: EngineDeps = {
   ask: askGemini,
   files: knowledgeFiles,
   media: mediaPart,
+  hear,
   phones: phonesOf,
   blocked: async (organizationId, phones) => (await (await import("@/modules/marketing/outbound-core")).blockedPhones(db, organizationId, phones)).size > 0,
   send,
