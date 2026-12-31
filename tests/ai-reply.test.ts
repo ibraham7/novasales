@@ -285,7 +285,7 @@ test("a price nobody gave the assistant is not sent", () => {
   assert.equal(say("المجموع [[TOTAL]] ليرة", [line(450, 2), line(50)]).message, "المجموع 950 ليرة");
   assert.equal(say("المجموع [[TOTAL]] ليرة", [line(450, 2), line(0)]).message, "المجموع 900 ليرة");
   assert.equal(say("المجموع [[TOTAL]] ليرة", [line(400, 2)]).why, "price");
-  assert.equal(factsOf(persona, [], true), null, "prices in a PDF cannot be checked");
+  assert.equal(factsOf(persona, [], true).company, null, "prices in a PDF cannot be checked");
 });
 
 test("no unknown mark and no second total reaches a customer", () => {
@@ -443,4 +443,19 @@ test("Google's errors are told apart", async () => {
   await assert.rejects(checkKey("k", "gemini-helium", reply(400, { error: { code: 400, message: "API key not valid. Please pass a valid API key." } })), /غير صحيح/);
   await assert.rejects(askGemini(input, reply(400, [{ error: { code: 400, status: "INVALID_ARGUMENT", message: "API key not valid. Please pass a valid API key." } }])), /غير صحيح/);
   assert.throws(() => readAnswer({ status: "incomplete" }), /لم يكتمل/);
+});
+
+test("delivery is not counted before the customer says where to", () => {
+  const company = "عطر عود 450 ليرة. التوصيل داخل اسطنبول 50 ليرة، باقي تركيا 100 ليرة";
+  const lines = [{ name: "عطر عود", unit_price: 450, currency: "ليرة", covers: 1, quantity: 2 }];
+  const say = (city: string, customer: string, delivery: any = { name: "التوصيل", unit_price: 100, currency: "ليرة", covers: 1, quantity: 1 }, known: string | null = company) =>
+    parseAnswer(JSON.stringify({ unknown: "", city, action: "reply", lines: delivery ? [...lines, delivery] : lines, message: "المجموع [[TOTAL]] ليرة" }), 400, { company: known, customer }) as any;
+  assert.equal(say("", "بدي حبتين عود شو صار هم").why, "city", "the live case");
+  assert.equal(say("باقي تركيا", "بدي حبتين عود").why, "city", "a place only the model named");
+  assert.equal(say("", "بدي حبتين", undefined, null).why, "city", "also when the prices are in a PDF");
+  assert.equal(say("إزمير", "بدي حبتين ع ازمير").message, "المجموع 1000 ليرة");
+  assert.equal(say("الفاتح", "عنواني بالفاتح شارع 5").message, "المجموع 1000 ليرة");
+  assert.equal(say("İzmir", "izmir bornova").message, "المجموع 1000 ليرة");
+  assert.equal(say("", "بدي حبتين", null).message, "المجموع 900 ليرة");
+  assert.equal(say("", "بدي بطاقة", { name: "بطاقة شحن موبايل", unit_price: 100, currency: "ليرة", covers: 1, quantity: 1 }).message, "المجموع 1000 ليرة", "a product, not a delivery");
 });
