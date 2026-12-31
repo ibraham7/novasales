@@ -2,6 +2,8 @@
  * The assistant's rules, without a database or a network: when it may answer, what it is told, and what of its answer is used.
  * Used by the engine, the settings page and the tests.
  */
+import { isDelivery, saidPlace } from "./place.ts";
+
 // "low", not "minimal": without any thinking the light model once told a customer 900 + 100 = 950.
 export const AI_MODELS = [
   { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", note: "الأسرع والأوفر، مناسب للردود القصيرة", thinking: "low" },
@@ -257,6 +259,7 @@ export const ANSWER_SCHEMA = {
   properties: {
     found: { type: "string", description: "ما وجدته في التعليمات أو الملفات عمّا يخص آخر رسائل الزبون، منسوخاً حرفياً؛ فارغ إذا لم يوجد" },
     unknown: { type: "string", description: "ما سأل عنه الزبون في آخر رسائله ولا جواب له في التعليمات أو الملفات أو المحادثة؛ فارغ إذا كان كل شيء معروفاً أو لم يسأل عن شيء" },
+    city: { type: "string", description: "المدينة أو المنطقة أو البلد الذي ذكره الزبون للتوصيل، منسوخاً حرفياً من كلامه هو؛ فارغ إذا لم يذكره بعد. لا تستنتجه" },
     action: { type: "string", enum: ["reply", "handover"], description: "reply: أرسل الرد. handover: حوّل المحادثة إلى موظف" },
     lines: {
       type: "array",
@@ -269,14 +272,14 @@ export const ANSWER_SCHEMA = {
     },
     message: { type: "string", description: `نص الرد على الزبون، وفيه ${TOTAL} مكان رقم المجموع؛ وعند التحويل كما تقول القواعد` },
   },
-  required: ["found", "unknown", "action", "lines", "message"],
+  required: ["found", "unknown", "city", "action", "lines", "message"],
 } as const;
 
 /**
  * A person gets the chat instead when the answer spoke of a total that could not be confirmed (`sum`), or the model itself says the
  * customer asked for something it was not told (`unknown`). Seen with the real model: «we have no shop», which nobody had written.
  */
-export type Answer = { action: "reply"; message: string } | { action: "handover"; why?: "sum" | "price" | "unknown"; /** The hand-over sentence in the customer's own language. */ message?: string };
+export type Answer = { action: "reply"; message: string } | { action: "handover"; why?: "sum" | "price" | "city" | "unknown"; /** The hand-over sentence in the customer's own language. */ message?: string };
 
 /** Cuts at the end of a sentence (or a word) when the model wrote more than it was allowed to. */
 export function clipReply(text: string, max: number): string {
@@ -290,9 +293,10 @@ export function clipReply(text: string, max: number): string {
 }
 
 /** Said to the model once when its answer could not be used, before a person is troubled with it. */
-export const CORRECTIONS: Record<"sum" | "price" | "form", string> = {
+export const CORRECTIONS: Record<"sum" | "price" | "city" | "form", string> = {
   sum: "ردك السابق لم يُرسل: المجموع فيه غير واضح. اذكر مجموعاً واحداً فقط وبعملة واحدة (أسعار بعملتين: اذكرها بدون مجموع)، وضع كل ما يدخل فيه في lines (كل سعر تذكره بجانب المجموع يجب أن يكون سطراً فيه)، واكتب [[TOTAL]] مرة واحدة مكان رقمه.",
   price: "ردك السابق لم يُرسل: فيه سعر أو رقم غير موجود في تعليمات الشركة. استعمل أسعار التعليمات كما هي ولا تحسب رقماً بنفسك ولا تكرر سعراً خاطئاً ذكره الزبون. إذا كان الجواب غير موجود فحوّل.",
+  city: "ردك السابق لم يُرسل: حسبت فيه التوصيل والزبون لم يذكر مدينته. احذف سطر التوصيل من lines، واذكر مجموع القطع وحدها وقل إنه بدون التوصيل واسأله لأي مدينة. فقط إذا كتب الزبون مدينته فعلاً فأبقِ التوصيل وانسخ اسمها حرفياً من كلامه في city.",
   form: "ردك السابق لم يكن بالشكل المطلوب. اكتبه من جديد.",
 };
 
@@ -330,14 +334,15 @@ function amounts(text: string): { value: number; money: boolean; budget: boolean
   });
 }
 
-/** What the company itself said, and what the customer said. Null where it cannot be known (prices inside a PDF). */
-export type Facts = { company: string; customer: string };
+/** What the company itself said (null where it cannot be known: prices inside a PDF), and what the customer said. */
+export type Facts = { company: string | null; customer: string };
 
 /**
  * A price in an answer that nobody gave the assistant. Every amount of money, and every number from 100 up, has to stand in the company's
  * instructions or in our own earlier messages; a price only the customer named («so 1 lira, right?») does not count as one.
  */
 function strangePrice(message: string, lines: any[], total: number | null, facts: Facts): boolean {
+  if (facts.company === null) return false;
   const company = new Set(amounts(facts.company).flatMap((a) => [a.value]).concat(numbersIn(facts.company)));
   if (!company.size) return false;
   if (lines.some((l) => l.unit_price !== 0 && !company.has(l.unit_price))) return true;
@@ -359,8 +364,16 @@ function costOf(line: any): number {
   return covers === 1 || line.quantity % covers === 0 ? (line.unit_price * line.quantity) / covers : Number.NaN;
 }
 
+/**
+ * A delivery price counted before the customer said where to. Seen live: «two pieces, how much?» answered with 1000, the price for
+ * outside Istanbul. The place the model names has to stand in the customer's own words.
+ */
+function guessedCity(lines: any[], city: unknown, customer: string): boolean {
+  return lines.some((l) => l.unit_price > 0 && isDelivery(l.name)) && !saidPlace(city, customer);
+}
+
 /** «900 without delivery (50 in Istanbul)»: the delivery price is named, and rightly not in the total. */
-const WITHOUT_DELIVERY = /(بدون|غير|قبل|من دون|دون|عدا)\s+(شامل\s+)?(سعر\s+|أجرة\s+)?(ال)?توصيل|(ي|ت)ضاف|kargo (hariç|dahil değil)|hariç|(without|excluding|plus|not including)\s+(the\s+)?(delivery|shipping)/i;
+const WITHOUT_DELIVERY = /(بدون|غير|قبل|من دون|دون|عدا)\s+(شامل\s+)?(سعر\s+|أجرة\s+|رسوم\s+)?(ال)?(توصيل|شحن)|(ي|ت)ضاف|kargo (hariç|dahil değil)|hariç|(without|excluding|plus|not including)\s+(the\s+)?(delivery|shipping)/i;
 
 /**
  * Puts the right total into the message, or gives null when it cannot vouch for it. Seen with the real model: 900 + 100 = 950,
@@ -405,7 +418,9 @@ export function parseAnswer(raw: string, maxChars: number, facts: Facts | null =
   const done = withTotal(value.message, value.lines);
   // A mark we do not know («{{TOTAL}}», «[[المجموع]]») must never reach a customer.
   if (!done || /\[\[|\]\]|\{\{|\}\}/.test(done.text)) return { action: "handover", why: "sum" };
-  if (facts && strangePrice(done.text, Array.isArray(value.lines) ? value.lines.filter((l: any) => Number.isFinite(l?.unit_price) && Number.isFinite(l?.quantity)) : [], done.total, facts)) return { action: "handover", why: "price" };
+  const lines = Array.isArray(value.lines) ? value.lines.filter((l: any) => Number.isFinite(l?.unit_price) && Number.isFinite(l?.quantity)) : [];
+  if (facts && done.total !== null && guessedCity(lines, value.city, facts.customer)) return { action: "handover", why: "city" };
+  if (facts && strangePrice(done.text, lines, done.total, facts)) return { action: "handover", why: "price" };
   // WhatsApp writes bold with one star. A little over the wished length is sent whole: half an answer can say the opposite.
   const text = done.text.replace(/\*\*(.+?)\*\*/g, "*$1*");
   return { action: "reply", message: clipReply(text, done.total !== null ? maxChars + SUMMARY_ROOM : Math.round(maxChars * 1.5)) };

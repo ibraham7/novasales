@@ -93,17 +93,16 @@ export function asksForSilence(text: string): boolean {
 }
 
 /** What the company said and what the customer said, for checking prices. Prices inside a PDF cannot be checked, and one that stands only in an ad is for a person to confirm. */
-export function factsOf(persona: string, rows: Row[], hasFiles: boolean): Facts | null {
-  if (hasFiles) return null;
+export function factsOf(persona: string, rows: Row[], hasFiles: boolean): Facts {
   const said = (direction: string) => rows.filter((r) => r.direction === direction).map((r) => `${r.content ?? ""} ${r.media_meta?.transcript ?? ""}`).join("\n");
-  return { company: [persona, said("outbound")].join("\n"), customer: said("inbound") };
+  return { company: hasFiles ? null : [persona, said("outbound")].join("\n"), customer: said("inbound") };
 }
 
 /** Asks the model, and once more with a word of correction when its answer cannot be used. Null: still not usable. */
 export async function answerFor(ask: EngineDeps["ask"], input: AskInput, maxChars: number, facts: Facts | null): Promise<{ answer: Answer | null; usage: AskResult }> {
   const first = await ask(input);
   const answer = parseAnswer(first.text, maxChars, facts);
-  const wrong = !answer ? "form" : answer.action === "handover" && (answer.why === "sum" || answer.why === "price") ? answer.why : null;
+  const wrong = !answer ? "form" : answer.action === "handover" && answer.why && answer.why !== "unknown" ? answer.why : null;
   if (!wrong) return { answer, usage: first };
   const again = await ask({ ...input, prompt: `${input.prompt}\n\n${CORRECTIONS[wrong]}` }).catch(() => null);
   if (!again) return { answer, usage: first };
