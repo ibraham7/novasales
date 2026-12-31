@@ -136,6 +136,14 @@ export async function opMarkRead(accountId: string, keys: MessageKeyRef[]) {
   );
 }
 
+/** False when this kind of connection cannot do it. A failure is not counted against the number: no message was lost. */
+export async function opMarkUnread(accountId: string, last: { key: MessageKeyRef; at: number }): Promise<boolean> {
+  const ref = await resolveAccountProvider(accountId);
+  if (!ref.provider.markUnread) return false;
+  await ref.provider.markUnread(ref.externalRef, last);
+  return true;
+}
+
 export async function opSetTyping(accountId: string, to: string, on: boolean) {
   return withProvider(accountId, "supportsTyping", "setTyping", ({ ref }) =>
     ref.provider.setTyping!(ref.externalRef, to, on),
