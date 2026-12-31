@@ -371,6 +371,16 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   const late = lateFields(msg.occurredAt);
   if (late.arrived_at) mediaMeta.arrived_at = late.arrived_at;
 
+  // «Reply» to a message: the chat shows which one, and the assistant knows what «this one» means.
+  let reply: Record<string, unknown> = {};
+  if (msg.quoted) {
+    const { data: original } = await db.from("msg_messages").select("id,direction,content,message_type,media_meta").eq("organization_id", orgId).eq("session_id", sessionId).eq("external_id", msg.quoted.externalId).limit(1);
+    const o = original?.[0];
+    if (o) reply = { reply_to_message_id: o.id, reply_to_snapshot: { from_me: o.direction === "outbound", content: o.content, message_type: o.message_type, media_meta: { file_name: o.media_meta?.file_name ?? null } } };
+    // Not one of ours to jump to (sent before the number was linked): its text is enough.
+    else if (msg.quoted.text) reply = { reply_to_snapshot: { from_me: !fromMe, content: msg.quoted.text, message_type: "text" } };
+  }
+
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
   const { error: msgErr } = await db.from("msg_messages").insert({
     organization_id: orgId,
@@ -382,6 +392,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     media_url: mediaStoredUrl,
     media_meta: mediaMeta,
     status: fromMe ? "sent" : "received",
+    ...reply,
     ...(late.created_at ? { created_at: late.created_at } : {}),
   });
   if (msgErr) console.error("[WA_WEBHOOK] message insert err", msgErr);

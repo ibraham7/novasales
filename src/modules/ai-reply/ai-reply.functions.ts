@@ -191,11 +191,11 @@ export const tryAiReply = createServerFn({ method: "POST" })
     if (!saved?.api_key_sealed) throw new Error("أضف مفتاح Gemini أولاً");
     if (!data.persona) throw new Error("اكتب تعليمات البوت أولاً");
     const [{ askGemini }, { openSecret }, { knowledgeFiles }, rules] = await Promise.all([import("./gemini"), import("@/modules/integrations/secret-box.server"), import("./worker.server"), import("./rules")]);
+    const { answerFor, factsOf } = await import("./engine");
     const files = await knowledgeFiles(organizationId);
     const rows: Row[] = data.messages.map((m, i) => ({ id: String(i), direction: m.mine ? "outbound" : "inbound", content: m.text, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString() }));
     const system = rules.systemPrompt({ persona: data.persona, tone: data.tone, max_chars: data.maxChars, timezone: saved.timezone, handover_message: saved.handover_message }, new Date(), files.length > 0);
-    const result = await askGemini({ key: await openSecret(saved.api_key_sealed), model: data.model, system, prompt: rules.userPrompt(rules.transcript(rows)), media: files });
-    const answer = rules.parseAnswer(result.text, data.maxChars);
+    const { answer, usage: result } = await answerFor(askGemini, { key: await openSecret(saved.api_key_sealed), model: data.model, system, prompt: rules.userPrompt(rules.transcript(rows)), media: files }, data.maxChars, factsOf(data.persona, rows, files.length > 0));
     if (!answer) throw new Error("رد البوت لم يكن واضحاً؛ جرّب مرة ثانية");
     if (answer.action === "handover" && answer.why) console.warn(`[ai-reply] try box: ${answer.why}`, result.text.slice(0, 600));
     return answer.action === "reply" ? { handover: false, text: answer.message } : { handover: true, text: (!/[\u0600-\u06ff]/.test(data.messages.at(-1)!.text) && answer.message) || saved.handover_message };

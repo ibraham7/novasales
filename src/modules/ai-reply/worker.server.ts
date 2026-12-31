@@ -138,7 +138,7 @@ async function phonesOf(session: Session): Promise<string[]> {
   return [...found].filter(Boolean).map((d) => `+${d}`);
 }
 
-async function send(session: Session, text: string): Promise<{ ok: boolean; error?: string }> {
+async function send(session: Session, text: string, answers: string[]): Promise<{ ok: boolean; error?: string }> {
   const [ops, risk, { sendTarget }, { resolveAccountProvider }] = await Promise.all([
     import("@/modules/channels/whatsapp/channel-ops.server"),
     import("@/modules/risk/risk.server"),
@@ -160,7 +160,7 @@ async function send(session: Session, text: string): Promise<{ ok: boolean; erro
   }
   // The message is out: a problem while recording it must not make it look unsent.
   const saved = await Promise.allSettled([
-    db.from("msg_messages").insert({ organization_id: orgId, session_id: session.id, external_id: externalId, direction: "outbound", message_type: "text", content: text, status: "sent", media_meta: { ai: true } }),
+    db.from("msg_messages").insert({ organization_id: orgId, session_id: session.id, external_id: externalId, direction: "outbound", message_type: "text", content: text, status: "sent", media_meta: { ai: true, answers } }),
     db.from("msg_sessions").update({ last_message_preview: text.slice(0, 500), last_message_at: new Date().toISOString() }).eq("id", session.id),
     risk.recordOutbound({ orgId, accountId }),
   ]);

@@ -155,6 +155,8 @@ export interface NormalizedMessage {
   rich?: import("@/modules/messaging/rich").Rich | undefined;
   /** The Meta ad the customer pressed before writing this message. */
   ad?: import("@/modules/messaging/ad-source").AdSource | undefined;
+  /** The message this one answers (WhatsApp's «reply»): its id, and its text as the customer's phone sent it along. */
+  quoted?: { externalId: string; text: string } | undefined;
   pushName?: string | null;
   profilePicUrl?: string | null;
   occurredAt: string;
