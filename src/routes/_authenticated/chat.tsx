@@ -27,6 +27,7 @@ import {
   Check,
   CheckSquare,
   Flame,
+  Loader2,
   Mail,
   MailOpen,
   MessagesSquare,
@@ -123,7 +124,12 @@ type Row =
     ReturnType<
       typeof listChatsEnriched
     >
-  >[number];
+  >["rows"][number];
+
+/** Chats asked for at first. The rest comes on the way down; a search looks through all of them. */
+const FIRST = 200;
+const ALL = 3000;
+const NO_CHATS: Row[] = [];
 
 type Filter =
   | "all"
@@ -183,9 +189,10 @@ function ChatLayout() {
   // Selecting several chats to move them to the trash.
   const canDelete = useCanDeleteTickets();
   const [selecting, setSelecting] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Chat id → its ticket: a picked chat may leave the screen when the filter changes.
+  const [picked, setPicked] = useState<Map<string, string>>(new Map());
   const [trashOpen, setTrashOpen] = useState(false);
-  const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
+  const stopSelecting = () => { setSelecting(false); setPicked(new Map()); };
 
   // My own lists and settings for each chat (pin, mute, marked unread, lists). Each person has their own.
   const metaFn = useServerFn(getMyChatMeta);
@@ -201,6 +208,8 @@ function ChatLayout() {
   const [clearFor, setClearFor] = useState<any | null>(null);
   const [trashOne, setTrashOne] = useState<string | null>(null);
   const flagMut = useMutation({
+    // The order and the numbers of the list follow these marks.
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["chats-enriched"] }),
     mutationFn: (v: { sessionId: string; pinned?: boolean; muted?: boolean; markedUnread?: boolean }) => flagsFn({ data: v }),
     onSuccess: (_r, v) => {
       void qc.invalidateQueries({ queryKey: ["my-chat-meta"] });
@@ -237,33 +246,42 @@ function ChatLayout() {
     }, 300);
   });
 
-  const {
-    data: chats = [],
-  } =
-    useQuery<Row[]>({
-      queryKey: [
-        "chats-enriched",
-        searching,
-      ],
-
-      queryFn: () =>
-        fetchChats({
-          data: {
-            all: searching,
-          },
-        }),
-
-      // Without live signals, look for news from time to time while the page is on screen.
-      refetchInterval: live ? false : 25_000,
-
-      placeholderData:
-        (previous: any) =>
-          previous,
-    });
-
   // A supervisor sees several agents' chats and can show one agent's only. The list is every member the viewer may see, with the number of
-  // chats each has on screen (zero too).
+  // chats each has (zero too).
   const [agent, setAgent] = useState<string>("all");
+
+  // The server filters over all chats and sends the first `limit`; reaching the end of the list asks for more.
+  // Another tab or agent starts from the first ones again.
+  const scope = `${filter}|${agent}`;
+  const [reached, setReached] = useState({ scope, limit: FIRST });
+  const limit = reached.scope === scope ? reached.limit : FIRST;
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { listRef.current?.scrollTo({ top: 0 }); }, [scope]);
+  const want = { filter, owner: agent, limit: searching ? ALL : limit };
+  const listQ = useQuery({
+    queryKey: ["chats-enriched", want],
+    queryFn: () => fetchChats({ data: want }),
+    // Without live signals, look for news from time to time while the page is on screen.
+    refetchInterval: live ? false : 25_000,
+    // Until the answer arrives, what is already here is shown (and filtered on the page).
+    placeholderData: (previous) => previous,
+  });
+  const chats: Row[] = listQ.data?.rows ?? NO_CHATS;
+  const counts = listQ.data?.counts;
+  const loadingMore = listQ.isPlaceholderData || listQ.isPending;
+  const hasMore = !loadingMore && !searching && chats.length < (listQ.data?.matching ?? 0) && limit < ALL;
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const end = endRef.current;
+    if (!hasMore || !end) return;
+    const watcher = new IntersectionObserver(
+      ([entry]) => { if (entry?.isIntersecting) setReached({ scope, limit: Math.min(ALL, limit * 2) }); },
+      { root: listRef.current, rootMargin: "800px" },
+    );
+    watcher.observe(end);
+    return () => watcher.disconnect();
+  }, [hasMore, limit, scope]);
+
   // Only supervisors and managers (who see more than their own tickets) get the agent filter; an agent never does.
   const pageMetaFn = useServerFn(getPipelinePageMeta);
   const pageMetaQ = useQuery({ queryKey: ["pipeline-page-meta"], queryFn: () => pageMetaFn(), staleTime: 60_000, retry: false });
@@ -279,14 +297,12 @@ function ChatLayout() {
       if (m.is_platform_admin) continue;
       byId.set(m.user_id, { id: m.user_id, name: m.full_name || "مندوب", count: 0 });
     }
-    for (const chat of chats as any[]) {
-      const id = chat.owner_id ?? "none";
-      const row = byId.get(id) ?? { id, name: chat.owner_id ? chat.owner_name ?? "مندوب" : "غير مسندة", count: 0 };
-      row.count++;
-      byId.set(id, row);
+    for (const o of counts?.owners ?? []) {
+      const row = byId.get(o.id) ?? { id: o.id, name: o.id === "none" ? "غير مسندة" : o.name ?? "مندوب", count: 0 };
+      byId.set(o.id, { ...row, count: o.count });
     }
     return [...byId.values()].sort((a, b) => (a.id === "none" ? 1 : b.id === "none" ? -1 : a.name.localeCompare(b.name, "ar")));
-  }, [chats, pageMetaQ.data]);
+  }, [counts, pageMetaQ.data]);
   useEffect(() => {
     if (agent !== "all" && (!isSupervisor || !agents.some((a) => a.id === agent))) setAgent("all");
   }, [agent, agents, isSupervisor]);
@@ -335,19 +351,8 @@ function ChatLayout() {
       agent,
     ]);
 
-  const unreadTotal =
-    chats.reduce(
-      (
-        total,
-        chat,
-      ) =>
-        total +
-        Number(
-          chat.unread_count ??
-          0,
-        ),
-      0,
-    );
+  const total = counts?.total ?? 0;
+  const unreadTotal = counts?.unreadMessages ?? 0;
 
   const inConversation =
     /^\/chat\/[^/]+/.test(
@@ -373,7 +378,7 @@ function ChatLayout() {
       className="flex h-[calc(100dvh-3.5rem)] lg:h-screen overflow-hidden"
       dir="rtl"
     >
-      <TrashChatsDialog open={trashOpen} onOpenChange={setTrashOpen} opportunityIds={[...picked].map((id) => chats.find((c) => c.id === id)?.opportunity_id).filter(Boolean) as string[]} onDone={stopSelecting} />
+      <TrashChatsDialog open={trashOpen} onOpenChange={setTrashOpen} opportunityIds={[...picked.values()]} onDone={stopSelecting} />
       <TrashChatsDialog open={!!trashOne} onOpenChange={(o) => { if (!o) setTrashOne(null); }} opportunityIds={trashOne ? [trashOne] : []} />
       <ChatActionsSheet
         open={!!sheet}
@@ -436,9 +441,7 @@ function ChatLayout() {
               </h1>
 
               <p className="text-xs text-muted-foreground mt-0.5">
-                {
-                  chats.length
-                }{" "}
+                {total}{" "}
                 محادثة
               </p>
             </div>
@@ -520,7 +523,7 @@ function ChatLayout() {
               onChange={(e) => setAgent(e.target.value)}
               className={cn("h-9 w-full rounded-lg border px-2 text-sm bg-background", agent !== "all" && "border-primary text-primary font-semibold")}
             >
-              <option value="all">كل المندوبين ({chats.length})</option>
+              <option value="all">كل المندوبين ({total})</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>{a.name} ({a.count})</option>
               ))}
@@ -538,9 +541,8 @@ function ChatLayout() {
                 const count =
                   tab.key ===
                     "unread"
-                    ? chats.filter((chat) => passesFilter(chat, metaQ.data?.chats ?? {}, "unread"))
-                      .length
-                    : chats.length;
+                    ? counts?.unreadChats ?? 0
+                    : total;
 
                 return (
                   <button
@@ -585,7 +587,7 @@ function ChatLayout() {
             {myLabels.map((label) => {
               const key = `label:${label.id}` as Filter;
               const active = filter === key;
-              const count = chats.filter((chat) => metaOf(chat.id)?.labelIds.includes(label.id)).length;
+              const count = counts?.labels[label.id] ?? 0;
               return (
                 <button
                   key={label.id}
@@ -624,10 +626,10 @@ function ChatLayout() {
             <span className="font-semibold">محدّد: {picked.size}</span>
 
 
-            <button type="button" className="underline text-muted-foreground" onClick={() => setPicked(new Set(filtered.filter((c) => c.opportunity_id).map((c) => c.id)))}>تحديد كل الظاهر</button>
+            <button type="button" className="underline text-muted-foreground" onClick={() => setPicked(new Map(filtered.flatMap((c) => (c.opportunity_id ? [[c.id, c.opportunity_id] as const] : []))))}>تحديد كل الظاهر</button>
 
 
-            <button type="button" className="underline text-muted-foreground" onClick={() => setPicked(new Set())}>مسح</button>
+            <button type="button" className="underline text-muted-foreground" onClick={() => setPicked(new Map())}>مسح</button>
 
 
             <button type="button" disabled={picked.size === 0} onClick={() => setTrashOpen(true)} className="ms-auto rounded-md bg-destructive px-3 py-1.5 font-semibold text-destructive-foreground disabled:opacity-50">أرشفة</button>
@@ -639,8 +641,10 @@ function ChatLayout() {
         )}
 
         {/* List */}
-        <div className="flex-1 overflow-y-auto overscroll-contain">
-          {filtered.length ===
+        <div ref={listRef} className="flex-1 overflow-y-auto overscroll-contain">
+          {filtered.length === 0 && loadingMore && !listQ.isError ? (
+            <ListLoading />
+          ) : filtered.length ===
             0 ? (
             <div className="h-full min-h-64 flex items-center justify-center p-8">
               <div className="text-center text-muted-foreground">
@@ -723,7 +727,8 @@ function ChatLayout() {
 
                       if (!chat.opportunity_id) return;
 
-                      setPicked((cur) => { const next = new Set(cur); if (next.has(chat.id)) next.delete(chat.id); else next.add(chat.id); return next; });
+                      const ticket = chat.opportunity_id;
+                      setPicked((cur) => { const next = new Map(cur); if (next.has(chat.id)) next.delete(chat.id); else next.set(chat.id, ticket); return next; });
 
                     }}
                     onMouseEnter={() => { if (!selecting) prefetchChat(chat.id); }}
@@ -887,6 +892,9 @@ function ChatLayout() {
               },
             )
           )}
+          {filtered.length > 0 && !listQ.isError && (hasMore || listQ.isPlaceholderData) && (
+            <div ref={endRef}><ListLoading /></div>
+          )}
         </div>
       </aside>
 
@@ -901,6 +909,15 @@ function ChatLayout() {
       >
         <Outlet />
       </div>
+    </div>
+  );
+}
+
+function ListLoading() {
+  return (
+    <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground" role="status">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      جارٍ التحميل…
     </div>
   );
 }

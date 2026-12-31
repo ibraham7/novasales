@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
 import { asAds } from "@/modules/messaging/ad-source";
+import type { ListFilter } from "@/modules/messaging/chat-list-model";
 
 export const OPP_STAGES = ["new", "contacted", "qualified", "negotiation", "won", "lost"] as const;
 export type OppStage = (typeof OPP_STAGES)[number];
@@ -406,31 +407,41 @@ type ChatListRow = {
   owner_name: string | null;
 };
 
+async function everyRow<T>(query: () => any): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query().range(from, from + 999);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return rows;
+  }
+}
+
+/** The rows with one of `ids` in `column`, a part of the ids at a time so the address of a request never gets too long. */
+async function rowsIn(db: any, table: string, columns: string, column: string, ids: unknown[], organizationId?: string): Promise<any[]> {
+  const parts = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150));
+  const found = await Promise.all(parts.map((part) => {
+    const query = db.from(table).select(columns).in(column, part);
+    return organizationId ? query.eq("organization_id", organizationId) : query;
+  }));
+  return found.flatMap((r: any) => r.data ?? []);
+}
+
 /** Sessions joined with their opportunity, contact, department and owner — one round trip via SQL. */
 async function loadChatListRows(db: any, organizationId: string, limit: number): Promise<ChatListRow[]> {
-  const { data, error } = await db.rpc("list_chat_rows", { _organization_id: organizationId, _limit: limit });
-  if (!error) return data ?? [];
+  // In pages, because the database may answer with 1000 rows at most.
+  const listed = await everyRow<ChatListRow>(() =>
+    db.rpc("list_chat_rows", { _organization_id: organizationId, _limit: limit }).order("last_message_at", { ascending: false, nullsFirst: false }).order("id"),
+  ).catch(() => null);
+  if (listed) return listed;
   // Fallback while the database function is not deployed: the same rows from sequential reads.
-  const { data: sessions } = await db
-    .from("msg_sessions")
-    .select("*")
-    .eq("organization_id", organizationId)
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(limit);
-  const rows = sessions ?? [];
+  const rows = (await everyRow<any>(() =>
+    db.from("msg_sessions").select("*").eq("organization_id", organizationId).order("last_message_at", { ascending: false, nullsFirst: false }).order("id"),
+  )).slice(0, limit);
   if (!rows.length) return [];
-  const { data: links } = await db
-    .from("crm_opportunity_sessions")
-    .select("opportunity_id, session_ref")
-    .eq("organization_id", organizationId)
-    .in("session_ref", rows.map((s: any) => s.id));
-  const oppIds = Array.from(new Set((links ?? []).map((l: any) => l.opportunity_id)));
-  const { data: opps } = oppIds.length
-    ? await db
-        .from("opp_opportunities")
-        .select("id, contact_id, stage, source, priority, department_id, owner_agent_id, deleted_at")
-        .in("id", oppIds)
-    : { data: [] };
+  const links = await rowsIn(db, "crm_opportunity_sessions", "opportunity_id, session_ref", "session_ref", rows.map((s: any) => s.id), organizationId);
+  const oppIds = Array.from(new Set(links.map((l: any) => l.opportunity_id)));
+  const opps = await rowsIn(db, "opp_opportunities", "id, contact_id, stage, source, priority, department_id, owner_agent_id, deleted_at", "id", oppIds);
   const oppMap = new Map((opps ?? []).map((o: any) => [o.id, o]));
   // A chat whose ticket is in the trash is not listed. When a session has several tickets, a live one is the one shown.
   const linkMap = new Map<string, string>();
@@ -440,16 +451,10 @@ async function loadChatListRows(db: any, organizationId: string, limit: number):
   }
   const isTrashed = (sessionId: string) => !!(oppMap.get(linkMap.get(sessionId) as string) as any)?.deleted_at;
   const ids = (key: string) => Array.from(new Set((opps ?? []).map((o: any) => o[key]).filter(Boolean)));
-  const [{ data: contacts }, { data: depts }, { data: owners }] = await Promise.all([
-    ids("contact_id").length
-      ? db.from("crm_contacts").select("id, display_name, full_name").in("id", ids("contact_id"))
-      : { data: [] },
-    ids("department_id").length
-      ? db.from("org_departments").select("id, name").in("id", ids("department_id"))
-      : { data: [] },
-    ids("owner_agent_id").length
-      ? db.from("profiles").select("id, full_name").in("id", ids("owner_agent_id"))
-      : { data: [] },
+  const [contacts, depts, owners] = await Promise.all([
+    rowsIn(db, "crm_contacts", "id, display_name, full_name", "id", ids("contact_id")),
+    rowsIn(db, "org_departments", "id, name", "id", ids("department_id")),
+    rowsIn(db, "profiles", "id, full_name", "id", ids("owner_agent_id")),
   ]);
   const cMap = new Map((contacts ?? []).map((c: any) => [c.id, c.display_name ?? c.full_name]));
   const dMap = new Map((depts ?? []).map((d: any) => [d.id, d.name]));
@@ -477,8 +482,20 @@ async function loadChatListRows(db: any, organizationId: string, limit: number):
   });
 }
 
+/** The most chats one organization's list goes back to (the database function stops there too). */
+const MAX_CHATS = 3000;
+
+/**
+ * The chat list. What the person may see, the filter and the order are decided over all chats, and only then the first `limit` are sent
+ * (the page asks for more on the way down), together with the real numbers for the header, the tabs and the agent filter.
+ */
 export const listChatsEnriched = createServerFn({ method: "GET" })
-  .inputValidator((d: unknown) => z.object({ all: z.boolean().optional() }).parse(d ?? {}))
+  .inputValidator((d: unknown) =>
+    z.object({
+      limit: z.number().int().min(1).max(MAX_CHATS).default(200),
+      filter: z.union([z.enum(["all", "unread"]), z.string().regex(/^label:[0-9a-f-]{36}$/i)]).default("all"),
+      owner: z.union([z.enum(["all", "none"]), z.string().uuid()]).default("all"),
+    }).parse(d ?? {}))
   .handler(async ({ data }) => {
     const { getWorkspace, supabaseAdmin } = await import("@/platform/workspace/workspace.server");
     const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
@@ -487,14 +504,17 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
     const { organizationId, userId } = await getWorkspace();
 
     // Permissions, the joined rows and the number-to-department links are independent: one parallel round.
-    const [access, allRows, accountLinks, trashedIds]: [
+    const { loadMyChatMeta } = await import("@/modules/messaging/chat-meta");
+    const { listPage } = await import("@/modules/messaging/chat-list-model");
+    const [access, allRows, accountLinks, trashedIds, mine]: [
       Awaited<ReturnType<typeof requireAnyPermission>>,
       ChatListRow[],
       { account_id: string; department_id: string }[],
       Set<string>,
+      Awaited<ReturnType<typeof loadMyChatMeta>>,
     ] = await Promise.all([
       requireAnyPermission(["messaging.send", "crm.opportunities.view", "opportunities.view", "opportunities.view_department", "opportunities.view_own"]),
-      loadChatListRows(db, organizationId, data.all ? 3000 : 200),
+      loadChatListRows(db, organizationId, MAX_CHATS),
       db
         .from("msg_channel_account_departments")
         .select("account_id, department_id")
@@ -504,18 +524,15 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
           return (result.data ?? []) as { account_id: string; department_id: string }[];
         }),
       // Tickets in the trash: their chats are not listed (the database function that builds the rows does not know about the trash).
-      db
-        .from("opp_opportunities")
-        .select("id")
-        .eq("organization_id", organizationId)
-        .not("deleted_at", "is", null)
-        .limit(5000)
-        .then((result: any) => {
-          if (result.error) throw new Error(result.error.message);
-          return new Set<string>(((result.data ?? []) as { id: string }[]).map((row) => row.id));
-        }),
+      everyRow<{ id: string }>(() =>
+        db.from("opp_opportunities").select("id").eq("organization_id", organizationId).not("deleted_at", "is", null).order("id"),
+      ).then((trashed) => new Set(trashed.map((row) => row.id))),
+      // Pins and lists are extras: without them the list still opens.
+      loadMyChatMeta(db, organizationId, userId).catch((e) => {
+        console.warn("[chats] my marks skipped", e instanceof Error ? e.message : e);
+        return { installed: false, labels: [], chats: {} };
+      }),
     ]);
-    const rows = allRows.filter((row) => !row.opportunity_id || !trashedIds.has(row.opportunity_id));
 
     // نطاق الرؤية: الرقم (حساب القناة) المرتبط بأقسام المستخدم.
     const visibility = getOpportunityVisibility(access);
@@ -530,6 +547,13 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
       const { data: owned } = await db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).eq("owner_user_id", userId).in("id", departmentAccounts);
       allowedAccounts = new Set<string>(((owned ?? []) as { id: string }[]).map((a) => a.id));
     }
+
+    const visible = allRows.filter((s) => {
+      if (s.opportunity_id && trashedIds.has(s.opportunity_id)) return false;
+      if (seesAll || (!!s.channel_account_id && allowedAccounts.has(s.channel_account_id))) return true;
+      return !!s.opportunity_id && canAccessOpportunityRow(access, { owner_agent_id: s.owner_agent_id, department_id: s.department_id });
+    });
+    const { rows, matching, counts } = listPage(visible, mine.chats, { filter: data.filter as ListFilter, owner: data.owner, limit: data.limit });
 
     // Profile pictures: the copy kept in our storage (shown through a short-lived link), else the link WhatsApp gave. A problem
     // here (the SQL not installed yet) only means no pictures; the list itself is never held back by it.
@@ -561,35 +585,27 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
       console.warn("[chats] pictures skipped", e instanceof Error ? e.message : e);
     }
 
-    return rows.flatMap((s) => {
-      const opp = s.opportunity_id
-        ? { owner_agent_id: s.owner_agent_id, department_id: s.department_id }
-        : null;
-      const accountAllowed = seesAll || (!!s.channel_account_id && allowedAccounts.has(s.channel_account_id));
-      if (!accountAllowed && opp && !canAccessOpportunityRow(access, opp)) return [];
-      if (!accountAllowed && !opp) return [];
-
+    const list = rows.map((s) => {
       const phone = String(s.peer_identifier ?? "").split("@")[0];
-      return [
-        {
-          id: s.id,
-          opportunity_id: (s.opportunity_id as string | null) ?? null,
-          title: s.contact_name ?? phone,
-          phone,
-          avatar_url: (s.contact_id && avatarOf.get(s.contact_id)) || null,
-          last_message_text: s.last_message_preview,
-          last_message_at: s.last_message_at,
-          unread_count: s.unread_count ?? 0,
-          stage: (s.stage as OppStage | null) ?? null,
-          source: s.source ?? null,
-          priority: s.priority ?? 0,
-          department_name: s.department_name ?? null,
-          owner_name: s.owner_name ?? null,
-          owner_id: s.owner_agent_id ?? null,
-          is_assigned: !!s.owner_agent_id,
-        },
-      ];
+      return {
+        id: s.id,
+        opportunity_id: (s.opportunity_id as string | null) ?? null,
+        title: s.contact_name ?? phone,
+        phone,
+        avatar_url: (s.contact_id && avatarOf.get(s.contact_id)) || null,
+        last_message_text: s.last_message_preview,
+        last_message_at: s.last_message_at,
+        unread_count: s.unread_count ?? 0,
+        stage: (s.stage as OppStage | null) ?? null,
+        source: s.source ?? null,
+        priority: s.priority ?? 0,
+        department_name: s.department_name ?? null,
+        owner_name: s.owner_name ?? null,
+        owner_id: s.owner_agent_id ?? null,
+        is_assigned: !!s.owner_agent_id,
+      };
     });
+    return { rows: list, matching, counts };
   });
 
 // Full workspace payload for the 3-column pipeline detail view.
