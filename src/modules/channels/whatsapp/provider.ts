@@ -256,6 +256,8 @@ export interface IWhatsAppProvider {
   ): Promise<void>;
   deleteMessage?(externalRef: string, key: MessageKeyRef): Promise<void>;
   markRead?(externalRef: string, keys: MessageKeyRef[]): Promise<void>;
+  /** Shows the chat as unread on the phone. `last`: the chat's last message, and when it was written (seconds). */
+  markUnread?(externalRef: string, last: { key: MessageKeyRef; at: number }): Promise<void>;
   setTyping?(externalRef: string, toIdentifier: string, on: boolean): Promise<void>;
   /** إرسال قالب معتمد — مطلوب لبدء محادثة بعد 24 ساعة في المزوّد الرسمي. */
   sendTemplate?(

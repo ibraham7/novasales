@@ -430,6 +430,27 @@ export async function markMessagesAsRead(
   });
 }
 
+/**
+ * Shows a chat as unread on the phone, like «mark as unread» there. Nothing is sent to the customer. WhatsApp wants the chat's last
+ * message with its own id and time (in seconds), so Evolution is asked for its copy first; ours is used when it has none.
+ */
+export async function markChatUnread(instance: string, last: { key: { id: string; remoteJid: string; fromMe: boolean }; at: number }) {
+  const found: any = await evoFetch(
+    `/chat/findMessages/${encodeURIComponent(instance)}`,
+    { method: "POST", body: JSON.stringify({ where: { key: { id: last.key.id } }, limit: 1 }) },
+    NO_RETRY,
+  ).catch(() => null);
+  const rows: any[] = Array.isArray(found) ? found : (found?.messages?.records ?? []);
+  const own = rows.find((r) => r?.key?.id === last.key.id && r.key.remoteJid);
+  const key = own ? { id: last.key.id, remoteJid: String(own.key.remoteJid), fromMe: own.key.fromMe === true } : last.key;
+  const messageTimestamp = Math.floor(Number(own?.messageTimestamp) || last.at);
+  return evoFetch(
+    `/chat/markChatUnread/${encodeURIComponent(instance)}`,
+    { method: "POST", body: JSON.stringify({ lastMessage: { key, messageTimestamp }, chat: key.remoteJid }) },
+    NO_RETRY,
+  );
+}
+
 // Typing / recording indicator for a chat.
 export async function setPresence(
   instance: string,

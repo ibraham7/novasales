@@ -155,6 +155,10 @@ export const evolutionProvider: IWhatsAppProvider = {
     await evo.markMessagesAsRead(externalRef, keys);
   },
 
+  async markUnread(externalRef, last) {
+    await evo.markChatUnread(externalRef, last);
+  },
+
   async setTyping(externalRef: string, toIdentifier: string, on: boolean) {
     await evo.setPresence(externalRef, toIdentifier, on ? "composing" : "paused");
   },

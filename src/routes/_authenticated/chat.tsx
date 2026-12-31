@@ -45,6 +45,7 @@ import { ChatListsDialog } from "@/components/chat/chat-lists-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { passesFilter, pinnedFirst } from "@/modules/messaging/chat-list-model";
 import { clearChatForMe, getMyChatMeta, setChatFlags } from "@/modules/messaging/chat-lists.functions";
+import { markUnreadOnPhone } from "@/modules/messaging/phone-unread.functions";
 
 import { useCanDeleteTickets } from "@/components/chat/use-can-delete";
 import { TrashChatsDialog } from "@/components/chat/trash-chats-dialog";
@@ -189,6 +190,7 @@ function ChatLayout() {
   // My own lists and settings for each chat (pin, mute, marked unread, lists). Each person has their own.
   const metaFn = useServerFn(getMyChatMeta);
   const flagsFn = useServerFn(setChatFlags);
+  const phoneUnreadFn = useServerFn(markUnreadOnPhone);
   const clearFn = useServerFn(clearChatForMe);
   const metaQ = useQuery({ queryKey: ["my-chat-meta"], queryFn: () => metaFn(), staleTime: 30_000, retry: false });
   const myLabels = metaQ.data?.labels ?? [];
@@ -200,7 +202,15 @@ function ChatLayout() {
   const [trashOne, setTrashOne] = useState<string | null>(null);
   const flagMut = useMutation({
     mutationFn: (v: { sessionId: string; pinned?: boolean; muted?: boolean; markedUnread?: boolean }) => flagsFn({ data: v }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["my-chat-meta"] }),
+    onSuccess: (_r, v) => {
+      void qc.invalidateQueries({ queryKey: ["my-chat-meta"] });
+      // The phone follows afterwards: the list here does not wait for it.
+      if (v.markedUnread)
+        void phoneUnreadFn({ data: { sessionId: v.sessionId } })
+          .then((r) => r.ok)
+          .catch(() => false)
+          .then((ok) => { if (!ok) toast.warning("تعلّمت غير مقروءة هون، بس ما وصلت لواتساب الجوال"); });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const clearMut = useMutation({
