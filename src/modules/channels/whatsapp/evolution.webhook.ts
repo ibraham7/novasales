@@ -17,6 +17,16 @@ function accountRefOf(payload: any): string | null {
   return typeof name === "string" && name ? name : null;
 }
 
+/** The message a customer answered with WhatsApp's «reply». Like the ad, it is beside the message or inside it. */
+function quotedOf(data: any, message: Record<string, any>): NormalizedMessage["quoted"] {
+  for (const context of [data?.contextInfo, message.contextInfo, ...Object.values(message).map((part: any) => part?.contextInfo)]) {
+    if (typeof context?.stanzaId === "string" && context.stanzaId && context.quotedMessage) {
+      return { externalId: context.stanzaId, text: readMessageText(unwrapMessage(context.quotedMessage)).text.slice(0, 1000) };
+    }
+  }
+  return undefined;
+}
+
 function buildMessage(data: any): NormalizedMessage | null {
   const key = (data?.key ?? {}) as {
     remoteJid?: string;
@@ -113,6 +123,7 @@ function buildMessage(data: any): NormalizedMessage | null {
     rawKind: read.rawKind,
     rich: read.rich,
     ad: key.fromMe ? undefined : (readLinkedAd(data) ?? undefined),
+    quoted: quotedOf(data, message),
     pushName: typeof data?.pushName === "string" ? data.pushName : null,
     profilePicUrl,
     occurredAt: data?.messageTimestamp

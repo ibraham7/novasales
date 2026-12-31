@@ -85,6 +85,7 @@ function toNormalizedMessage(msg: AnyRec, contacts: AnyRec[], fromMe: boolean): 
     text: textOf(msg),
     rich: richOfCloud(msg),
     ad: fromMe ? undefined : (readReferral(msg.referral) ?? undefined),
+    quoted: msg.context?.id ? { externalId: String(msg.context.id), text: "" } : undefined,
     mediaKind: kind,
     ...(kind ? { mediaId: media.id ? String(media.id) : undefined } : {}),
     mediaMime: media.mime_type ? String(media.mime_type) : undefined,

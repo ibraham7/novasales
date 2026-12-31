@@ -116,6 +116,15 @@ async function mediaPart(row: Row): Promise<MediaPart | null> {
   return file ? { type, data: file.data, mime_type: mime } : null;
 }
 
+/** Written out by the same queue as for Claude's connection and kept with the message, so each voice message is paid for once. */
+async function hear(organizationId: string, rows: Row[]) {
+  if (!rows.length) return;
+  const { writeOutVoices } = await import("@/modules/mcp/media.server");
+  const voices = rows.map((r) => ({ id: r.id, organization_id: organizationId, message_type: "audio", media_url: r.media_url, media_meta: r.media_meta }));
+  await writeOutVoices(voices, 25_000);
+  voices.forEach((v, i) => { rows[i]!.media_meta = v.media_meta; });
+}
+
 /** The customer's numbers: the chat's own id, and those saved on their card (a chat may only show WhatsApp's hidden id). */
 async function phonesOf(session: Session): Promise<string[]> {
   const found = new Set<string>();
@@ -129,7 +138,7 @@ async function phonesOf(session: Session): Promise<string[]> {
   return [...found].filter(Boolean).map((d) => `+${d}`);
 }
 
-async function send(session: Session, text: string): Promise<{ ok: boolean; error?: string }> {
+async function send(session: Session, text: string, answers: string[]): Promise<{ ok: boolean; error?: string }> {
   const [ops, risk, { sendTarget }, { resolveAccountProvider }] = await Promise.all([
     import("@/modules/channels/whatsapp/channel-ops.server"),
     import("@/modules/risk/risk.server"),
@@ -151,7 +160,7 @@ async function send(session: Session, text: string): Promise<{ ok: boolean; erro
   }
   // The message is out: a problem while recording it must not make it look unsent.
   const saved = await Promise.allSettled([
-    db.from("msg_messages").insert({ organization_id: orgId, session_id: session.id, external_id: externalId, direction: "outbound", message_type: "text", content: text, status: "sent", media_meta: { ai: true } }),
+    db.from("msg_messages").insert({ organization_id: orgId, session_id: session.id, external_id: externalId, direction: "outbound", message_type: "text", content: text, status: "sent", media_meta: { ai: true, answers } }),
     db.from("msg_sessions").update({ last_message_preview: text.slice(0, 500), last_message_at: new Date().toISOString() }).eq("id", session.id),
     risk.recordOutbound({ orgId, accountId }),
   ]);
@@ -169,6 +178,7 @@ const realDeps: EngineDeps = {
   ask: askGemini,
   files: knowledgeFiles,
   media: mediaPart,
+  hear,
   phones: phonesOf,
   blocked: async (organizationId, phones) => (await (await import("@/modules/marketing/outbound-core")).blockedPhones(db, organizationId, phones)).size > 0,
   send,

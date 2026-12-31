@@ -27,6 +27,20 @@ test("the ad is also found inside the message, and never on a message we sent", 
   assert.equal((normalizeEvolutionWebhook(f).events[0] as any).message.ad, undefined);
 });
 
+test("a reply to a message says which one, beside the message, inside it, and on the official API", () => {
+  const f = fixture();
+  const quote = { stanzaId: "ORIG", participant: "905000000009@s.whatsapp.net", quotedMessage: { imageMessage: { caption: "عطر المسك 500" } } };
+  f.data.contextInfo = quote;
+  f.data.message = { conversation: "بدي هاد" };
+  assert.deepEqual((normalizeEvolutionWebhook(f).events[0] as any).message.quoted, { externalId: "ORIG", text: "عطر المسك 500" });
+  delete f.data.contextInfo;
+  f.data.message = { extendedTextMessage: { text: "بدي هاد", contextInfo: quote } };
+  assert.equal((normalizeEvolutionWebhook(f).events[0] as any).message.quoted.externalId, "ORIG");
+  assert.equal((normalizeEvolutionWebhook(fixture()).events[0] as any).message.quoted, undefined);
+  const cloud = normalizeCloudWebhook({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "1", display_phone_number: "905550000001" }, messages: [{ from: "905321112233", id: "w2", timestamp: "1798400000", type: "text", text: { body: "هاد" }, context: { from: "905550000001", id: "ORIG" } }] } }] }] });
+  assert.equal((cloud.events[0] as any).message.quoted.externalId, "ORIG");
+});
+
 test("an ordinary link preview or a reply is not an ad", () => {
   assert.equal(readLinkedAd({ contextInfo: { externalAdReply: { title: "موقعنا", sourceUrl: "https://example.com" } } }), null);
   assert.equal(readLinkedAd({ contextInfo: { quotedMessage: { conversation: "x" } } }), null);
