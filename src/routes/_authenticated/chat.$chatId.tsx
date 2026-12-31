@@ -357,7 +357,7 @@ function ChatView() {
   const markedUnread = !!meta.data?.chats?.[chatId]?.markedUnread;
   useEffect(() => {
     if (!markedUnread) return;
-    void flagsFn({ data: { sessionId: chatId, markedUnread: false } }).then(() => qc.invalidateQueries({ queryKey: ["my-chat-meta"] })).catch(() => {});
+    void flagsFn({ data: { sessionId: chatId, markedUnread: false } }).then(() => { void qc.invalidateQueries({ queryKey: ["chats-enriched"] }); return qc.invalidateQueries({ queryKey: ["my-chat-meta"] }); }).catch(() => {});
   }, [markedUnread, chatId]);
 
   // The keyboard opens by itself only on a computer; on a phone entering a chat must not pop it up.
@@ -578,8 +578,8 @@ function ChatView() {
   if (!data) {
     const problem = chatQ.isError ? "ما قدرنا نفتح المحادثة. تأكد من الإنترنت وجرّب مرة ثانية." : data === null ? "هذه المحادثة غير موجودة أو ليست ضمن صلاحياتك." : null;
     // Show what the chat list already knows right away; messages fill in when they arrive.
-    const listed = (qc.getQueriesData({ queryKey: ["chats-enriched"] }) as [unknown, any[] | undefined][])
-      .flatMap(([, rows]) => rows ?? [])
+    const listed = (qc.getQueriesData({ queryKey: ["chats-enriched"] }) as [unknown, { rows: any[] } | undefined][])
+      .flatMap(([, list]) => list?.rows ?? [])
       .find((row) => row?.id === chatId);
     return (
       <div className={cn("fixed inset-0 z-40 lg:static flex flex-col h-full bg-background", OPENING)} aria-busy={!problem}>

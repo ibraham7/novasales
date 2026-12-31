@@ -19,7 +19,10 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
   const deleteFn = useServerFn(deleteChatLabel);
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(LIST_COLORS[0]);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["my-chat-meta"] });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["chats-enriched"] });
+    return qc.invalidateQueries({ queryKey: ["my-chat-meta"] });
+  };
   const toggle = useMutation({
     mutationFn: (v: { labelId: string; on: boolean }) => toggleFn({ data: { sessionId: sessionId!, ...v } }),
     onSuccess: (_r, v) => { refresh(); if (v.on) toast.success("تمت الإضافة إلى القائمة"); },
