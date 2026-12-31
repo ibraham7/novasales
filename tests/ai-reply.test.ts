@@ -298,6 +298,12 @@ test("no unknown mark and no second total reaches a customer", () => {
   const offer = (lines: any[]) => parseAnswer(JSON.stringify({ action: "reply", lines, message: "3 حجابات بـ 20 دولار والرابع بـ 8 دولار، المجموع [[TOTAL]] دولار" }), 400) as any;
   assert.equal(offer([{ name: "عرض", unit_price: 20, quantity: 1 }]).why, "sum", "the fourth was left out of the total");
   assert.match(offer([{ name: "عرض", unit_price: 20, quantity: 1 }, { name: "حجاب", unit_price: 8, quantity: 1 }]).message, /المجموع 28 دولار/);
+  assert.equal(say("القطعتان [[TOTAL]] ليرة بدون التوصيل، والتوصيل 50 ليرة لاسطنبول").message, "القطعتان 900 ليرة بدون التوصيل، والتوصيل 50 ليرة لاسطنبول");
+  assert.equal(say("القطعتان [[TOTAL]] ليرة، والتوصيل 50 ليرة لاسطنبول").why, "sum");
+  const bundle = (covers: number, quantity: number) => parseAnswer(JSON.stringify({ action: "reply", lines: [{ name: "عرض", unit_price: 20, covers, quantity }], message: "المجموع [[TOTAL]] دولار" }), 400) as any;
+  assert.equal(bundle(3, 3).message, "المجموع 20 دولار", "not 60");
+  assert.equal(bundle(3, 6).message, "المجموع 40 دولار");
+  assert.equal(bundle(3, 1).why, "sum");
   assert.equal(say("**عطر العود** متوفر").message, "*عطر العود* متوفر");
 });
 
