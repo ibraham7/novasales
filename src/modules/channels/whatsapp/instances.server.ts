@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/platform/workspace/workspace.server";
 import { getWorkspaceAccess } from "@/platform/rbac/rbac.server";
 import { getOpportunityVisibility } from "@/platform/rbac/data-scope.server";
 import { resolveAccountProvider } from "./registry.server";
+import { REMOVED } from "./same-number";
 
 type AccountView = {
   id: string;
@@ -67,7 +68,7 @@ async function syncAccountInfoFromEvolution(accounts: AccountView[]) {
       };
 
       await Promise.all([
-        db.from("msg_channel_accounts").update({ status: nextStatus }).eq("id", account.id),
+        db.from("msg_channel_accounts").update({ status: nextStatus }).eq("id", account.id).neq("status", REMOVED),
         db
           .from("plugin_whatsapp_evolution_instances")
           .update({ phone_number: phone, raw_state: rawState })
@@ -116,6 +117,7 @@ export async function loadAccounts(_userId: string, orgId: string, opts: { chann
     .from("msg_channel_accounts")
     .select("*")
     .eq("organization_id", orgId)
+    .neq("status", REMOVED)
     .order("created_at", { ascending: false });
 
   if (!seesAllSessions && access && scope === "own") {

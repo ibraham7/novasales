@@ -73,7 +73,8 @@ export async function getCurrentUsage(organizationId?: string): Promise<Record<s
     db
       .from("msg_channel_accounts")
       .select("id", { count: "exact", head: true })
-      .eq("organization_id", orgId),
+      .eq("organization_id", orgId)
+      .neq("status", "removed"),
     db
       .from("msg_messages")
       .select("id", { count: "exact", head: true })
