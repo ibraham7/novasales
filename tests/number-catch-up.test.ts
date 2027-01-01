@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fakeDb } from "./helpers/fake-db.ts";
+import { afterRound, missingMessages, readCatchUp } from "../src/modules/channels/whatsapp/catch-up.ts";
+import { saveMissedMessage } from "../src/modules/channels/whatsapp/channel-events.server.ts";
+
+const PEER = "900000000009@s.whatsapp.net";
+const msg = (externalId: string, at: string, o: any = {}): any => ({ externalId, occurredAt: at, fromMe: false, peer: PEER, identifier: "900000000009", text: externalId, ...o });
+const T = (h: number, m = 0) => `2027-01-01T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00.000Z`;
+
+test("only messages we do not have, oldest first, and which of them nobody answered", async () => {
+  const db = fakeDb({ msg_messages: [{ organization_id: "o1", external_id: "have" }, { organization_id: "o2", external_id: "b" }] });
+  const got = await missingMessages(db, "o1", [
+    msg("c", T(5)), msg("have", T(1)), msg("b", T(2)), msg("b", T(2)),
+    msg("mine", T(3), { fromMe: true }), msg("other", T(1), { peer: "900000000008@s.whatsapp.net" }), msg("", T(1), { externalId: undefined }),
+  ]);
+  assert.deepEqual(got.map((g) => [g.message.externalId, g.waiting]), [["other", true], ["b", false], ["mine", false], ["c", true]]);
+});
+
+test("two rounds, then it stops; a failed round is tried again, but not for ever", () => {
+  const now = new Date(T(10));
+  const plan = { from: T(1), to: T(9), due: T(9), rounds: 0 };
+  assert.equal(readCatchUp({}, now), null);
+  assert.equal(readCatchUp({ catch_up: { ...plan, due: T(11) } }, now), null, "not due yet");
+  const first = readCatchUp({ catch_up: plan }, now)!;
+  const second = afterRound(first, { failed: false, more: false }, now)!;
+  assert.deepEqual([second.rounds, second.due], [1, T(10, 15)]);
+  assert.equal(afterRound(second, { failed: false, more: false }, now), null);
+  assert.equal(afterRound(first, { failed: false, more: true }, now)!.rounds, 0, "the rest comes in the next minute");
+  let c: any = first;
+  let tries = 0;
+  while (c && tries < 50) (c = afterRound(c, { failed: true, more: false }, now)), tries++;
+  assert.equal(tries, 10);
+});
+
+const world = (extra: any = {}) => {
+  const db = fakeDb({
+    crm_contacts: [{ id: "c1", organization_id: "o1" }],
+    crm_contact_points: [{ organization_id: "o1", contact_id: "c1", channel_type: "whatsapp", identifier: "900000000009" }],
+    msg_sessions: [], msg_messages: [], domain_events: [], opp_opportunities: [], crm_opportunity_sessions: [],
+    crm_pipelines: [{ id: "p1", organization_id: "o1", is_default: true }],
+    crm_pipeline_stages: [{ id: "s1", pipeline_id: "p1", ord: 1, probability: 10 }, { id: "s2", pipeline_id: "p1", ord: 2, probability: 20 }],
+    user_roles: [{ user_id: "agent", role: "sales" }], rbac_user_roles: [], msg_channel_account_departments: [],
+    ...extra,
+  }) as any;
+  db.rpc = async () => ({ data: null, error: { message: "no such function" } });
+  return db;
+};
+const ctx = (): any => ({ orgId: "o1", accountId: "acc1", ownerUserId: "agent", externalRef: "r", providerId: "evolution" });
+
+test("a missed message enters a new chat under its own time, and starts no automation", async () => {
+  const db = world();
+  await saveMissedMessage(db, ctx(), msg("m1", T(5)), true);
+  const [s] = db.tables.msg_sessions;
+  assert.deepEqual([s.channel_account_id, s.last_message_at, s.unread_count], ["acc1", T(5), 1]);
+  assert.deepEqual(db.tables.msg_messages.map((m: any) => [m.external_id, m.created_at, m.direction]), [["m1", T(5), "inbound"]]);
+  assert.equal(db.tables.opp_opportunities.length, 1, "the customer still gets a ticket");
+  assert.equal(db.tables.crm_opportunity_sessions.length, 1);
+  assert.deepEqual(db.tables.domain_events, []);
+});
+
+const existing = (answeredAt: string | null) => world({
+  msg_sessions: [{ id: "s", organization_id: "o1", channel_account_id: "acc1", external_thread_id: PEER, peer_identifier: PEER, last_message_at: T(12), last_message_preview: "newest", unread_count: 0 }],
+  msg_messages: answeredAt ? [{ id: "x", organization_id: "o1", session_id: "s", external_id: "x", direction: "outbound", created_at: answeredAt }] : [],
+  opp_opportunities: [{ id: "t", organization_id: "o1", contact_id: "c1", stage_id: "s1", owner_agent_id: null, outcome: null, deleted_at: null }],
+  crm_opportunity_sessions: [{ id: "l", organization_id: "o1", opportunity_id: "t", session_ref: "s" }],
+});
+
+test("in a chat with newer messages it does not move the chat, its ticket's stage or its owner", async () => {
+  const db = existing(null);
+  await saveMissedMessage(db, ctx(), msg("m1", T(5)), true);
+  const [s] = db.tables.msg_sessions;
+  assert.deepEqual([s.last_message_at, s.last_message_preview, s.unread_count], [T(12), "newest", 1]);
+  assert.deepEqual([db.tables.opp_opportunities[0].stage_id, db.tables.opp_opportunities[0].owner_agent_id], ["s1", null]);
+  assert.deepEqual(db.tables.domain_events, []);
+});
+
+test("a message someone has answered since is not shown as unread", async () => {
+  const db = existing(T(11));
+  await saveMissedMessage(db, ctx(), msg("m1", T(5)), true);
+  assert.equal(db.tables.msg_sessions[0].unread_count, 0);
+  assert.equal(db.tables.msg_messages.length, 2);
+});

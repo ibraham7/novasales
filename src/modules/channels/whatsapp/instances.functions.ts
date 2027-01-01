@@ -208,7 +208,13 @@ export const refreshInstanceStatusFn = createServerFn({ method: "POST" })
     const db = supabaseAdmin as any;
     const { organizationId } = await getWorkspace();
     const acc = await loadAcc(organizationId, data.id);
-    if (!acc) throw new Error("جلسة غير موجودة");
+    if (!acc) {
+      // The open linking screen asks about the new session, but the number was known: its old record has taken it over.
+      const { recordAfterJoin } = await import("./same-number");
+      const { data: rows } = await db.from("msg_channel_accounts").select("id,meta").eq("organization_id", organizationId);
+      if (recordAfterJoin(rows ?? [], data.id)) return { status: "connected", rejoined: true };
+      throw new Error("جلسة غير موجودة");
+    }
     const ref = await resolveAccountProvider(acc.id);
     if (!ref.provider.isConfigured()) return { status: "unconfigured" };
 
@@ -260,7 +266,9 @@ export const refreshInstanceStatusFn = createServerFn({ method: "POST" })
 
     await ensureWebhook(acc.id);
 
-    return { status, latencyMs };
+    const { onNumberConnected } = await import("./same-number.server");
+    const rejoined = status === "connected" && (await onNumberConnected(organizationId, acc.id, info?.phoneNumber)).rejoined;
+    return { status, latencyMs, rejoined };
   });
 
 export const updateInstanceNameFn = createServerFn({ method: "POST" })
@@ -410,15 +418,13 @@ export const deleteInstanceFn = createServerFn({ method: "POST" })
     const db = supabaseAdmin as any;
     const { organizationId } = await getWorkspace();
     const acc = await loadAcc(organizationId, data.id);
-    if (acc) {
-      const ref = await resolveAccountProvider(acc.id).catch(() => null);
-      if (ref?.provider.isConfigured()) {
-        await ref.provider.disconnect(ref.externalRef).catch(() => {});
-        await ref.provider.deleteInstance(ref.externalRef).catch(() => {});
-      }
+    if (!acc) throw new Error("جلسة غير موجودة");
+    const ref = await resolveAccountProvider(acc.id).catch(() => null);
+    if (ref?.provider.isConfigured()) {
+      await ref.provider.disconnect(ref.externalRef).catch(() => {});
+      await ref.provider.deleteInstance(ref.externalRef).catch(() => {});
     }
-    await db.from("plugin_whatsapp_evolution_instances").delete().eq("channel_account_id", data.id);
-    const { error } = await db.from("msg_channel_accounts").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    const { removeNumber } = await import("./same-number");
+    await removeNumber(db, organizationId, acc.id);
     return { ok: true };
   });

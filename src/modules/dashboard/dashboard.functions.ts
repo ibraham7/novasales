@@ -50,6 +50,7 @@ export const getDashboardStats = createServerFn({ method: "GET" }).handler(async
         .from("msg_channel_accounts")
         .select("id,status")
         .eq("organization_id", access.organizationId)
+        .neq("status", "removed")
         .order("id"),
     );
     const counts = await Promise.all(
@@ -117,6 +118,7 @@ export const getDashboardStats = createServerFn({ method: "GET" }).handler(async
       .from("msg_channel_accounts")
       .select("id,status")
       .eq("organization_id", access.organizationId)
+      .neq("status", "removed")
       .order("id"),
   );
   return {

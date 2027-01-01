@@ -233,6 +233,22 @@ export async function fetchMessagesHistory(
   }
 }
 
+/** All stored messages of a stretch of time, page by page. Throws on an error: a half-read stretch must be tried again. */
+export async function fetchMessagesBetween(instance: string, fromIso: string, toIso: string): Promise<any[]> {
+  const out: any[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const body: any = await evoFetch(`/chat/findMessages/${encodeURIComponent(instance)}`, {
+      method: "POST",
+      body: JSON.stringify({ where: { messageTimestamp: { gte: new Date(fromIso).toISOString(), lte: new Date(toIso).toISOString() } }, page, offset: 100 }),
+    });
+    const records = body?.messages?.records;
+    if (!Array.isArray(records)) throw new Error("Evolution: unexpected answer to findMessages");
+    out.push(...records);
+    if (!records.length || page >= Number(body.messages.pages ?? 1)) break;
+  }
+  return out;
+}
+
 // Download media (image/video/audio/document) as base64 from an inbound message key.
 export async function getBase64FromMediaMessage(
   instance: string,

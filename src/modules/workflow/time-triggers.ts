@@ -279,7 +279,7 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
   }
 
   if (event === "time.channel_disconnected") {
-    const { data } = await db.from("msg_channel_accounts").select("id,display_name,status,owner_user_id,updated_at").eq("organization_id", organizationId).neq("status", "connected").gte("updated_at", since).lte("updated_at", cutoff).limit(limit);
+    const { data } = await db.from("msg_channel_accounts").select("id,display_name,status,owner_user_id,updated_at").eq("organization_id", organizationId).neq("status", "connected").neq("status", "removed").gte("updated_at", since).lte("updated_at", cutoff).limit(limit);
     return disconnectedCandidates(data ?? [], now, after);
   }
 

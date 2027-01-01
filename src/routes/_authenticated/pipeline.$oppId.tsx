@@ -841,7 +841,7 @@ function MergedChatPane({
         </div>
       )}
 
-      {(data?.sessions ?? []).some((x: any) => x.account_status && x.account_status !== "connected") && (
+      {(data?.sessions ?? []).some((x: any) => x.id === primarySessionId && x.account_status && x.account_status !== "connected") && (
         <div className="flex items-center gap-2 bg-red-50 text-red-700 border-b border-red-200 px-3 py-2 text-xs">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>واتساب غير مرتبط بهذا الرقم — الرسائل لن تصل حتى تعيد الربط من الإعدادات ← قنوات الواتساب.</span>
