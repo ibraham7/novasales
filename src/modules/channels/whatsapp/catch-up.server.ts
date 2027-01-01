@@ -6,6 +6,7 @@ import { resolveAccountProvider } from "./registry.server";
 const db = supabaseAdmin as any;
 /** Kept small: this runs inside the shared minute job. The rest waits for the next minute. */
 const PER_RUN = 100;
+const RUN_MS = 20_000;
 
 /** Every minute: numbers that came back through a new session get the messages written while they were unlinked. */
 export async function tickNumberCatchUp(): Promise<{ saved: number }> {
@@ -17,7 +18,9 @@ export async function tickNumberCatchUp(): Promise<{ saved: number }> {
     .limit(20);
   if (error) throw new Error(error.message);
   let saved = 0;
+  const stopAt = Date.now() + RUN_MS;
   for (const acc of accounts ?? []) {
+    if (Date.now() > stopAt) break;
     const plan = readCatchUp(acc.meta);
     if (!plan) continue;
     let failed = false;
@@ -33,6 +36,10 @@ export async function tickNumberCatchUp(): Promise<{ saved: number }> {
         const { saveMissedMessage } = await import("./channel-events.server");
         const ctx = { accountId: acc.id, orgId: acc.organization_id, ownerUserId: acc.owner_user_id ?? null, externalRef: ref.externalRef, providerId: ref.providerId };
         for (const { message, waiting } of missing.slice(0, PER_RUN)) {
+          if (Date.now() > stopAt) {
+            more = true;
+            break;
+          }
           await saveMissedMessage(db, ctx, message, waiting);
           saved++;
         }

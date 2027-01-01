@@ -19,7 +19,7 @@ export function phoneDigits(value: unknown): string | null {
 }
 
 export type JoinTools = {
-  /** Is this record's session really still linked? Asked only when our own record says «connected». */
+  /** Is this record's session really still linked? Asked unless our own record says it is unlinked or deleted. */
   isAlive: (accountId: string) => Promise<boolean>;
   /** A sales agent who linked the number becomes its owner; a manager who linked it for someone does not. */
   isAgent: (userId: string) => Promise<boolean>;
@@ -47,7 +47,7 @@ export async function rejoinSameNumber(db: Db, orgId: string, accountId: string,
   const old: typeof all = [];
   for (const a of all) {
     if (a.id === accountId || a.meta?.phone !== phone) continue;
-    if (a.status !== "connected" || !(await tools.isAlive(a.id))) old.push(a);
+    if (a.status === "disconnected" || a.status === REMOVED || !(await tools.isAlive(a.id))) old.push(a);
   }
   if (!old.length) return same;
   old.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
@@ -75,14 +75,21 @@ export function recordAfterJoin(rows: { id: string; meta: Record<string, unknown
   return rows.find((a) => Array.isArray(a.meta?.joined) && (a.meta.joined as unknown[]).includes(accountId))?.id ?? null;
 }
 
+/** The engine answered that it does not know this session (as opposed to not answering at all). */
+export const isSessionGone = (e: unknown) => /does not exist|not found|\b404\b/i.test(e instanceof Error ? e.message : String(e));
+
 /**
- * Takes a number off the site. Deleting its row would delete its chats and messages with it, so a number that has any is only
- * hidden; when the same number is linked again, it goes back to this record.
+ * Takes a number off the site. Deleting its row would delete its chats and messages with it, so a number that was ever linked
+ * (or has chats) is only hidden; when the same number is linked again, it goes back to this record.
  */
 export async function removeNumber(db: Db, orgId: string, accountId: string): Promise<{ kept: boolean }> {
-  const { count, error: countError } = await db.from("msg_sessions").select("id", { count: "exact", head: true }).eq("channel_account_id", accountId);
-  if (countError) throw new Error(countError.message);
-  if (!count) {
+  const [{ data: acc, error: readError }, { count, error: countError }] = await Promise.all([
+    db.from("msg_channel_accounts").select("meta").eq("id", accountId).eq("organization_id", orgId).maybeSingle(),
+    db.from("msg_sessions").select("id", { count: "exact", head: true }).eq("channel_account_id", accountId),
+  ]);
+  if (readError || countError) throw new Error((readError ?? countError).message);
+  if (!acc) throw new Error("جلسة غير موجودة");
+  if (!count && !acc.meta?.phone) {
     const { error } = await db.from("msg_channel_accounts").delete().eq("id", accountId).eq("organization_id", orgId);
     if (!error) return { kept: false };
     // Something else still needs it (a campaign): keep it, hidden.

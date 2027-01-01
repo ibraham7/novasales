@@ -28,7 +28,7 @@ export async function handleProviderWebhook(providerId: string, payload: unknown
   const db = supabaseAdmin as Db;
   const { data: acc } = await db
     .from("msg_channel_accounts")
-    .select("id, organization_id, owner_user_id, external_ref")
+    .select("id, organization_id, owner_user_id, external_ref, status")
     .eq("external_ref", accountRef)
     .maybeSingle();
   if (!acc) {
@@ -53,6 +53,8 @@ export async function handleProviderWebhook(providerId: string, payload: unknown
     );
 
   for (const event of events) {
+    // A deleted number takes in nothing; only a real new link brings it back.
+    if (acc.status === REMOVED && event.kind !== "connection.state") continue;
     try {
       await handleOne(db, ctx, event);
     } catch (e) {
@@ -120,7 +122,8 @@ async function onConnectionState(
   if (prevAcc?.status === REMOVED && status !== "connected") return;
   const patch: Record<string, unknown> = { status };
   if (status === "connected") patch.last_connected_at = new Date().toISOString();
-  await db.from("msg_channel_accounts").update(patch).eq("id", ctx.accountId);
+  const save = db.from("msg_channel_accounts").update(patch).eq("id", ctx.accountId);
+  await (status === "connected" ? save : save.neq("status", REMOVED));
   if (status === "connected") {
     await db
       .from("plugin_whatsapp_evolution_instances")
@@ -432,6 +435,14 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage, missed
     else if (msg.quoted.text) reply = { reply_to_snapshot: { from_me: !fromMe, content: msg.quoted.text, message_type: "text" } };
   }
 
+  if (missed) {
+    // Time-based automations must not act on it (time-triggers.ts, auto-assign-core.ts).
+    mediaMeta.caught_up = true;
+    // The live copy may have been saved while the file was downloading.
+    const { data: twin } = await db.from("msg_messages").select("id").eq("external_id", externalId).limit(1);
+    if (twin?.length) return;
+  }
+
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
   const { error: msgErr } = await db.from("msg_messages").insert({
     organization_id: orgId,
@@ -687,7 +698,9 @@ export async function ensureOpportunity(
     oppId = linked.opportunity_id as string;
     // The team moved this chat to the trash, then the customer wrote again: the ticket comes back, so the message is not lost.
     if (!args.fromMe) {
-      await db.from("opp_opportunities").update({ deleted_at: null, deleted_by: null }).eq("id", oppId).eq("organization_id", orgId).not("deleted_at", "is", null);
+      const restore = db.from("opp_opportunities").update({ deleted_at: null, deleted_by: null }).eq("id", oppId).eq("organization_id", orgId).not("deleted_at", "is", null);
+      // An old message brings it back only if it was written after the ticket was moved there.
+      await (args.quiet ? restore.lt("deleted_at", args.occurredAt) : restore);
     }
   }
 

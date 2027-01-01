@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { forgetAccountProvider, resolveAccountProvider } from "./registry.server";
-import { phoneDigits, rejoinSameNumber } from "./same-number";
+import { isSessionGone, phoneDigits, rejoinSameNumber } from "./same-number";
 
 const db = supabaseAdmin as any;
 
@@ -10,7 +10,7 @@ async function isAlive(accountId: string): Promise<boolean> {
     const ref = await resolveAccountProvider(accountId);
     return (await ref.provider.getStatus(ref.externalRef)).state !== "disconnected";
   } catch (e) {
-    return !/does not exist|not found|\b404\b/i.test(e instanceof Error ? e.message : String(e));
+    return !isSessionGone(e);
   }
 }
 

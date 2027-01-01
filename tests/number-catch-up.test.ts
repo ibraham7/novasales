@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { afterRound, missingMessages, readCatchUp } from "../src/modules/channels/whatsapp/catch-up.ts";
+import { findCandidates } from "../src/modules/workflow/time-triggers.ts";
+import { assignNewTickets } from "../src/modules/assignments/auto-assign-core.ts";
 import { saveMissedMessage } from "../src/modules/channels/whatsapp/channel-events.server.ts";
 
 const PEER = "900000000009@s.whatsapp.net";
@@ -13,7 +15,8 @@ test("only messages we do not have, oldest first, and which of them nobody answe
   const got = await missingMessages(db, "o1", [
     msg("c", T(5)), msg("have", T(1)), msg("b", T(2)), msg("b", T(2)),
     msg("mine", T(3), { fromMe: true }), msg("other", T(1), { peer: "900000000008@s.whatsapp.net" }), msg("", T(1), { externalId: undefined }),
-  ]);
+    msg("justnow", T(5, 59)),
+  ], new Date(T(6)));
   assert.deepEqual(got.map((g) => [g.message.externalId, g.waiting]), [["other", true], ["b", false], ["mine", false], ["c", true]]);
 });
 
@@ -25,6 +28,7 @@ test("two rounds, then it stops; a failed round is tried again, but not for ever
   const first = readCatchUp({ catch_up: plan }, now)!;
   const second = afterRound(first, { failed: false, more: false }, now)!;
   assert.deepEqual([second.rounds, second.due], [1, T(10, 15)]);
+  assert.equal(afterRound({ ...first, to: T(10, 30) }, { failed: false, more: false }, now)!.due, T(10, 33), "the last look comes after the whole stretch has settled");
   assert.equal(afterRound(second, { failed: false, more: false }, now), null);
   assert.equal(afterRound(first, { failed: false, more: true }, now)!.rounds, 0, "the rest comes in the next minute");
   let c: any = first;
@@ -80,4 +84,44 @@ test("a message someone has answered since is not shown as unread", async () => 
   await saveMissedMessage(db, ctx(), msg("m1", T(5)), true);
   assert.equal(db.tables.msg_sessions[0].unread_count, 0);
   assert.equal(db.tables.msg_messages.length, 2);
+});
+
+test("the «customer did not answer» automation does not start because of a message saved late, and works again after a new one", async () => {
+  const now = new Date(T(10));
+  const config = { event: "time.no_reply", after_minutes: 180 };
+  const db = existing(null);
+  db.tables.msg_sessions[0].last_message_at = T(1);
+  await saveMissedMessage(db, ctx(), msg("mine", T(5), { fromMe: true }), false);
+  assert.equal(db.tables.msg_sessions[0].last_message_at, T(5));
+  // The stand-in keeps the order rows were added in; here the saved message is the only one.
+  assert.deepEqual(await findCandidates(db, "o1", "time.no_reply", config, now), []);
+  db.tables.msg_messages = [{ id: "n", organization_id: "o1", session_id: "s", direction: "outbound", created_at: T(6), media_meta: {} }];
+  db.tables.msg_sessions[0].last_message_at = T(6);
+  assert.equal((await findCandidates(db, "o1", "time.no_reply", config, now)).length, 1);
+});
+
+test("an old message does not bring back a ticket that was moved to the trash after it", async () => {
+  for (const [deletedAt, back] of [[T(7), false], [T(3), true]] as const) {
+    const db = existing(null);
+    db.tables.opp_opportunities[0].deleted_at = deletedAt;
+    await saveMissedMessage(db, ctx(), msg("m1", T(5)), true);
+    assert.equal(db.tables.opp_opportunities[0].deleted_at === null, back);
+  }
+});
+
+test("automatic distribution gives such a ticket to an agent without an event or a welcome message", async () => {
+  for (const late of [true, false]) {
+    const db = fakeDb({
+      opp_opportunities: [{ id: "t", organization_id: "o1", contact_id: "c1", stage_id: "s1", owner_agent_id: null, outcome: null, deleted_at: null, opened_at: T(9) }],
+      crm_opportunity_sessions: [{ organization_id: "o1", opportunity_id: "t", session_ref: "s" }],
+      msg_messages: [{ id: "m", organization_id: "o1", session_id: "s", "media_meta->>caught_up": late ? "true" : null }],
+      crm_auto_assign_log: [], domain_events: [],
+    }) as any;
+    let asked = 0;
+    const settings: any = { enabled: true, enabledAt: T(0), mode: "fair", sendMessage: true, message: "x" };
+    const deps: any = { now: new Date(T(10)), firstStage: async () => "s1", agents: async () => ["agent"], welcomeAllowed: async () => (asked++, false) };
+    assert.equal((await assignNewTickets(db, "o1", settings, deps)).assigned, 1);
+    assert.equal(db.tables.opp_opportunities[0].owner_agent_id, "agent");
+    assert.deepEqual([db.tables.domain_events.length, asked], late ? [0, 0] : [1, 1]);
+  }
 });

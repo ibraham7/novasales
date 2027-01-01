@@ -308,10 +308,13 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
   if (!sessionIds.length) return [];
   const messages: LastMessage[] = [];
   for (const part of chunks(sessionIds, 20)) {
-    const { data } = await db.from("msg_messages").select("id,session_id,direction,created_at").eq("organization_id", organizationId).in("session_id", part).gte("created_at", from).order("created_at", { ascending: false }).limit(1000);
+    const { data } = await db.from("msg_messages").select("id,session_id,direction,created_at,media_meta").eq("organization_id", organizationId).in("session_id", part).gte("created_at", from).order("created_at", { ascending: false }).limit(1000);
     messages.push(...(data ?? []));
   }
-  const last = lastBySession(messages);
+  // A message saved late, after the number was unlinked (catch-up.ts): the customer's answer may not be in yet, and the
+  // silence is ours, not theirs. Such a chat counts again once something new is written in it.
+  const late = new Set(messages.filter((m: any) => m.media_meta?.caught_up).map((m) => m.id));
+  const last = new Map([...lastBySession(messages)].filter(([, m]) => !late.has(m.id)));
   const links: { opportunity_id: string; session_ref: string }[] = [];
   for (const part of chunks(sessionIds, 100)) {
     const { data } = await db.from("crm_opportunity_sessions").select("opportunity_id,session_ref").eq("organization_id", organizationId).in("session_ref", part);

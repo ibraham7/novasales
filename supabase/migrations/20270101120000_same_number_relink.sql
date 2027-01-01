@@ -177,6 +177,18 @@ begin
      set account_ids = (select coalesce(array_agg(distinct case when x = p_drop then p_keep else x end), '{}') from unnest(account_ids) x)
    where organization_id = p_org and p_drop = any (account_ids);
 
+  -- الحملات التي ترسل من أكثر من رقم، وخطوات الأتمتة التي حُدّد فيها الرقم.
+  update cmp_campaigns c
+     set audience_filter = jsonb_set(c.audience_filter, '{send_from}', (
+           select jsonb_agg(x.v order by x.n)
+             from (select case when e.v = p_drop::text then p_keep::text else e.v end as v, min(e.n) as n
+                     from jsonb_array_elements_text(c.audience_filter -> 'send_from') with ordinality e(v, n) group by 1) x))
+   where c.organization_id = p_org and jsonb_typeof(c.audience_filter -> 'send_from') = 'array' and c.audience_filter -> 'send_from' ? p_drop::text;
+  update cmp_recipients set variables = variables || jsonb_build_object('account_id', p_keep)
+   where organization_id = p_org and variables ->> 'account_id' = p_drop::text;
+  update wf_workflows set definition = replace(definition::text, p_drop::text, p_keep::text)::jsonb
+   where organization_id = p_org and position(p_drop::text in definition::text) > 0;
+
   if exists (select 1 from msg_sessions where channel_account_id = p_drop) then raise exception 'لم تنتقل كل المحادثات'; end if;
   delete from msg_channel_accounts where id = p_drop;
 
@@ -185,7 +197,9 @@ begin
   if p_take_link then
     -- ما كُتب أثناء الانقطاع يُقرأ لاحقاً من محرّك الواتساب ويدخل بوقته الأصلي (catch-up.server.ts).
     v_meta := v_meta || jsonb_build_object('catch_up', jsonb_build_object(
-      'from', greatest(coalesce(greatest(k.last_inbound_at, k.last_outbound_at), k.last_connected_at, now()) - interval '10 minutes', now() - interval '7 days'),
+      -- انقطاع سابق لم تُقرأ رسائله بعد يبقى ضمن الفترة.
+      'from', greatest(least(coalesce(greatest(k.last_inbound_at, k.last_outbound_at), k.last_connected_at, now()) - interval '10 minutes',
+                             (k.meta #>> '{catch_up,from}')::timestamptz, (d.meta #>> '{catch_up,from}')::timestamptz), now() - interval '7 days'),
       'to', coalesce(d.last_connected_at, now()) + interval '10 minutes',
       'due', now() + interval '2 minutes',
       'rounds', 0));

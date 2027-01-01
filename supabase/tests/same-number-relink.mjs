@@ -74,6 +74,13 @@ await db.query("insert into ai_reply_settings(organization_id, account_ids) valu
 await db.query("insert into wa_send_quotas(organization_id, channel_account_id, bucket, bucket_key, messages, new_conversations) values ($1,$2,'day','k',5,1), ($1,$3,'day','k',7,2), ($1,$3,'hour','h',3,0)", [org, id(10), id(11)]);
 await db.query("insert into wa_number_health_events(organization_id, channel_account_id, event_type) values ($1,$2,'disconnected'), ($1,$3,'connected')", [org, id(10), id(11)]);
 
+await db.exec(`set session_replication_role = replica`);
+await db.query("insert into cmp_templates(id, organization_id, name, body) values ($1,$2,'t','b')", [id(51), org]);
+await db.query("insert into cmp_campaigns(id, organization_id, name, channel_account_id, template_id, template_version, audience_filter) values ($1,$2,'c',$3,$4,1,$5)", [id(50), org, id(11), id(51), { send_from: [id(11), id(12), id(10)], kind: "x" }]);
+await db.query("insert into cmp_recipients(campaign_id, organization_id, contact_id, phone, variables) values ($1,$2,$3,'111',$4)", [id(50), org, id(1030), { name: "n", account_id: id(11) }]);
+await db.query("insert into wf_workflows(organization_id, name, trigger_type, definition) values ($1,'w','event',$2)", [org, { steps: [{ config: { channel_account_id: id(11) } }] }]);
+await db.exec(`set session_replication_role = origin`);
+
 // Refusals: another number, another organization. Nothing changes.
 await account(12, { status: "connected" });
 await assert.rejects(db.query("select wa_join_numbers($1,$2,$3,true)", [org, id(10), id(12)]), /ليسا لنفس الرقم/);
@@ -117,6 +124,21 @@ assert.deepEqual((await one("select account_ids from ai_reply_settings where org
 assert.deepEqual(await all("select bucket, messages, new_conversations from wa_send_quotas order by bucket"), [{ bucket: "day", messages: 12, new_conversations: 3 }, { bucket: "hour", messages: 3, new_conversations: 0 }]);
 assert.equal((await one("select count(*)::int n from wa_number_health_events where channel_account_id = $1", [id(10)])).n, 2);
 assert.equal((await one("select count(*)::int n from msg_channel_account_departments where account_id = $1", [id(10)])).n, 1);
+
+const campaign = await one("select channel_account_id, audience_filter from cmp_campaigns where id = $1", [id(50)]);
+assert.equal(campaign.channel_account_id, id(10));
+assert.deepEqual(campaign.audience_filter, { send_from: [id(10), id(12)], kind: "x" });
+assert.deepEqual((await one("select variables from cmp_recipients")).variables, { name: "n", account_id: id(10) });
+assert.equal((await one("select definition from wf_workflows")).definition.steps[0].config.channel_account_id, id(10));
+
+// Linked again before the first outage was read: both stretches are read.
+const firstFrom = new Date(Date.now() - 2 * 86400000).toISOString();
+await db.query("update msg_channel_accounts set status = 'disconnected', last_inbound_at = now(), meta = jsonb_set(meta, '{catch_up,from}', to_jsonb($2::text)) where id = $1", [id(10), firstFrom]);
+await account(17, { status: "connected", connected: new Date().toISOString() });
+await db.query("update msg_channel_accounts set meta = jsonb_build_object('phone', $2::text) where id = $1", [id(17), PHONE]);
+await db.query("select wa_join_numbers($1,$2,$3,true)", [org, id(10), id(17)]);
+assert.equal(new Date((await one("select meta #>> '{catch_up,from}' f from msg_channel_accounts where id = $1", [id(10)])).f).toISOString(), firstFrom);
+await db.query("update msg_channel_accounts set external_ref = 'ref-11', meta = jsonb_set(meta, '{joined}', $2) where id = $1", [id(10), JSON.stringify([id(11)])]);
 
 // A second, older dead record of the same number: only its chats move; the live link stays as it is.
 await account(13, { status: "removed" });

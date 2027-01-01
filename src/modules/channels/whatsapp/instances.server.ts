@@ -68,7 +68,7 @@ async function syncAccountInfoFromEvolution(accounts: AccountView[]) {
       };
 
       await Promise.all([
-        db.from("msg_channel_accounts").update({ status: nextStatus }).eq("id", account.id),
+        db.from("msg_channel_accounts").update({ status: nextStatus }).eq("id", account.id).neq("status", REMOVED),
         db
           .from("plugin_whatsapp_evolution_instances")
           .update({ phone_number: phone, raw_state: rawState })

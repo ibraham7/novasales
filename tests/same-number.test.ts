@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
-import { phoneDigits, recordAfterJoin, rejoinSameNumber, removeNumber, type JoinTools } from "../src/modules/channels/whatsapp/same-number.ts";
+import { isSessionGone, phoneDigits, recordAfterJoin, rejoinSameNumber, removeNumber, type JoinTools } from "../src/modules/channels/whatsapp/same-number.ts";
 
 const PHONE = "900000000001";
 const row = (id: string, o: any = {}) => ({ id, organization_id: "o1", status: "disconnected", meta: {}, owner_user_id: "u1", created_at: "2026-11-01T00:00:00Z", ...o });
@@ -66,6 +66,8 @@ test("a number linked twice and really live on both is left alone; one that only
   const rows = () => [row("old", { status: "connected", meta: { phone: PHONE } }), fresh()];
   const live = world(rows());
   assert.equal((await rejoinSameNumber(live.db, "o1", "new", PHONE, tools())).rejoined, false);
+  const moment = world([row("old", { status: "connecting", meta: { phone: PHONE } }), fresh()]);
+  assert.equal((await rejoinSameNumber(moment.db, "o1", "new", PHONE, tools())).rejoined, false, "a short drop of a live session is not an unlink");
   const dead = world(rows());
   assert.equal((await rejoinSameNumber(dead.db, "o1", "new", PHONE, tools({ isAlive: async () => false }))).accountId, "old");
 });
@@ -93,6 +95,12 @@ test("when the join fails (SQL file not run yet) the number keeps working as a s
   assert.deepEqual(t.forgot, []);
 });
 
+test("only a clear «no such session» counts as gone", () => {
+  assert.equal(isSessionGone(new Error("Evolution API خطأ 404: The \"x\" instance does not exist")), true);
+  assert.equal(isSessionGone(new Error("Evolution API لم يستجب في الوقت المحدد")), false);
+  assert.equal(isSessionGone(new Error("Evolution API خطأ 500")), false);
+});
+
 test("a screen that still asks about the new session finds the record that took it over", async () => {
   const rows = [row("old", { meta: { phone: PHONE, joined: ["new"] } })];
   assert.equal(recordAfterJoin(rows, "new"), "old");
@@ -108,8 +116,11 @@ test("deleting a number never deletes its chats", async () => {
   assert.equal(withChats.tables.msg_channel_accounts[0].status, "removed");
   assert.equal(withChats.tables.msg_sessions.length, 1);
 
+  const linkedBefore = fakeDb({ msg_channel_accounts: [row("a", { meta: { phone: PHONE } })], msg_sessions: [] }) as any;
+  assert.deepEqual(await removeNumber(linkedBefore, "o1", "a"), { kept: true }, "its first message may be arriving right now");
+
   const empty = fakeDb({ msg_channel_accounts: [row("a"), row("b", { organization_id: "o2" })], msg_sessions: [] }) as any;
   assert.deepEqual(await removeNumber(empty, "o1", "a"), { kept: false });
-  await removeNumber(empty, "o1", "b");
+  await assert.rejects(removeNumber(empty, "o1", "b"));
   assert.deepEqual(empty.tables.msg_channel_accounts.map((r: any) => [r.id, r.status]), [["b", "disconnected"]], "another organization's number is not touched");
 });

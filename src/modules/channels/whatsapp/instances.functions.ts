@@ -194,7 +194,7 @@ export const connectInstanceFn = createServerFn({ method: "POST" })
         .from("plugin_whatsapp_evolution_instances")
         .update({ qr_code: qrCode })
         .eq("channel_account_id", acc.id);
-      await db.from("msg_channel_accounts").update({ status: "connecting" }).eq("id", acc.id);
+      await db.from("msg_channel_accounts").update({ status: "connecting" }).eq("id", acc.id).neq("status", "removed");
     }
     await ensureWebhook(acc.id);
     return { qrCode, qrValue: qr.value ?? null, pairingCode: qr.pairingCode ?? null };
@@ -241,7 +241,8 @@ export const refreshInstanceStatusFn = createServerFn({ method: "POST" })
           checked_at: new Date().toISOString(),
         },
       })
-      .eq("id", acc.id);
+      .eq("id", acc.id)
+      .neq("status", "removed");
 
     const pluginPatch: Record<string, unknown> = {};
     if (info?.phoneNumber) pluginPatch.phone_number = info.phoneNumber;
@@ -302,7 +303,7 @@ export const logoutInstanceFn = createServerFn({ method: "POST" })
     const ref = await resolveAccountProvider(acc.id);
     if (!ref.provider.isConfigured()) throw new Error(`${ref.provider.label} غير مُهيّأ بعد.`);
     await ref.provider.disconnect(ref.externalRef);
-    await db.from("msg_channel_accounts").update({ status: "disconnected" }).eq("id", acc.id);
+    await db.from("msg_channel_accounts").update({ status: "disconnected" }).eq("id", acc.id).neq("status", "removed");
     return { ok: true };
   });
 
@@ -419,12 +420,17 @@ export const deleteInstanceFn = createServerFn({ method: "POST" })
     const { organizationId } = await getWorkspace();
     const acc = await loadAcc(organizationId, data.id);
     if (!acc) throw new Error("جلسة غير موجودة");
+    const { isSessionGone, removeNumber } = await import("./same-number");
     const ref = await resolveAccountProvider(acc.id).catch(() => null);
     if (ref?.provider.isConfigured()) {
       await ref.provider.disconnect(ref.externalRef).catch(() => {});
-      await ref.provider.deleteInstance(ref.externalRef).catch(() => {});
+      // Still linked in the engine = it would go on receiving messages behind a number nobody sees. So it is not hidden then.
+      await ref.provider.deleteInstance(ref.externalRef).catch((e) => {
+        if (isSessionGone(e)) return;
+        console.error("[instances] the engine did not delete the session", e instanceof Error ? e.message : e);
+        throw new Error("ما انحذفت الجلسة لأن خدمة واتساب لم تستجب؛ حاول بعد قليل");
+      });
     }
-    const { removeNumber } = await import("./same-number");
     await removeNumber(db, organizationId, acc.id);
     return { ok: true };
   });

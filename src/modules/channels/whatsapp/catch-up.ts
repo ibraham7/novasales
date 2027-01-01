@@ -15,6 +15,8 @@ export type CatchUp = { from: string; to: string; due: string; rounds: number; f
 export const ROUNDS = 2;
 const NEXT_ROUND_MS = 15 * 60_000;
 const MAX_FAILURES = 10;
+/** A message this new may still be on its way in through the live path: it waits for the next round, so it is not saved twice. */
+const SETTLE_MS = 3 * 60_000;
 
 export function readCatchUp(meta: any, now: Date = new Date()): CatchUp | null {
   const c = meta?.catch_up;
@@ -24,8 +26,8 @@ export function readCatchUp(meta: any, now: Date = new Date()): CatchUp | null {
 }
 
 /** The messages we do not have yet, oldest first, and whether each one still waits for an answer (nobody replied after it). */
-export async function missingMessages(db: Db, orgId: string, messages: NormalizedMessage[]): Promise<{ message: NormalizedMessage; waiting: boolean }[]> {
-  const withId = messages.filter((m) => m.externalId);
+export async function missingMessages(db: Db, orgId: string, messages: NormalizedMessage[], now: Date = new Date()): Promise<{ message: NormalizedMessage; waiting: boolean }[]> {
+  const withId = messages.filter((m) => m.externalId && Date.parse(m.occurredAt) <= now.getTime() - SETTLE_MS);
   const known = new Set<string>();
   const ids = [...new Set(withId.map((m) => m.externalId!))];
   for (let i = 0; i < ids.length; i += 100) {
@@ -53,5 +55,5 @@ export function afterRound(c: CatchUp, result: { failed: boolean; more: boolean 
   }
   if (result.more) return { ...c, due: now.toISOString() };
   const rounds = c.rounds + 1;
-  return rounds >= ROUNDS ? null : { ...c, rounds, due: new Date(now.getTime() + NEXT_ROUND_MS).toISOString() };
+  return rounds >= ROUNDS ? null : { ...c, rounds, due: new Date(Math.max(now.getTime() + NEXT_ROUND_MS, Date.parse(c.to) + SETTLE_MS)).toISOString() };
 }
