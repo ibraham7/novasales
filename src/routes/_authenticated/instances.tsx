@@ -171,7 +171,8 @@ function Instances() {
       qc.invalidateQueries({ queryKey: ["instances"] });
       const status = (st as any)?.status ?? (st as any)?.instance?.status;
       if (status === "connected") {
-        toast.success((st as any)?.rejoined ? "رجع نفس الرقم، وكمّلنا على محادثاته القديمة" : "تم ربط الرقم بنجاح");
+        if ((st as any)?.rejoined) toast.success("هذا الرقم مربوط من قبل، فرجع على نفس البطاقة ومحادثاتها القديمة", { duration: 15_000 });
+        else toast.success("تم ربط الرقم بنجاح");
         setQrDialog(null);
         return;
       }
