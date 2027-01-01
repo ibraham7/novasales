@@ -311,7 +311,8 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
     db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).not("meta->catch_up", "is", null),
   ]);
   const unread = new Set((reading ?? []).map((a: any) => a.id as string));
-  const sessionIds = (sessions ?? []).filter((s: any) => !unread.has(s.channel_account_id)).map((s: any) => s.id as string);
+  const sessionIds = (sessions ?? []).map((s: any) => s.id as string);
+  const onUnread = new Set((sessions ?? []).filter((s: any) => unread.has(s.channel_account_id)).map((s: any) => s.id as string));
   if (!sessionIds.length) return [];
   const messages: LastMessage[] = [];
   for (const part of chunks(sessionIds, 20)) {
@@ -329,7 +330,8 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
     const { data } = await db.from("opp_opportunities").select(OPP_COLUMNS).eq("organization_id", organizationId).in("id", part);
     opps.push(...(data ?? []));
   }
-  return noReplyCandidates(opps, links, last, now, after, stageId);
+  const waiting = new Set(links.filter((l) => onUnread.has(l.session_ref)).map((l) => l.opportunity_id));
+  return noReplyCandidates(opps.filter((o) => !waiting.has(o.id)), links, last, now, after, stageId);
 }
 
 export type ScanDeps = {

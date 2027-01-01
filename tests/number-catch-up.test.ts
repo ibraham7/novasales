@@ -114,6 +114,11 @@ test("a ticket with two chats: the answer saved late in one chat counts for our 
     assert.deepEqual(await findCandidates(db, "o1", "time.no_reply", config, new Date(T(10))), []);
   }
   db.tables.msg_messages = [ours];
+  // The other chat is on a number whose missed messages are still being read.
+  db.tables.msg_sessions[0].channel_account_id = "acc2";
+  db.tables.msg_channel_accounts = [{ id: "acc2", organization_id: "o1", "meta->catch_up": {} }];
+  assert.deepEqual(await findCandidates(db, "o1", "time.no_reply", config, new Date(T(10))), []);
+  db.tables.msg_channel_accounts = [];
   assert.equal((await findCandidates(db, "o1", "time.no_reply", config, new Date(T(10)))).length, 1);
 });
 

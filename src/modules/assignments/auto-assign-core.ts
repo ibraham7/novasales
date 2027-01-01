@@ -5,7 +5,7 @@
  * remainder equally). Optionally the agent's welcome message is queued, to go out slowly from the agent's own number.
  * The database and the effects are passed in, so this is tested without Supabase.
  */
-import { skipTriggerEvents } from "../workflow/skip-events";
+import { skipTriggerEvents } from "../workflow/skip-events.ts";
 import { enqueueSends, DEFAULT_REDISTRIBUTE_TEMPLATE } from "./redistribute-send-core.ts";
 
 export type AutoAssignSettings = {
