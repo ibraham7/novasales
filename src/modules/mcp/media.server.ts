@@ -9,7 +9,7 @@ import { DEFAULT_MODEL } from "@/modules/ai-reply/rules";
 import { openSecret } from "@/modules/integrations/secret-box.server";
 import { db, rows, type Message } from "./data.server";
 import type { Picture } from "./protocol";
-import { needsWriting, speechQueue, UNREADABLE, type Voice } from "./speech";
+import { needsWriting, retryGate, speechQueue, UNREADABLE, type Voice } from "./speech";
 
 const run = promisify(execFile);
 const BUCKET = "crm-files";
@@ -56,6 +56,29 @@ export const writeOutVoices = speechQueue({
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: Date.now,
 });
+
+const gates = new Map<string, ReturnType<typeof retryGate>>();
+/**
+ * Every minute: the voice notes of the last day that have no text yet, such as one sent from here, or one that arrived while Gemini was
+ * busy or the server was restarting. Older ones wait until somebody reads them, so a new key does not pay for the whole past at once.
+ */
+export async function tickVoices(): Promise<{ started: number }> {
+  const withKey = await rows(db.from("ai_reply_settings").select("organization_id").not("api_key_sealed", "is", null));
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  let started = 0;
+  for (const { organization_id: org } of withKey) {
+    const missing = await rows(
+      db.from("msg_messages").select("id,organization_id,message_type,media_url,media_meta").eq("organization_id", org).eq("message_type", "audio")
+        .gte("created_at", ago(86_400_000)).lte("created_at", ago(60_000))
+        .like("media_url", `${BUCKET}/%`).is("media_meta->>transcript", null).order("created_at", { ascending: false }).limit(200),
+    );
+    if (!gates.has(org)) gates.set(org, retryGate(Date.now));
+    const now = gates.get(org)!(missing as Voice[]);
+    started += now.length;
+    await writeOutVoices(now, 0);
+  }
+  return { started };
+}
 
 /** `nice`: the server has one core, and the site comes first. */
 const ffmpeg = (args: string[]) => run("nice", ["-n", "15", "ffmpeg", "-v", "error", "-y", ...args], { timeout: 60_000, maxBuffer: 1024 * 1024 });

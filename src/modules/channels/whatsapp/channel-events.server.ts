@@ -382,7 +382,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   }
 
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
-  const { error: msgErr } = await db.from("msg_messages").insert({
+  const { data: stored, error: msgErr } = await db.from("msg_messages").insert({
     organization_id: orgId,
     session_id: sessionId,
     external_id: externalId,
@@ -394,8 +394,15 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     status: fromMe ? "sent" : "received",
     ...reply,
     ...(late.created_at ? { created_at: late.created_at } : {}),
-  });
+  }).select("id").maybeSingle();
   if (msgErr) console.error("[WA_WEBHOOK] message insert err", msgErr);
+
+  // A voice note (of the last day, not replayed history) is written out at once, from either side, where the organization has a Gemini key. Never delays the intake.
+  if (stored && msg.mediaKind === "audio" && mediaStoredUrl && Date.now() - new Date(msg.occurredAt).getTime() < 86_400_000) {
+    void import("@/modules/mcp/media.server")
+      .then((m) => m.writeOutVoices([{ id: stored.id, organization_id: orgId, message_type: "audio", media_url: mediaStoredUrl, media_meta: mediaMeta }], 0, true))
+      .catch((e) => console.warn("[voice-text] not written out", e instanceof Error ? e.message : e));
+  }
 
   // 5) طبقة المخاطر: الرسائل الصادرة من جوال المندوب تُحسب على سقوف الرقم أيضاً
   {
