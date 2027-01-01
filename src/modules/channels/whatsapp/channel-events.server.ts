@@ -104,6 +104,8 @@ async function handleOne(db: Db, ctx: AccountCtx, event: NormalizedEvent) {
       return onStatus(db, ctx, event);
     case "chat.read":
       return onChatRead(db, event.peer);
+    case "label.saved":
+      return (await import("./stage-labels.server")).rememberLabel(ctx, event);
   }
 }
 

@@ -212,5 +212,10 @@ export function normalizeEvolutionWebhook(payload: unknown): NormalizedWebhook {
     return { accountRef, events };
   }
 
+  if (event === "LABELS_EDIT") {
+    if (data.id != null) events.push({ kind: "label.saved", id: String(data.id), name: String(data.name ?? ""), deleted: data.deleted === true });
+    return { accountRef, events };
+  }
+
   return { accountRef, events };
 }

@@ -15,6 +15,8 @@ export {
   deleteInstanceFn,
 } from "./whatsapp/instances.functions";
 
+export { stageLabelsAvailable, getStageLabels, saveStageLabels } from "./whatsapp/stage-labels.functions";
+
 // Provider registry (server-only import; used inside server functions).
 export type { IWhatsAppProvider, ProviderId, ProviderLinkMode } from "./whatsapp/provider";
 

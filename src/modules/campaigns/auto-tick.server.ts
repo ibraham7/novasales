@@ -13,6 +13,11 @@ export function startCampaignTicker() {
   const run = async () => {
     if (running) return;
     running = true;
+    // Not waited for: it pauses between changes and has its own guard against running twice.
+    void import("@/modules/channels/whatsapp/stage-labels.server")
+      .then((m) => m.tickStageLabels())
+      .then(({ done, failed }) => { if (done || failed) console.log(`[stage-labels] ${done} chats labelled, ${failed} failed`); })
+      .catch((error) => console.error("[stage-labels] run failed", error instanceof Error ? error.message : error));
     try {
       const { tickCampaigns } = await import("./dispatcher.server");
       const { processed } = await tickCampaigns();

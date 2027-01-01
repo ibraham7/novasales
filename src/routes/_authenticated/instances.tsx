@@ -12,12 +12,14 @@ import {
   updateInstanceNameFn,
   logoutInstanceFn,
   deleteInstanceFn,
+  stageLabelsAvailable,
 } from "@/modules/channels";
 import { CoexistenceLinkDialog } from "@/modules/channels";
 import { getNumbersRisk } from "@/modules/risk";
 import { ShieldAlert, ShieldCheck, Clock } from "lucide-react";
 
 import { ChannelTabs } from "@/components/channels/channel-tabs";
+import { StageLabelsDialog } from "@/components/channels/stage-labels-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
-import { LogOut, Pencil, Plus, RefreshCw, Trash2, QrCode, Smartphone } from "lucide-react";
+import { LogOut, Pencil, Plus, RefreshCw, Tags, Trash2, QrCode, Smartphone } from "lucide-react";
 
 type ProviderOption = {
   id: string;
@@ -118,6 +120,10 @@ function Instances() {
   });
   const riskById = new Map<string, any>((risks as any[]).map((r) => [r.id, r]));
 
+
+  const labelsOpenFn = useServerFn(stageLabelsAvailable);
+  const { data: stageLabels } = useQuery({ queryKey: ["stage-labels-available"], queryFn: () => labelsOpenFn(), staleTime: 5 * 60 * 1000 });
+  const [labelsOf, setLabelsOf] = useState<{ id: string; title: string } | null>(null);
 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -382,6 +388,11 @@ function Instances() {
                     <Button data-tour="inst-sync" validate size="sm" variant="ghost" onClick={() => refreshMut.mutate(inst.id)} disabled={refreshMut.isPending}>
                       <RefreshCw className="h-3.5 w-3.5 ml-1" /> مزامنة الرقم
                     </Button>
+                    {stageLabels?.available && inst.provider === "evolution" ? (
+                      <Button size="sm" variant="ghost" onClick={() => setLabelsOf({ id: inst.id, title: inst.display_name ?? label })}>
+                        <Tags className="h-3.5 w-3.5 ml-1" /> ليبلز المراحل
+                      </Button>
+                    ) : null}
                     <Button data-tour="inst-rename" size="sm" variant="ghost" onClick={() => setEditing({ id: inst.id, name: inst.display_name ?? "" })}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
@@ -431,6 +442,8 @@ function Instances() {
           </p>
         </DialogContent>
       </Dialog>
+
+      {labelsOf ? <StageLabelsDialog key={labelsOf.id} accountId={labelsOf.id} title={labelsOf.title} onClose={() => setLabelsOf(null)} /> : null}
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent dir="rtl">

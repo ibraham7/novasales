@@ -183,7 +183,8 @@ export type NormalizedEvent =
       actorName?: string | null;
     }
   | { kind: "message.status"; externalId: string; status: "sent" | "delivered" | "read"; inboundRead?: boolean }
-  | { kind: "chat.read"; peer: string };
+  | { kind: "chat.read"; peer: string }
+  | { kind: "label.saved"; id: string; name: string; deleted: boolean };
 
 export interface NormalizedWebhook {
   /** external_ref للجلسة عند المزوّد (اسم الـ instance / session). */
@@ -220,7 +221,8 @@ export interface IWhatsAppProvider {
   getStatus(externalRef: string): Promise<ProviderStatus>;
   disconnect(externalRef: string): Promise<void>;
   deleteInstance(externalRef: string): Promise<void>;
-  configureWebhook(externalRef: string, webhookUrl: string): Promise<void>;
+  /** `labels`: also hear about labels made or renamed on the phone. */
+  configureWebhook(externalRef: string, webhookUrl: string, opts?: { labels?: boolean }): Promise<void>;
   applyRecommendedSettings?(externalRef: string): Promise<void>;
   getDebugInfo?(externalRef: string): Promise<ProviderDebugInfo | null>;
 
@@ -261,6 +263,12 @@ export interface IWhatsAppProvider {
   /** Shows the chat as unread on the phone. `last`: the chat's last message, and when it was written (seconds). */
   markUnread?(externalRef: string, last: { key: MessageKeyRef; at: number }): Promise<void>;
   setTyping?(externalRef: string, toIdentifier: string, on: boolean): Promise<void>;
+  /** WhatsApp Business labels on the phone. An engine has all three or none. */
+  listLabels?(externalRef: string): Promise<{ id: string; name: string }[]>;
+  /** Puts an existing label on a chat or takes it off. `chatJid`: the id the phone files the chat under. */
+  setChatLabel?(externalRef: string, chatJid: string, labelId: string, on: boolean): Promise<void>;
+  /** The hidden id (…@lid) of a customer known by phone number, when WhatsApp ever sent both together. */
+  findHiddenChatId?(externalRef: string, peer: string): Promise<string | null>;
   /** إرسال قالب معتمد — مطلوب لبدء محادثة بعد 24 ساعة في المزوّد الرسمي. */
   sendTemplate?(
     externalRef: string,

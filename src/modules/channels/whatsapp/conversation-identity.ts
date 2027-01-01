@@ -302,6 +302,8 @@ export async function joinChats(db: Db, org: string, accountId: string, contactI
       if ((has ?? []).length) await db.from("crm_opportunity_sessions").delete().eq("organization_id", org).eq("session_ref", drop.id).eq("opportunity_id", l.opportunity_id);
       else await db.from("crm_opportunity_sessions").update({ session_ref: keep.id }).eq("organization_id", org).eq("session_ref", drop.id).eq("opportunity_id", l.opportunity_id);
     }
+    // The stage labels we put on the phone for it stay known (the database joins them when both chats have some).
+    await db.from("wa_stage_label_chats").update({ session_id: keep.id }).eq("session_id", drop.id);
     const { error: delError } = await db.from("msg_sessions").delete().eq("organization_id", org).eq("id", drop.id);
     if (delError) {
       // Something else still points at it: keep it, but empty, so it does not show as a second chat with old text.
