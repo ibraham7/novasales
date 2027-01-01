@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
-import { isSessionGone, phoneDigits, recordAfterJoin, rejoinSameNumber, removeNumber, type JoinTools } from "../src/modules/channels/whatsapp/same-number.ts";
+import { isSessionGone, phoneDigits, recordAfterJoin, rejoinSameNumber, removeNumber, stillLinked, type JoinTools } from "../src/modules/channels/whatsapp/same-number.ts";
 
 const PHONE = "900000000001";
 const row = (id: string, o: any = {}) => ({ id, organization_id: "o1", status: "disconnected", meta: {}, owner_user_id: "u1", created_at: "2026-11-01T00:00:00Z", ...o });
@@ -99,6 +99,14 @@ test("only a clear «no such session» counts as gone", () => {
   assert.equal(isSessionGone(new Error("Evolution API خطأ 404: The \"x\" instance does not exist")), true);
   assert.equal(isSessionGone(new Error("Evolution API لم يستجب في الوقت المحدد")), false);
   assert.equal(isSessionGone(new Error("Evolution API خطأ 500")), false);
+});
+
+test("a session waiting for its QR code is not linked any more; a short drop is", () => {
+  assert.equal(stillLinked("connecting", true), false);
+  assert.equal(stillLinked("connecting", false), true);
+  assert.equal(stillLinked("connected", true), true);
+  assert.equal(stillLinked("unknown", false), true);
+  assert.equal(stillLinked("disconnected", false), false);
 });
 
 test("a screen that still asks about the new session finds the record that took it over", async () => {

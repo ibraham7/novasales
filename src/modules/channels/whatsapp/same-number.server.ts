@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { forgetAccountProvider, resolveAccountProvider } from "./registry.server";
-import { isSessionGone, phoneDigits, rejoinSameNumber } from "./same-number";
+import { isSessionGone, phoneDigits, rejoinSameNumber, stillLinked } from "./same-number";
 
 const db = supabaseAdmin as any;
 
@@ -8,7 +8,11 @@ const db = supabaseAdmin as any;
 async function isAlive(accountId: string): Promise<boolean> {
   try {
     const ref = await resolveAccountProvider(accountId);
-    return (await ref.provider.getStatus(ref.externalRef)).state !== "disconnected";
+    const [{ state }, { data: plugin }] = await Promise.all([
+      ref.provider.getStatus(ref.externalRef),
+      db.from("plugin_whatsapp_evolution_instances").select("qr_code").eq("channel_account_id", accountId).maybeSingle(),
+    ]);
+    return stillLinked(state, Boolean(plugin?.qr_code));
   } catch (e) {
     return !isSessionGone(e);
   }

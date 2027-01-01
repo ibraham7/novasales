@@ -185,9 +185,11 @@ begin
                      from jsonb_array_elements_text(c.audience_filter -> 'send_from') with ordinality e(v, n) group by 1) x))
    where c.organization_id = p_org and jsonb_typeof(c.audience_filter -> 'send_from') = 'array' and c.audience_filter -> 'send_from' ? p_drop::text;
   update cmp_recipients set variables = variables || jsonb_build_object('account_id', p_keep)
-   where organization_id = p_org and variables ->> 'account_id' = p_drop::text;
+   where organization_id = p_org and variables ->> 'account_id' = p_drop::text and status in ('queued', 'sending');
   update wf_workflows set definition = replace(definition::text, p_drop::text, p_keep::text)::jsonb
    where organization_id = p_org and position(p_drop::text in definition::text) > 0;
+  update wf_runs set definition = replace(definition::text, p_drop::text, p_keep::text)::jsonb
+   where organization_id = p_org and status in ('running', 'waiting') and position(p_drop::text in definition::text) > 0;
 
   if exists (select 1 from msg_sessions where channel_account_id = p_drop) then raise exception 'لم تنتقل كل المحادثات'; end if;
   delete from msg_channel_accounts where id = p_drop;

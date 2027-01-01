@@ -98,6 +98,23 @@ test("the «customer did not answer» automation does not start because of a mes
   db.tables.msg_messages = [{ id: "n", organization_id: "o1", session_id: "s", direction: "outbound", created_at: T(6), media_meta: {} }];
   db.tables.msg_sessions[0].last_message_at = T(6);
   assert.equal((await findCandidates(db, "o1", "time.no_reply", config, now)).length, 1);
+  // While the missed messages are still being read, the answer may be among them.
+  db.tables.msg_channel_accounts = [{ id: "acc1", organization_id: "o1", "meta->catch_up": {} }];
+  assert.deepEqual(await findCandidates(db, "o1", "time.no_reply", config, now), []);
+});
+
+test("a ticket with two chats: the answer saved late in one chat counts for our message in the other", async () => {
+  const db = existing(null);
+  db.tables.msg_sessions = ["a", "b"].map((id, i) => ({ id, organization_id: "o1", channel_account_id: "acc1", last_message_at: T(6 - i) }));
+  db.tables.crm_opportunity_sessions = ["a", "b"].map((id) => ({ id: `l${id}`, organization_id: "o1", opportunity_id: "t", session_ref: id }));
+  const ours = { id: "1", organization_id: "o1", session_id: "b", direction: "outbound", created_at: T(5), media_meta: {} };
+  const config = { event: "time.no_reply", after_minutes: 180 };
+  for (const direction of ["inbound", "outbound"]) {
+    db.tables.msg_messages = [ours, { id: "2", organization_id: "o1", session_id: "a", direction, created_at: T(6), media_meta: { caught_up: true } }];
+    assert.deepEqual(await findCandidates(db, "o1", "time.no_reply", config, new Date(T(10))), []);
+  }
+  db.tables.msg_messages = [ours];
+  assert.equal((await findCandidates(db, "o1", "time.no_reply", config, new Date(T(10)))).length, 1);
 });
 
 test("an old message does not bring back a ticket that was moved to the trash after it", async () => {
@@ -115,13 +132,15 @@ test("automatic distribution gives such a ticket to an agent without an event or
       opp_opportunities: [{ id: "t", organization_id: "o1", contact_id: "c1", stage_id: "s1", owner_agent_id: null, outcome: null, deleted_at: null, opened_at: T(9) }],
       crm_opportunity_sessions: [{ organization_id: "o1", opportunity_id: "t", session_ref: "s" }],
       msg_messages: [{ id: "m", organization_id: "o1", session_id: "s", "media_meta->>caught_up": late ? "true" : null }],
-      crm_auto_assign_log: [], domain_events: [],
+      crm_auto_assign_log: [],
+      // What the database trigger writes by itself when the owner changes.
+      domain_events: [{ id: "e", organization_id: "o1", aggregate_type: "opportunity", aggregate_id: "t", event_type: "crm.opportunity.assigned", workflow_status: "pending", created_at: new Date().toISOString() }],
     }) as any;
     let asked = 0;
     const settings: any = { enabled: true, enabledAt: T(0), mode: "fair", sendMessage: true, message: "x" };
     const deps: any = { now: new Date(T(10)), firstStage: async () => "s1", agents: async () => ["agent"], welcomeAllowed: async () => (asked++, false) };
     assert.equal((await assignNewTickets(db, "o1", settings, deps)).assigned, 1);
     assert.equal(db.tables.opp_opportunities[0].owner_agent_id, "agent");
-    assert.deepEqual([db.tables.domain_events.length, asked], late ? [0, 0] : [1, 1]);
+    assert.deepEqual([db.tables.domain_events.length, db.tables.domain_events[0].workflow_status, asked], late ? [1, "done", 0] : [2, "pending", 1]);
   }
 });

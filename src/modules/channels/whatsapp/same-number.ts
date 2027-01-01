@@ -78,6 +78,9 @@ export function recordAfterJoin(rows: { id: string; meta: Record<string, unknown
 /** The engine answered that it does not know this session (as opposed to not answering at all). */
 export const isSessionGone = (e: unknown) => /does not exist|not found|\b404\b/i.test(e instanceof Error ? e.message : String(e));
 
+/** «connecting» is a short drop of a live session, unless a QR code is waiting to be scanned: then it was logged out. */
+export const stillLinked = (state: string, qrWaiting: boolean) => state !== "disconnected" && !(state === "connecting" && qrWaiting);
+
 /**
  * Takes a number off the site. Deleting its row would delete its chats and messages with it, so a number that was ever linked
  * (or has chats) is only hidden; when the same number is linked again, it goes back to this record.

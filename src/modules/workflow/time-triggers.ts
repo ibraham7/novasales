@@ -46,7 +46,7 @@ export function stageTimeoutCandidates(opps: any[], now: Date, afterMinutes: num
   return out;
 }
 
-export type LastMessage = { id: string; session_id: string; direction: string; created_at: string };
+export type LastMessage = { id: string; session_id: string; direction: string; created_at: string; media_meta?: { caught_up?: boolean } | null };
 
 /** The newest message of each chat. */
 export function lastBySession(messages: LastMessage[]): Map<string, LastMessage> {
@@ -68,6 +68,8 @@ export function noReplyCandidates(opps: any[], links: { opportunity_id: string; 
     // The ticket's newest message across its chats.
     const newest = (sessionsOf.get(o.id) ?? []).map((s) => last.get(s)).filter(Boolean).sort((a, b) => b!.created_at.localeCompare(a!.created_at))[0];
     if (!newest || newest.direction !== "outbound") continue;
+    // Saved late, after the number was unlinked (catch-up.ts): the silence was ours, not the customer's.
+    if (newest.media_meta?.caught_up) continue;
     const minutes = (now.getTime() - new Date(newest.created_at).getTime()) / MIN;
     if (!isFresh(minutes, afterMinutes)) continue;
     out.push({ key: `no_reply:${o.id}:${newest.id}`, payload: ticketPayload(o, { minutes_without_reply: Math.floor(minutes), last_message_id: newest.id }) });
@@ -303,18 +305,20 @@ export async function findCandidates(db: any, organizationId: string, event: Tim
 
   // time.no_reply: chats whose last message is ours and old enough, then the open tickets linked to them.
   const from = new Date(now.getTime() - 30 * DAY).toISOString();
-  const { data: sessions } = await db.from("msg_sessions").select("id").eq("organization_id", organizationId).gte("last_message_at", since).lte("last_message_at", cutoff).limit(300);
-  const sessionIds = (sessions ?? []).map((s: any) => s.id as string);
+  const [{ data: sessions }, { data: reading }] = await Promise.all([
+    db.from("msg_sessions").select("id,channel_account_id").eq("organization_id", organizationId).gte("last_message_at", since).lte("last_message_at", cutoff).limit(300),
+    // Numbers whose missed messages are still being read: the customer's answer may be among them.
+    db.from("msg_channel_accounts").select("id").eq("organization_id", organizationId).not("meta->catch_up", "is", null),
+  ]);
+  const unread = new Set((reading ?? []).map((a: any) => a.id as string));
+  const sessionIds = (sessions ?? []).filter((s: any) => !unread.has(s.channel_account_id)).map((s: any) => s.id as string);
   if (!sessionIds.length) return [];
   const messages: LastMessage[] = [];
   for (const part of chunks(sessionIds, 20)) {
     const { data } = await db.from("msg_messages").select("id,session_id,direction,created_at,media_meta").eq("organization_id", organizationId).in("session_id", part).gte("created_at", from).order("created_at", { ascending: false }).limit(1000);
     messages.push(...(data ?? []));
   }
-  // A message saved late, after the number was unlinked (catch-up.ts): the customer's answer may not be in yet, and the
-  // silence is ours, not theirs. Such a chat counts again once something new is written in it.
-  const late = new Set(messages.filter((m: any) => m.media_meta?.caught_up).map((m) => m.id));
-  const last = new Map([...lastBySession(messages)].filter(([, m]) => !late.has(m.id)));
+  const last = lastBySession(messages);
   const links: { opportunity_id: string; session_ref: string }[] = [];
   for (const part of chunks(sessionIds, 100)) {
     const { data } = await db.from("crm_opportunity_sessions").select("opportunity_id,session_ref").eq("organization_id", organizationId).in("session_ref", part);
