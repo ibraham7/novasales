@@ -711,20 +711,33 @@ export const listChatsEnriched = createServerFn({ method: "GET" })
           } catch {
             /* the pictures SQL is not installed yet */
           }
-          const [{ data: cs }, { data: ps }] = await Promise.all([
+          const [{ data: cs }, { data: ps }, { data: chatLinks }] = await Promise.all([
             cids.length
               ? db.from("crm_contacts").select("id, display_name, full_name").in("id", cids)
               : Promise.resolve({ data: [] }),
             oids.length
               ? db.from("profiles").select("id, full_name").in("id", oids)
               : Promise.resolve({ data: [] }),
+            db.from("crm_opportunity_sessions").select("opportunity_id, session_ref").eq("organization_id", organizationId).in("opportunity_id", visibleSibs.map((x: any) => x.id)),
           ]);
           const cm = new Map((cs ?? []).map((x: any) => [x.id, x]));
           const pm = new Map((ps ?? []).map((x: any) => [x.id, x.full_name]));
+          // The chat behind each card's options menu. A ticket with several chats: the one with the latest message.
+          const refs = ((chatLinks ?? []) as any[]).filter((l) => l.session_ref);
+          const { data: chats } = refs.length
+            ? await db.from("msg_sessions").select("id, last_message_at").eq("organization_id", organizationId).in("id", refs.map((l) => l.session_ref))
+            : { data: [] };
+          const lastAt = new Map<string, string>((chats ?? []).map((x: any) => [x.id, x.last_message_at ?? ""]));
+          const chatOf = new Map<string, string>();
+          for (const l of refs) {
+            const have = chatOf.get(l.opportunity_id);
+            if (lastAt.has(l.session_ref) && (!have || lastAt.get(l.session_ref)! > lastAt.get(have)!)) chatOf.set(l.opportunity_id, l.session_ref);
+          }
           for (const s of visibleSibs) {
             const c: any = cm.get(s.contact_id);
             siblings.push({
               id: s.id,
+              session_id: chatOf.get(s.id) ?? null,
               contact_name: c?.display_name ?? c?.full_name ?? "—",
               contact_avatar: siblingAvatar.get(s.contact_id) ?? null,
               owner_name: s.owner_agent_id ? pm.get(s.owner_agent_id) ?? null : null,
