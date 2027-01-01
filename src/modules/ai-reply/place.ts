@@ -3,10 +3,10 @@
  * for? People write one city in many ways (اسطنبول، استنبول، istanbul), and companies call delivery many things (توصيل، شحن، kargo). Pure.
  */
 
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text.toLocaleLowerCase("tr").normalize("NFKD").replace(/[\u0300-\u036F\u064B-\u065F\u0640]/g, "").replace(/ı/g, "i").replace(/ى/g, "ي").replace(/ة/g, "ه");
 // «بورصة» and «بورصا» are the same word: the last letter is written both ways.
-const wordsOf = (text: string) => plain(text).split(/[^\p{L}]+/u).filter((w) => w.length > 2).map((w) => w.replace(/ه$/, "ا"));
+export const wordsOf = (text: string) => plain(text).split(/[^\p{L}]+/u).filter((w) => w.length > 2).map((w) => w.replace(/ه$/, "ا"));
 
 const COST = "(?:اجره|اجور|تكلفه|تكاليف|كلفه|رسوم|مصاريف)";
 /**
@@ -42,7 +42,7 @@ function soundOf(word: string): { key: string; size: number } {
 const isArabic = (word: string) => /\p{Script=Arabic}/u.test(word);
 
 /** A word of the customer, also without what Arabic glues to it: «لاسطنبول»، «بالفاتح»، «وببورصة». */
-function bare(word: string): string[] {
+export function bare(word: string): string[] {
   const out = [word];
   for (const glued of [/^[وف]/, /^[بلعbl]/, /^ال/]) out.push(...out.filter((w) => glued.test(w) && w.length > 3).map((w) => w.replace(glued, "")));
   return out;
@@ -66,3 +66,19 @@ export function saidPlace(place: unknown, customer: string): boolean {
     return heard.some((s) => (name.size >= 4 || (name.size === 3 && name.key.startsWith("-") && isArabic(n) !== isArabic(s))) && soundOf(s).key === name.key);
   });
 }
+
+/**
+ * The districts of Istanbul, as `plain` leaves them: a customer names his district, the instructions name the city. Left out: Aksaray, which is
+ * also a province, and Eyüp alone, which is a man's name.
+ */
+const ISTANBUL = new RegExp(
+  "(?<!\\p{L})(?:[وبل]?ل?(?:ال)?)(?:" +
+    ("adalar|arnavutkoy|atasehir|avcilar|bagcilar|bahcelievler|bakirkoy|basaksehir|bayrampasa|besiktas|beykoz|beylikduzu|beyoglu|buyukcekmece|catalca|cekmekoy|esenler|esenyurt|eyup ?sultan|fatih|" +
+      "gaziosmanpasa|gungoren|kadikoy|kagithane|kartal|kucukcekmece|maltepe|pendik|sancaktepe|sariyer|silivri|sultanbeyli|sultangazi|sile|sisli|tuzla|umraniye|uskudar|zeytinburnu|taksim|" +
+      "ارناؤوط كوي|ارناووط كوي|ارنؤوط كوي|اتا ?شهير|افجلار|افجيلار|باغجلار|باغجيلار|بهجه ?لي ?ايفلر|بهتشلي ?ايفلر|بكركوي|باكركوي|باشاك ?شهير|بيرم ?باشا|بشكتاش|بيشكتاش|بيكوز|بيليك ?دوزو|بي?لي?كدوزو|بيوغلو|بي ?اوغلو|" +
+      "بيوك ?شكمجه|بيوك ?جكمجه|شاتالجا|جاتالجا|شكمه ?كوي|جكمه ?كوي|اسنلر|ايسنلر|اسنيورت|ايسنيورت|اسن ?يورت|ايوب ?سلطان|فاتح|غازي ?عثمان ?باشا|غونغوران|كونغورين|كاديكوي|كاضي ?كوي|قاضي ?كوي|كاغيت ?هانه|كاغت ?هانه|كارتال|" +
+      "كوتشوك ?شكمجه|كوجك ?شكمجه|كوجوك ?جكمجه|مالتيبه|مالتبه|بنديك|بينديك|سنجق ?تبه|ساريير|صاريير|سيليفري|سلطان ?بيلي|سلطان ?غازي|شيله|شيشلي|توزلا|عمرانيه|اوسكودار|اسكودار|زيتون ?بورنو|تقسيم") +
+    ")(?!\\p{L})",
+  "u",
+);
+export const inIstanbul = (text: string): boolean => ISTANBUL.test(plain(text));

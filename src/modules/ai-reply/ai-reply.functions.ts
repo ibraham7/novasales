@@ -196,7 +196,7 @@ export const tryAiReply = createServerFn({ method: "POST" })
     const rows = rules.tryRows(data.messages);
     if (rules.asksForPicture(rules.unanswered(rows))) return { handover: true, text: rules.handoverText(saved.handover_message, rows) };
     const system = rules.systemPrompt({ persona: data.persona, tone: data.tone, max_chars: data.maxChars, timezone: saved.timezone, handover_message: saved.handover_message }, new Date(), files.length > 0);
-    const { answer, usage: result } = await answerFor(askGemini, { key: await openSecret(saved.api_key_sealed), model: data.model, system, prompt: rules.userPrompt(rules.transcript(rows)), media: files }, data.maxChars, factsOf(data.persona, rows, files.length > 0));
+    const { answer, usage: result } = await answerFor(askGemini, { key: await openSecret(saved.api_key_sealed), model: data.model, system, prompt: rules.userPrompt(rules.transcript(rows), rules.languageFor(rows)), media: files }, data.maxChars, factsOf(data.persona, rows, files.length > 0));
     if (!answer) throw new Error("رد البوت لم يكن واضحاً؛ جرّب مرة ثانية");
     if (answer.action === "handover" && answer.why) console.warn(`[ai-reply] try box: ${answer.why}`, result.text.slice(0, 600));
     return answer.action === "reply" ? { handover: false, text: answer.message } : { handover: true, text: rules.handoverText(saved.handover_message, rows, answer.message) };

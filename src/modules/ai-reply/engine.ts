@@ -7,7 +7,7 @@ import { UNREADABLE } from "../mcp/speech.ts";
 import { AiError, type AskInput, type AskResult, type MediaPart } from "./gemini.ts";
 import {
   CHAT_DAILY_LIMIT, HISTORY_ROWS, MAX_AGE_MINUTES, MAX_ATTEMPTS, MAX_MEDIA,
-  CORRECTIONS, asksForPicture, handoverText, humanReplies, insideHours, isNotShown, isSticker, parseAnswer, recent, samePhone, systemPrompt, transcript, unanswered, userPrompt,
+  CORRECTIONS, asksForPicture, handoverText, humanReplies, insideHours, isNotShown, isSticker, languageFor, parseAnswer, recent, samePhone, systemPrompt, transcript, unanswered, userPrompt,
   type AiSettings, type Answer, type Facts, type Row,
 } from "./rules.ts";
 
@@ -94,20 +94,31 @@ export function asksForSilence(text: string): boolean {
 
 /** What the company said and what the customer said, for checking prices. Prices inside a PDF cannot be checked, and one that stands only in an ad is for a person to confirm. */
 export function factsOf(persona: string, rows: Row[], hasFiles: boolean): Facts {
-  const said = (direction: string) => rows.filter((r) => r.direction === direction).map((r) => `${r.content ?? ""} ${r.media_meta?.transcript ?? ""}`).join("\n");
-  return { company: hasFiles ? null : [persona, said("outbound")].join("\n"), customer: said("inbound") };
+  const words = (r: Row) => `${r.content ?? ""} ${r.media_meta?.transcript ?? ""}`.trim();
+  const said = (direction: string) => rows.filter((r) => r.direction === direction).map(words);
+  const customer = said("inbound");
+  // Automatic greetings and the assistant's own answers are no promise of a person.
+  const people = humanReplies(rows, null).map(words).join("\n");
+  return {
+    company: hasFiles ? null : [persona, ...said("outbound")].join("\n"), customer: customer.join("\n"),
+    claims: { persona: hasFiles ? null : persona, people, customer },
+    language: languageFor(rows), asked: customer.at(-1) ?? "", persona,
+  };
 }
 
 /** Asks the model, and once more with a word of correction when its answer cannot be used. Null: still not usable. */
 export async function answerFor(ask: EngineDeps["ask"], input: AskInput, maxChars: number, facts: Facts | null): Promise<{ answer: Answer | null; usage: AskResult }> {
   const first = await ask(input);
   const answer = parseAnswer(first.text, maxChars, facts);
-  const wrong = !answer ? "form" : answer.action === "handover" && answer.why && answer.why !== "unknown" ? answer.why : null;
+  const mixed = answer?.action === "reply" && answer.mixed;
+  const wrong = !answer ? "form" : mixed ? "language" : answer.action === "handover" && answer.why && answer.why !== "unknown" ? answer.why : null;
   if (!wrong) return { answer, usage: first };
   const again = await ask({ ...input, prompt: `${input.prompt}\n\n${CORRECTIONS[wrong]}` }).catch(() => null);
   if (!again) return { answer, usage: first };
   const sum = (a: number | null, b: number | null) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
-  return { answer: parseAnswer(again.text, maxChars, facts) ?? answer, usage: { text: again.text, inputTokens: sum(first.inputTokens, again.inputTokens), outputTokens: sum(first.outputTokens, again.outputTokens) } };
+  const second = parseAnswer(again.text, maxChars, facts);
+  // A right answer with a foreign word in it is still better than none.
+  return { answer: !second || (mixed && second.action === "handover") ? answer : second, usage: { text: again.text, inputTokens: sum(first.inputTokens, again.inputTokens), outputTokens: sum(first.outputTokens, again.outputTokens) } };
 }
 
 async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Outcome; usage?: AskResult }> {
@@ -192,7 +203,7 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   let answer: Answer | null;
   let usage: AskResult;
   try {
-    ({ answer, usage } = await answerFor(deps.ask, { key, model: settings.model, system: systemPrompt(settings, now, files.length > 0), prompt: userPrompt(transcript(chat.rows, pictures)), media: [...files, ...seen] }, settings.max_chars, factsOf(settings.persona, shown, files.length > 0)));
+    ({ answer, usage } = await answerFor(deps.ask, { key, model: settings.model, system: systemPrompt(settings, now, files.length > 0), prompt: userPrompt(transcript(chat.rows, pictures), languageFor(shown)), media: [...files, ...seen] }, settings.max_chars, factsOf(settings.persona, shown, files.length > 0)));
   } catch (e) {
     // What Google refuses to answer needs a person; everything else is handled by the caller.
     if (e instanceof AiError && e.kind === "blocked") return handOver("blocked");
