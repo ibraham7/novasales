@@ -4,7 +4,7 @@ import { fakeDb } from "./helpers/fake-db.ts";
 import { answerFor, asksForSilence, factsOf, processJob, setChatState, type EngineDeps } from "../src/modules/ai-reply/engine.ts";
 import { AiError, askGemini, checkKey, errorFor, readAnswer, requestBody } from "../src/modules/ai-reply/gemini.ts";
 import { isDelivery, saidPlace } from "../src/modules/ai-reply/place.ts";
-import { asksForPicture, clipReply, enableProblem, handoverText, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
+import { asksForPicture, clipReply, enableProblem, handoverText, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, tryRows, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
 
 const NOW = new Date("2026-12-29T10:00:00.000Z");
 const at = (secondsAgo: number) => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
@@ -488,4 +488,63 @@ test("the guard works for a company that says «الشحن»", () => {
   assert.equal(say("", "بدي زوجين").why, "city");
   assert.equal(say("إزمير", "بدي زوجين ع izmir").message, "المجموع 1000 ليرة");
   assert.equal(say("", "بدي زوجين", "المجموع [[TOTAL]] ليرة بدون الشحن، والشحن باسطنبول 50 ليرة", false).message, "المجموع 900 ليرة بدون الشحن، والشحن باسطنبول 50 ليرة");
+});
+
+test("«مع التوصيل» and «بدون التوصيل» beside a total have to be true", () => {
+  const goods = { name: "عود", unit_price: 450, currency: "ليرة", covers: 1, quantity: 2 };
+  const delivery = (unit_price: number) => ({ name: "توصيل", unit_price, currency: "ليرة", covers: 1, quantity: 1 });
+  const company = "عود 450 ليرة. التوصيل داخل اسطنبول 50 ليرة وخارجها 100 ليرة";
+  const say = (message: string, lines: any[]) => parseAnswer(JSON.stringify({ unknown: "", city: "اسطنبول", action: "reply", lines, message }), 400, { company, customer: "اسطنبول" }) as any;
+  // The price of the goods alone, called a price with delivery.
+  for (const text of ["المجموع مع التوصيل [[TOTAL]] ليرة", "المجموع مع التوصيل لاسطنبول: [[TOTAL]] ليرة", "سعر القطعتين [[TOTAL]] ليرة شامل التوصيل", "Toplam kargo dahil [[TOTAL]] TL", "The total with delivery is [[TOTAL]] lira", "القطعتان مع التوصيل 900 ليرة"]) assert.equal(say(text, [goods]).why, "delivery", text);
+  // Delivery is in the number, and the message says it is not.
+  assert.equal(say("سعر القطعتين [[TOTAL]] ليرة بدون التوصيل", [goods, delivery(50)]).why, "delivery");
+  assert.equal(say("المجموع مع التوصيل [[TOTAL]] ليرة", [goods, delivery(50)]).message, "المجموع مع التوصيل 950 ليرة");
+  assert.equal(say("المجموع مع التوصيل [[TOTAL]] ليرة، والتوصيل مجاني", [goods, delivery(0)]).message, "المجموع مع التوصيل 900 ليرة، والتوصيل مجاني");
+  for (const text of ["سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟", "سعر القطعتين [[TOTAL]] ليرة غير شامل التوصيل", "سعر القطعتين [[TOTAL]] ليرة. بدك ياهم مع التوصيل؟", "Toplam [[TOTAL]] TL, kargo dahil değil"]) assert.equal(say(text, [goods]).action, "reply", text);
+});
+
+test("a wrong word about delivery is corrected once before a person is troubled", async () => {
+  const lines = [{ name: "عود", unit_price: 450, currency: "ليرة", covers: 1, quantity: 2 }];
+  const answers = [{ action: "reply", city: "اسطنبول", lines, message: "المجموع مع التوصيل [[TOTAL]] ليرة" }, { action: "reply", city: "اسطنبول", lines: [...lines, { name: "توصيل", unit_price: 50, currency: "ليرة", covers: 1, quantity: 1 }], message: "المجموع مع التوصيل [[TOTAL]] ليرة" }];
+  const w = world([msg("inbound", "حبتين عود لاسطنبول", 10)], { settings: { persona: "عود 450 ليرة، التوصيل لاسطنبول 50 ليرة" } });
+  w.deps.ask = async (input) => { w.asked.push(input); return { text: JSON.stringify(answers[w.asked.length - 1]), inputTokens: 1, outputTokens: 1 }; };
+  assert.equal((await w.run()).outcome, "sent");
+  assert.deepEqual(w.sent, ["المجموع مع التوصيل 950 ليرة"]);
+  assert.match(w.asked[1].prompt, /كلامه عن التوصيل لا يطابق/);
+});
+
+test("a company that wrote no price has none, and Persian digits are digits", () => {
+  const say = (message: string, company: string) => parseAnswer(JSON.stringify({ action: "reply", lines: [], message }), 400, { company, customer: "" }) as any;
+  assert.equal(say("السعر 450 ليرة", "نبيع عطور ونوصل لكل تركيا").why, "price");
+  assert.equal(say("عنا عطور رجالية ونسائية، شو بتحب؟", "نبيع عطور ونوصل لكل تركيا").action, "reply");
+  assert.equal(say("السعر ۷۷۷ ليرة", "عود 450 ليرة").why, "price");
+  assert.equal(say("السعر ۴۵۰ ليرة", "عود 450 ليرة").action, "reply");
+});
+
+test("a question about a photo that is already there is not a request for one", () => {
+  for (const no of ["كم سعر اللي في الصورة؟", "بدي المنتج اللي في الصورة", "بعتت صورة", "بعتتلك صورة", "ارسلت لكم صورة"]) assert.equal(asksForPicture([msg("inbound", no, 5)]), false, no);
+  for (const yes of ["بعتلك صورة الوصل، ابعتلي صورة المسك", "عندكم صور؟"]) assert.equal(asksForPicture([msg("inbound", yes, 5)]), true, yes);
+});
+
+test("the try box reads the conversation in its own order", () => {
+  const rows = tryRows([{ mine: false, text: "كم سعر عطر العود؟" }, { mine: true, text: "سعر عطر العود 50 مل هو 450 ليرة تركية." }, { mine: false, text: "بدي حبتين" }]);
+  assert.equal(transcript(rows), "الزبون: كم سعر عطر العود؟\nنحن: سعر عطر العود 50 مل هو 450 ليرة تركية.\nالزبون: بدي حبتين");
+  assert.deepEqual(unanswered(rows).map((r) => r.content), ["بدي حبتين"]);
+});
+
+test("a message whose content never reached us goes to a person", async () => {
+  for (const text of ["رسالة غير مدعومة في العرض (افتحها من واتساب)", "رسالة لم تصل كاملة (افتحها من واتساب)"]) {
+    const w = world([msg("inbound", text, 10)]);
+    assert.deepEqual(await w.run(), { outcome: "handover", detail: "attachment" });
+    assert.equal(w.asked.length, 0);
+  }
+});
+
+test("a person who answers while a voice message is being opened wins, also over the hand-over sentence", async () => {
+  const w = world([msg("inbound", "", 10, { message_type: "audio", media_url: "crm-files/a.ogg" })]);
+  w.deps.media = async () => null;
+  w.deps.hear = async () => { w.db.tables.msg_messages.push(msg("outbound", "معك علي", 1, { sent_by_user_id: "ali" } as any)); };
+  assert.deepEqual(await w.run(), { outcome: "skipped", detail: "agent_replied" });
+  assert.deepEqual([w.sent.length, w.handovers()], [0, 0]);
 });

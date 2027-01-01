@@ -7,7 +7,7 @@ import { UNREADABLE } from "../mcp/speech.ts";
 import { AiError, type AskInput, type AskResult, type MediaPart } from "./gemini.ts";
 import {
   CHAT_DAILY_LIMIT, HISTORY_ROWS, MAX_AGE_MINUTES, MAX_ATTEMPTS, MAX_MEDIA,
-  CORRECTIONS, asksForPicture, handoverText, humanReplies, insideHours, isSticker, parseAnswer, recent, samePhone, systemPrompt, transcript, unanswered, userPrompt,
+  CORRECTIONS, asksForPicture, handoverText, humanReplies, insideHours, isNotShown, isSticker, parseAnswer, recent, samePhone, systemPrompt, transcript, unanswered, userPrompt,
   type AiSettings, type Answer, type Facts, type Row,
 } from "./rules.ts";
 
@@ -149,6 +149,13 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   ]);
   if (inOrg >= settings.daily_limit) return skip("daily_limit");
   const handOver = async (detail: string, usage?: AskResult, translated?: string) => {
+    // Opening voice messages and photos takes a while too: a person may have answered by now.
+    const latest = await look(db, session);
+    if (latest.state !== "on") return skip(latest.state);
+    if (latest.tookOver) {
+      await setChatState(db, org, session.id, "paused", deps.now(), { resumedAt: latest.resumedAt });
+      return skip("agent_replied");
+    }
     await setChatState(db, org, session.id, "handover", deps.now(), { resumedAt: chat.resumedAt });
     const text = handoverText(settings.handover_message, chat.rows, translated);
     if (text) await deps.send(session, text, chat.waiting.map((r) => r.id));
@@ -179,7 +186,7 @@ async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Out
   // Something the customer just sent that cannot be seen or heard: answering around it would be guessing.
   const opened = new Set(open.filter((_, i) => media[i]).map((r) => r.id));
   const unread = (r: Row) =>
-    !isSticker(r) && (r.message_type === "audio" ? r.media_meta?.transcript === UNREADABLE || (!r.media_meta?.transcript && !opened.has(r.id)) : r.message_type === "image" ? !opened.has(r.id) : !!r.message_type && r.message_type !== "text");
+    isNotShown(r) || (!isSticker(r) && (r.message_type === "audio" ? r.media_meta?.transcript === UNREADABLE || (!r.media_meta?.transcript && !opened.has(r.id)) : r.message_type === "image" ? !opened.has(r.id) : !!r.message_type && r.message_type !== "text"));
   if (chat.waiting.some(unread)) return handOver("attachment");
   if (asksForPicture(chat.waiting)) return handOver("picture");
   let answer: Answer | null;

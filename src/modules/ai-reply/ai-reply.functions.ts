@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "@/lib/validation";
-import { AI_MODELS, DEFAULT_HANDOVER_MESSAGE, DEFAULT_MODEL, HISTORY_LINES, MAX_FILES, MAX_FILES_BYTES, enableProblem, type AiSettings, type Row } from "./rules";
+import { AI_MODELS, DEFAULT_HANDOVER_MESSAGE, DEFAULT_MODEL, HISTORY_LINES, MAX_FILES, MAX_FILES_BYTES, enableProblem, type AiSettings } from "./rules";
 
 const MISSING = new Set(["42P01", "PGRST205"]);
 const BUCKET = "crm-files";
@@ -193,7 +193,7 @@ export const tryAiReply = createServerFn({ method: "POST" })
     const [{ askGemini }, { openSecret }, { knowledgeFiles }, rules] = await Promise.all([import("./gemini"), import("@/modules/integrations/secret-box.server"), import("./worker.server"), import("./rules")]);
     const { answerFor, factsOf } = await import("./engine");
     const files = await knowledgeFiles(organizationId);
-    const rows: Row[] = data.messages.map((m, i) => ({ id: String(i), direction: m.mine ? "outbound" : "inbound", content: m.text, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString() }));
+    const rows = rules.tryRows(data.messages);
     if (rules.asksForPicture(rules.unanswered(rows))) return { handover: true, text: rules.handoverText(saved.handover_message, rows) };
     const system = rules.systemPrompt({ persona: data.persona, tone: data.tone, max_chars: data.maxChars, timezone: saved.timezone, handover_message: saved.handover_message }, new Date(), files.length > 0);
     const { answer, usage: result } = await answerFor(askGemini, { key: await openSecret(saved.api_key_sealed), model: data.model, system, prompt: rules.userPrompt(rules.transcript(rows)), media: files }, data.maxChars, factsOf(data.persona, rows, files.length > 0));
