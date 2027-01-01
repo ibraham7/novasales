@@ -4,7 +4,7 @@
  */
 import { borrowedPrice, latinDigits, type Amount } from "./claim.ts";
 import { FRANCO, answerIn, customerLanguage, latinCurrency, wrongLanguage, type Language } from "./language.ts";
-import { isDelivery, plain, saidPlace } from "./place.ts";
+import { citiesIn, isDelivery, plain, saidPlace } from "./place.ts";
 
 // "low", not "minimal": without any thinking the light model once told a customer 900 + 100 = 950.
 export const AI_MODELS = [
@@ -299,7 +299,7 @@ export const ANSWER_SCHEMA = {
  * customer asked for something it was not told (`unknown`). Seen with the real model: «we have no shop», which nobody had written.
  */
 type Fault = "sum" | "price" | "claim" | "city" | "delivery" | "language" | "echo" | "early" | "known";
-export type Answer = { action: "reply"; message: string; /** Right, but with words of another language in it. */ mixed?: true } | { action: "handover"; why?: Fault | "unknown"; /** The hand-over sentence in the customer's own language. */ message?: string };
+export type Answer = { action: "reply"; message: string; /** Its numbers are right, its wording is not: asked about once more, and still sent rather than handed over. */ doubt?: "language" | "known" | "delivery" } | { action: "handover"; why?: Fault | "unknown"; /** The hand-over sentence in the customer's own language. */ message?: string };
 
 /** Cuts at the end of a sentence (or a word) when the model wrote more than it was allowed to. */
 export function clipReply(text: string, max: number): string {
@@ -473,6 +473,10 @@ function wrongAboutDelivery(text: string, lines: any[], total: number | null): b
   });
 }
 
+/** «36 dollars with delivery, without delivery». */
+const contradictsItself = (text: string, lines: any[], total: number | null): boolean =>
+  (total === null ? lines.map(costOf) : [total]).some((v) => saidBeside(text, v, NO_DELIVERY) && saidBeside(text, v, WITH_DELIVERY));
+
 /**
  * Puts the right total into the message, or gives null when it cannot vouch for it. Seen with the real model: 900 + 100 = 950,
  * and 1950 where 2000 was right. A wrong price is worse than no answer.
@@ -524,14 +528,19 @@ export function parseAnswer(raw: string, maxChars: number, facts: Facts | null =
   if (facts && strangePrice(done.text, lines, done.total, facts)) return { action: "handover", why: "price" };
   if (facts?.claims && borrowedPrice(done.text, lines, done.total, facts.claims, placedAmounts, typeof value.found === "string" ? value.found : "", typeof value.city === "string" ? value.city : "")) return { action: "handover", why: "claim" };
   if (facts?.asked && echoes(done.text, facts.asked)) return { action: "handover", why: "echo" };
-  if (facts && asksCity(done.text) && typeof value.city === "string" && !COUNTRY.test(plain(value.city)) && saidPlace(value.city, facts.customer)) return { action: "handover", why: "known" };
+  // «Istanbul 50, Ankara 100: which city?» is a fair question to somebody who asked about both, as long as neither is in the total.
+  const twoCities = citiesIn(facts?.asked ?? "").length > 1;
+  const offersBoth = twoCities && citiesIn(done.text).length > 1 && !lines.some((l: any) => isDelivery(l.name));
+  const asksAgain = !!facts && asksCity(done.text) && !offersBoth;
+  if (asksAgain && typeof value.city === "string" && !COUNTRY.test(plain(value.city)) && saidPlace(value.city, facts.customer)) return { action: "handover", why: "known" };
   if (named(value.missing) && CONFIRM.test(plain(done.text))) return { action: "handover", why: "early" };
   const reply = withoutQuestion(latinCurrency(done.text, facts?.language), facts?.asked ?? "");
   const foreign = wrongLanguage(reply, facts?.language, facts?.persona, facts?.customer);
   if (foreign === "other") return { action: "handover", why: "language" };
+  const doubt = foreign ? "language" : asksAgain && twoCities ? "known" : contradictsItself(done.text, lines, done.total) ? "delivery" : null;
   // WhatsApp writes bold with one star. A little over the wished length is sent whole: half an answer can say the opposite.
   const text = reply.replace(/\*\*(.+?)\*\*/g, "*$1*");
-  return { action: "reply", message: clipReply(text, done.total !== null ? maxChars + SUMMARY_ROOM : Math.round(maxChars * 1.5)), ...(foreign ? { mixed: true as const } : {}) };
+  return { action: "reply", message: clipReply(text, done.total !== null ? maxChars + SUMMARY_ROOM : Math.round(maxChars * 1.5)), ...(doubt ? { doubt } : {}) };
 }
 
 /** Why the assistant cannot be switched on yet, or null. */

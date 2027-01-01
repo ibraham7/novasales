@@ -82,3 +82,12 @@ const ISTANBUL = new RegExp(
   "u",
 );
 export const inIstanbul = (text: string): boolean => ISTANBUL.test(plain(text));
+
+// Whole words, with what Arabic puts before them and Turkish after them: «لأنقرة», «Ankara'ya». «سامسونج» and «Samsung» are no city.
+const CITY = new RegExp(
+  "(?<!\\p{L})[وف]?[بلع]?(?:ال)?(اسطنبول|استنبول|اسطمبول|انقر[اه]|ازمير|بورص[اه]|انطاليا|اضن[اه]|(?:غازي ?)?عنتاب|قوني[اه]|مرسين|هاتاي|انطاكيا|كلس|اورفا|مرعش|ديار ?بكر|قيصري|اسكي ?شهير|كوجالي|ازميت|سكاريا|طرابزون|سامسون|ماردين|ملاطيا)(?!\\p{L})|" +
+    "(?<!\\p{L})(istanbul|ankara|izmir|bursa|antalya|adana|gaziantep|konya|mersin|hatay|antakya|kilis|urfa|sanliurfa|maras|kahramanmaras|diyarbakir|kayseri|eskisehir|kocaeli|izmit|sakarya|trabzon|samsun|mardin|malatya)(?:['’]\\p{L}+|y?[ae]|[dt][ae]n?|n?[iu]n)?(?!\\p{L})",
+  "gu",
+);
+/** The well-known cities a text names, each once. */
+export const citiesIn = (text: string): string[] => [...new Set([...plain(text).matchAll(CITY)].map((m) => (m[1] ?? m[2])!))];

@@ -110,15 +110,15 @@ export function factsOf(persona: string, rows: Row[], hasFiles: boolean): Facts 
 export async function answerFor(ask: EngineDeps["ask"], input: AskInput, maxChars: number, facts: Facts | null): Promise<{ answer: Answer | null; usage: AskResult }> {
   const first = await ask(input);
   const answer = parseAnswer(first.text, maxChars, facts);
-  const mixed = answer?.action === "reply" && answer.mixed;
-  const wrong = !answer ? "form" : mixed ? "language" : answer.action === "handover" && answer.why && answer.why !== "unknown" ? answer.why : null;
+  const doubt = answer?.action === "reply" ? answer.doubt : undefined;
+  const wrong = !answer ? "form" : doubt ? doubt : answer.action === "handover" && answer.why && answer.why !== "unknown" ? answer.why : null;
   if (!wrong) return { answer, usage: first };
   const again = await ask({ ...input, prompt: `${input.prompt}\n\n${CORRECTIONS[wrong]}` }).catch(() => null);
   if (!again) return { answer, usage: first };
   const sum = (a: number | null, b: number | null) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
   const second = parseAnswer(again.text, maxChars, facts);
-  // A right answer with a foreign word in it is still better than none.
-  return { answer: !second || (mixed && second.action === "handover") ? answer : second, usage: { text: again.text, inputTokens: sum(first.inputTokens, again.inputTokens), outputTokens: sum(first.outputTokens, again.outputTokens) } };
+  // An answer with the right numbers and a flaw in its wording is still better than none.
+  return { answer: !second || (doubt && second.action === "handover") ? answer : second, usage: { text: again.text, inputTokens: sum(first.inputTokens, again.inputTokens), outputTokens: sum(first.outputTokens, again.outputTokens) } };
 }
 
 async function decide(db: Db, deps: EngineDeps, job: Job): Promise<{ result: Outcome; usage?: AskResult }> {

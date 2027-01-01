@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { answerFor, asksForSilence, factsOf, processJob, setChatState, type EngineDeps } from "../src/modules/ai-reply/engine.ts";
+import { citiesIn } from "../src/modules/ai-reply/place.ts";
 import { customerLanguage, wrongLanguage } from "../src/modules/ai-reply/language.ts";
 import { AiError, askGemini, checkKey, errorFor, readAnswer, requestBody } from "../src/modules/ai-reply/gemini.ts";
 import { isDelivery, saidPlace } from "../src/modules/ai-reply/place.ts";
@@ -719,7 +720,25 @@ test("an order is not summed up for approval while something is missing", async 
 test("a customer who named the city is not asked for it", () => {
   const two = [line("عطر عود", 450, 2)];
   const ask = (text: string, city: string, message = "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟") => why(answered(factsFor(PERFUME, text), message, two, city));
-  assert.equal(ask("كم 2 عود لاسطنبول وكم لأنقرة؟", "اسطنبول وأنقرة"), "known");
+  // Asked about once more, and sent if it stays: the price in it is right.
+  const doubt = (text: string, city: string, message = "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟", lines = two) => (answered(factsFor(PERFUME, text), message, lines, city) as any).doubt;
+  assert.equal(doubt("كم 2 عود لاسطنبول وكم لأنقرة؟", ""), "known");
+  assert.equal(doubt("بدي 2 عود كم؟", ""), undefined);
+  // Without the model's word for it only two cities count: one may be the name of a dish.
+  for (const text of ["كم سعر كباب أضنة؟", "Samsung S24 kaç para?", "عندكم سامسونج وكلسات؟", "وأغراضنا؟"]) assert.equal(doubt(text, ""), undefined, text);
+  assert.deepEqual(["لأنقرة وع ازمير", "Ankara'ya ve Bursaya", "سامسونج وكلسات", "Samsung"].map((t) => citiesIn(t).length), [2, 2, 0, 0]);
+  const choose = answered(factsFor(PERFUME, "كم 2 عود لاسطنبول وكم لأنقرة؟"), "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. التوصيل إلى إسطنبول 50 ليرة، وإلى أنقرة 100 ليرة. أي مدينة تختار؟", two, "إسطنبول، أنقرة") as any;
+  assert.equal(choose.action, "reply");
+  assert.equal(choose.doubt, undefined);
+  for (const price of [50, 0]) assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول وكم لأنقرة؟"), "المجموع مع التوصيل [[TOTAL]] ليرة. أي مدينة تختار، إسطنبول أو أنقرة؟", [...two, line("توصيل", price)], "إسطنبول، أنقرة")), "known");
+  assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول؟"), "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل، والتوصيل 100 فقط. لأي مدينة؟", two, "اسطنبول")), "known");
+  // With a delivery price in it the question shows that price to be a guess.
+  assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول؟"), "المجموع مع التوصيل [[TOTAL]] ليرة. لأي مدينة؟", [...two, line("توصيل", 100)], "اسطنبول")), "known");
+  assert.equal(why(answered(factsFor(PERFUME, "كم التوصيل لاسطنبول؟"), "التوصيل 100 ليرة. لأي مدينة؟", [], "اسطنبول")), "known");
+  for (const text of ["سعر التوصيل 100. لأي مدينة؟", "التوصيل مجاني. لأي مدينة؟"]) assert.equal(why(answered(factsFor(PERFUME, "كم التوصيل لاسطنبول؟"), text, [], "اسطنبول")), "known", text);
+  assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول؟"), "المجموع مع التوصيل [[TOTAL]] ليرة. لأي مدينة؟", [...two, line("توصيل", 0)], "اسطنبول")), "known");
+  assert.equal(doubt("كم 2 عود لاسطنبول؟", "اسطنبول", "سعر القطعتين مع التوصيل [[TOTAL]] ليرة بدون التوصيل.", [...two, line("توصيل", 0)]), "delivery");
+  assert.equal(doubt("كم 2 عود لأنقرة؟", "أنقرة", "سعر القطعتين بدون التوصيل 900 ليرة، والمجموع مع التوصيل [[TOTAL]] ليرة.", [...two, line("توصيل", 100)]), undefined);
   assert.match(ask("بدي 2 عود كم؟", ""), /900/);
   const both = answered(factsFor(PERFUME, "كم 2 عود لاسطنبول وكم لأنقرة؟"), "المجموع [[TOTAL]] ليرة.", [...two, line("توصيل إسطنبول", 50), line("توصيل أنقرة", 100)], "اسطنبول وأنقرة");
   assert.equal(why(both), "known");
