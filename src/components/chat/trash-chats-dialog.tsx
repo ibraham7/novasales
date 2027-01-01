@@ -8,17 +8,18 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
  * «Delete» a chat = move its ticket to the trash: the chat leaves the list and the board, and can be brought back from the trash page.
  * (If the customer writes again, the ticket comes back by itself.) Works for one chat or many.
  */
-export function TrashChatsDialog({ open, onOpenChange, opportunityIds, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; opportunityIds: string[]; onDone?: () => void }) {
+export function TrashChatsDialog({ open, onOpenChange, opportunityIds, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; opportunityIds: string[]; onDone?: (opportunityIds: string[]) => void }) {
   const qc = useQueryClient();
   const trash = useServerFn(softDeleteOpportunities);
   const mut = useMutation({
-    mutationFn: () => trash({ data: { opportunityIds } }),
-    onSuccess: (result) => {
+    // The tickets travel with the request: a late answer or a retry never touches the ones chosen since.
+    mutationFn: (ids: string[]) => trash({ data: { opportunityIds: ids } }),
+    onSuccess: (result, ids) => {
       toast.success(result.skipped > 0 ? `أُرشفت ${result.deleted}، وتخطّيت ${result.skipped} لا تملك صلاحيتها` : result.deleted === 1 ? "أُرشفت المحادثة" : `أُرشفت ${result.deleted} محادثات`);
       void qc.invalidateQueries({ queryKey: ["chats-enriched"] });
       void qc.invalidateQueries({ queryKey: ["pipeline-board"] });
       onOpenChange(false);
-      onDone?.();
+      onDone?.(ids);
     },
     onError: (e: Error) => toast.error(e.message || "تعذرت الأرشفة"),
   });
@@ -36,7 +37,7 @@ export function TrashChatsDialog({ open, onOpenChange, opportunityIds, onDone }:
           <AlertDialogCancel disabled={mut.isPending}>إلغاء</AlertDialogCancel>
           <AlertDialogAction
             disabled={mut.isPending || opportunityIds.length === 0}
-            onClick={(e) => { e.preventDefault(); mut.mutate(); }}
+            onClick={(e) => { e.preventDefault(); mut.mutate(opportunityIds); }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
             {mut.isPending ? "جارٍ الأرشفة..." : "أرشفة"}

@@ -62,6 +62,9 @@ export function fakeDb(seed: Record<string, any[]> = {}, unique: Record<string, 
       this.wantsOne = true;
       return this;
     }
+    gt(c: string, v: any) {
+      return this.add("gt", c, v, (r) => r[c] != null && r[c] > v);
+    }
     not(c: string, op: string, v: unknown) {
       return this.add(`not.${op}`, c, v, (r) => !(op === "is" && v === null ? r[c] == null : r[c] === v));
     }

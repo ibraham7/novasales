@@ -691,7 +691,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     const { requireAnyPermission } = await import("@/platform/rbac/rbac.server");
     const { canAccessOpportunityRow } = await import("@/platform/rbac/data-scope.server");
     const db = supabaseAdmin as any;
-    const { organizationId } = await getWorkspace();
+    const { organizationId, userId } = await getWorkspace();
     const access = await requireAnyPermission([
       "crm.opportunities.view",
       "opportunities.view",
@@ -710,7 +710,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     if (!canAccessOpportunityRow(access, opp)) return null;
 
     // 1) contact identifiers + explicitly linked sessions (independent → parallel)
-    const [{ data: cps }, { data: links }] = await Promise.all([
+    const [{ data: cps }, { data: links }, { data: cleared }] = await Promise.all([
       db
         .from("crm_contact_points")
         .select("identifier, channel_type")
@@ -721,6 +721,8 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
         .select("session_ref")
         .eq("organization_id", organizationId)
         .eq("opportunity_id", data.opportunityId),
+      // «Clear chat»: what was there before it is hidden from this person only. Without the table nothing is hidden.
+      db.from("chat_user_state").select("session_id, cleared_at").eq("organization_id", organizationId).eq("user_id", userId).not("cleared_at", "is", null),
     ]);
     const phones: string[] = Array.from(
       new Set(
@@ -759,8 +761,23 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     const sessionIds = sessions.map((s) => s.id);
     const accIds = Array.from(new Set(sessions.map((s) => s.channel_account_id).filter(Boolean)));
 
+    // Each cleared chat is read from its own moment on, so its hidden messages never take the place of another chat's.
+    const clearedAt = new Map<string, string>((cleared ?? []).map((x: any) => [x.session_id, x.cleared_at]));
+    const open = sessionIds.filter((id) => !clearedAt.has(id));
+    const page = (ids: string[], after?: string) => {
+      let q = db
+        .from("msg_messages")
+        .select(
+          "id, session_id, direction, content, status, is_internal, sent_by_user_id, created_at, message_type, media_url, media_meta, reply_to_message_id, reply_to_snapshot, edited_at, reactions, forwarded_from_message_id",
+        )
+        .in("session_id", ids)
+        .eq("organization_id", organizationId);
+      if (after) q = q.gt("created_at", after);
+      return q.order("created_at", { ascending: false }).limit(200);
+    };
+
     // 3) accounts, phone labels and the message page all at once
-    const [{ data: accs }, { data: plugins }, { data: msgsDesc }] = await Promise.all([
+    const [{ data: accs }, { data: plugins }, pages] = await Promise.all([
       accIds.length
         ? db.from("msg_channel_accounts").select("id, display_name, status, send_paused_at").in("id", accIds)
         : Promise.resolve({ data: [] }),
@@ -770,17 +787,14 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
             .select("channel_account_id, phone_number")
             .in("channel_account_id", accIds)
         : Promise.resolve({ data: [] }),
-      db
-        .from("msg_messages")
-        .select(
-          "id, session_id, direction, content, status, is_internal, sent_by_user_id, created_at, message_type, media_url, media_meta, reply_to_message_id, reply_to_snapshot, edited_at, reactions, forwarded_from_message_id",
-        )
-        .in("session_id", sessionIds)
-        .eq("organization_id", organizationId)
-        .order("created_at", { ascending: false })
-        .limit(200),
+      Promise.all([...(open.length ? [page(open)] : []), ...sessionIds.filter((id) => clearedAt.has(id)).map((id) => page([id], clearedAt.get(id)))]),
     ]);
-    const msgs = [...(msgsDesc ?? [])].reverse();
+    // The latest 200 of all the chats together, oldest first.
+    const msgs = (pages as any[])
+      .flatMap((p) => p.data ?? [])
+      .sort((a: any, b: any) => (a.created_at === b.created_at ? 0 : a.created_at < b.created_at ? 1 : -1))
+      .slice(0, 200)
+      .reverse();
     const accMap = new Map((accs ?? []).map((a: any) => [a.id, a]));
     const phoneMap = new Map(
       (plugins ?? []).map((p: any) => [p.channel_account_id, p.phone_number]),

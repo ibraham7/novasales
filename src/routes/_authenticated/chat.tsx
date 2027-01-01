@@ -39,13 +39,11 @@ import {
 } from "lucide-react";
 
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "@/lib/toast";
 import { SwipeAction, SwipeRow } from "@/components/chat/swipe-row";
-import { ChatActionsSheet } from "@/components/chat/chat-actions-sheet";
+import { ChatOptions, type ChatOptionsTarget } from "@/components/chat/chat-options";
 import { ChatListsDialog } from "@/components/chat/chat-lists-dialog";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { passesFilter, pinnedFirst } from "@/modules/messaging/chat-list-model";
-import { clearChatForMe, getMyChatMeta } from "@/modules/messaging/chat-lists.functions";
+import { getMyChatMeta } from "@/modules/messaging/chat-lists.functions";
 import { useChatFlags } from "@/hooks/use-chat-flags";
 
 import { useCanDeleteTickets } from "@/components/chat/use-can-delete";
@@ -196,25 +194,13 @@ function ChatLayout() {
 
   // My own lists and settings for each chat (pin, mute, marked unread, lists). Each person has their own.
   const metaFn = useServerFn(getMyChatMeta);
-  const clearFn = useServerFn(clearChatForMe);
   const metaQ = useQuery({ queryKey: ["my-chat-meta"], queryFn: () => metaFn(), staleTime: 30_000, retry: false });
   const myLabels = metaQ.data?.labels ?? [];
   const metaOf = (id: string) => metaQ.data?.chats?.[id];
-  const [sheet, setSheet] = useState<{ chat: any; mode: "more" | "all" } | null>(null);
-  const [listsFor, setListsFor] = useState<any | null>(null);
+  const [sheet, setSheet] = useState<ChatOptionsTarget | null>(null);
   const [manageLists, setManageLists] = useState(false);
-  const [clearFor, setClearFor] = useState<any | null>(null);
   const [trashOne, setTrashOne] = useState<string | null>(null);
   const flagMut = useChatFlags();
-  const clearMut = useMutation({
-    mutationFn: (sessionId: string) => clearFn({ data: { sessionId } }),
-    onSuccess: (_r, sessionId) => {
-      toast.success("تم مسح المحادثة من عندك فقط");
-      setClearFor(null);
-      void qc.invalidateQueries({ queryKey: ["chat", sessionId] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
 
   // Live updates: the database signals chat activity; refetch the list once per burst of signals.
   const refreshTimer =
@@ -364,20 +350,7 @@ function ChatLayout() {
     >
       <TrashChatsDialog open={trashOpen} onOpenChange={setTrashOpen} opportunityIds={[...picked.values()]} onDone={stopSelecting} />
       <TrashChatsDialog open={!!trashOne} onOpenChange={(o) => { if (!o) setTrashOne(null); }} opportunityIds={trashOne ? [trashOne] : []} />
-      <ChatActionsSheet
-        open={!!sheet}
-        onOpenChange={(o) => { if (!o) setSheet(null); }}
-        title={sheet?.chat?.title ?? ""}
-        chatId={sheet?.chat?.id ?? null}
-        opportunityId={sheet?.chat?.opportunity_id ?? null}
-        flags={{ pinned: !!metaOf(sheet?.chat?.id ?? "")?.pinned, muted: !!metaOf(sheet?.chat?.id ?? "")?.muted, markedUnread: !!metaOf(sheet?.chat?.id ?? "")?.markedUnread }}
-        mode={sheet?.mode ?? "more"}
-        canTrash={canDelete}
-        onFlag={(patch) => sheet && flagMut.mutate({ sessionId: sheet.chat.id, ...patch })}
-        onAddToList={() => setListsFor(sheet?.chat ?? null)}
-        onClear={() => setClearFor(sheet?.chat ?? null)}
-        onTrash={() => setTrashOne(sheet?.chat?.opportunity_id ?? null)}
-      />
+      <ChatOptions target={sheet} onClose={() => setSheet(null)} />
       <ChatListsDialog
         open={manageLists}
         onOpenChange={setManageLists}
@@ -386,26 +359,6 @@ function ChatLayout() {
         labels={myLabels}
         selected={[]}
       />
-      <ChatListsDialog
-        open={!!listsFor}
-        onOpenChange={(o) => { if (!o) setListsFor(null); }}
-        sessionId={listsFor?.id ?? null}
-        title={listsFor?.title ?? ""}
-        labels={myLabels}
-        selected={metaOf(listsFor?.id ?? "")?.labelIds ?? []}
-      />
-      <AlertDialog open={!!clearFor} onOpenChange={(o) => { if (!o) setClearFor(null); }}>
-        <AlertDialogContent dir="rtl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>مسح المحادثة؟</AlertDialogTitle>
-            <AlertDialogDescription>ستختفي رسائل هذه المحادثة من عندك فقط. زملاؤك والسجلات يحتفظون بها، ولا يُحذف شيء من واتساب. الرسائل الجديدة ستظهر عادي.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={clearMut.isPending}>إلغاء</AlertDialogCancel>
-            <AlertDialogAction disabled={clearMut.isPending} onClick={(e) => { e.preventDefault(); if (clearFor) clearMut.mutate(clearFor.id); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">مسح</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       {/* Chat list */}
       <aside
         className={cn(
@@ -692,7 +645,7 @@ function ChatLayout() {
                     }
                     right={
                       <>
-                        <SwipeAction tone="muted" label="المزيد" icon={<MoreHorizontal />} onClick={() => setSheet({ chat, mode: "more" })} />
+                        <SwipeAction tone="muted" label="المزيد" icon={<MoreHorizontal />} onClick={() => setSheet({ chatId: chat.id, opportunityId: chat.opportunity_id ?? null, title: chat.title ?? "", mode: "more" })} />
                         {canArchive && <SwipeAction tone="green" label="أرشفة" icon={<Archive />} onClick={() => setTrashOne(chat.opportunity_id)} />}
                       </>
                     }
@@ -865,7 +818,7 @@ function ChatLayout() {
                     <button
                       type="button"
                       aria-label="خيارات المحادثة"
-                      onClick={() => setSheet({ chat, mode: "all" })}
+                      onClick={() => setSheet({ chatId: chat.id, opportunityId: chat.opportunity_id ?? null, title: chat.title ?? "", mode: "all" })}
                       className="absolute left-1.5 top-1.5 hidden h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-accent lg:flex"
                     >
                       <MoreHorizontal className="h-4 w-4" />
