@@ -131,17 +131,46 @@ export async function sendText(
   });
 }
 
-export async function setWebhook(instance: string, webhookUrl: string) {
+export async function setWebhook(instance: string, webhookUrl: string, extraEvents: string[] = []) {
   return evoFetch(`/webhook/set/${encodeURIComponent(instance)}`, {
     method: "POST",
     body: JSON.stringify({
       webhook: {
         url: webhookUrl,
         enabled: true,
-        events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CHATS_UPDATE", "CONNECTION_UPDATE", "QRCODE_UPDATED"],
+        events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CHATS_UPDATE", "CONNECTION_UPDATE", "QRCODE_UPDATED", ...extraEvents],
       },
     }),
   });
+}
+
+/** The labels made on the phone. Evolution keeps only the plain Latin letters of a name, so an Arabic one comes empty. */
+export async function fetchLabels(instance: string): Promise<{ id: string; name: string }[]> {
+  const body = await evoFetch(`/label/findLabels/${encodeURIComponent(instance)}`);
+  return (Array.isArray(body) ? body : []).map((l: any) => ({ id: String(l?.id ?? ""), name: String(l?.name ?? "") }));
+}
+
+/**
+ * Puts a label on a chat or takes it off. Evolution answers «done» without looking at WhatsApp's own answer: when the
+ * number's label sync is broken, nothing shows on the phone and there is no error (docs/whatsapp-stage-labels.md).
+ */
+export async function setChatLabel(instance: string, chatJid: string, labelId: string, on: boolean) {
+  return evoFetch(`/label/handleLabel/${encodeURIComponent(instance)}`, {
+    method: "POST",
+    body: JSON.stringify({ number: chatJid, labelId, action: on ? "add" : "remove" }),
+  });
+}
+
+/** The newest message WhatsApp sent with both ids of this customer tells the hidden one. */
+export async function findHiddenChatId(instance: string, peer: string): Promise<string | null> {
+  const digits = peer.split("@")[0]!.replace(/\D/g, "");
+  if (!digits) return null;
+  const body: any = await evoFetch(`/chat/findMessages/${encodeURIComponent(instance)}`, {
+    method: "POST",
+    body: JSON.stringify({ where: { key: { remoteJidAlt: `${digits}@s.whatsapp.net` } }, offset: 1, page: 1 }),
+  });
+  const key = body?.messages?.records?.[0]?.key;
+  return key?.remoteJidAlt === `${digits}@s.whatsapp.net` && /^\d+@lid$/.test(String(key.remoteJid)) ? key.remoteJid : null;
 }
 
 // Send image/video/document. `media` may be a public URL or base64 string.

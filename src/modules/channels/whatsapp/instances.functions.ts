@@ -163,7 +163,8 @@ async function ensureWebhook(accountId: string) {
   const url = webhookUrlFor(ref.providerId);
   if (!url) return false;
   try {
-    await ref.provider.configureWebhook(ref.externalRef, url);
+    const { stageLabelsAllowed } = await import("./stage-labels.server");
+    await ref.provider.configureWebhook(ref.externalRef, url, { labels: stageLabelsAllowed(ref.organizationId) });
     const { supabaseAdmin } = await import("@/platform/workspace/workspace.server");
     await (supabaseAdmin as any)
       .from("msg_channel_accounts")

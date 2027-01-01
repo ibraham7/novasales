@@ -85,8 +85,8 @@ export const evolutionProvider: IWhatsAppProvider = {
     await evo.deleteInstance(externalRef);
   },
 
-  async configureWebhook(externalRef: string, webhookUrl: string) {
-    await evo.setWebhook(externalRef, webhookUrl);
+  async configureWebhook(externalRef: string, webhookUrl: string, opts?: { labels?: boolean }) {
+    await evo.setWebhook(externalRef, webhookUrl, opts?.labels ? ["LABELS_EDIT"] : []);
   },
 
   async applyRecommendedSettings(externalRef: string) {
@@ -161,6 +161,18 @@ export const evolutionProvider: IWhatsAppProvider = {
 
   async setTyping(externalRef: string, toIdentifier: string, on: boolean) {
     await evo.setPresence(externalRef, toIdentifier, on ? "composing" : "paused");
+  },
+
+  async listLabels(externalRef: string) {
+    return evo.fetchLabels(externalRef);
+  },
+
+  async setChatLabel(externalRef: string, chatJid: string, labelId: string, on: boolean) {
+    await evo.setChatLabel(externalRef, chatJid, labelId, on);
+  },
+
+  async findHiddenChatId(externalRef: string, peer: string) {
+    return evo.findHiddenChatId(externalRef, peer);
   },
 
   async fetchHistory(externalRef: string, peer: string, limit = 100) {
