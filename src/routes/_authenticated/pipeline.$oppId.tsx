@@ -53,6 +53,7 @@ import { NoteItem } from "@/components/crm/note-item";
 import { getOpportunityWorkspace, updateContactName, addOppNote, listOppNotes, addOppTag, updateOpportunity, softDeleteOpportunity, sendFirstTicketMessage, searchTicketsForMerge, mergeTickets } from "@/modules/crm";
 import { usePermission } from "@/platform/rbac/use-permission";
 import { VoicePlayer } from "@/components/chat/voice-player";
+import { VoiceText } from "@/components/chat/voice-text";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1032,7 +1033,10 @@ function MergedChatPane({
                   <video src={m.media_url} controls className="rounded-lg max-h-72 mb-1 w-full" />
                 )}
                 {hasMedia && kind === "audio" && (
-                  <VoicePlayer src={m.media_url} fromMe={!!m.from_me} />
+                  <>
+                    <VoicePlayer src={m.media_url} fromMe={!!m.from_me} />
+                    <VoiceText text={m.media_meta?.transcript} />
+                  </>
                 )}
                 {hasMedia && kind === "document" && (
                   <a

@@ -1,6 +1,6 @@
 /**
- * Voice notes as text. Claude cannot hear, so each one is written out once by the organization's own Gemini key and kept with the
- * message; every later reading finds it there. The work goes through one queue: a reading waits a while for what it needs, and what is
+ * Voice notes as text. Each one is written out once, as it arrives, by the organization's own Gemini key and kept with the message: the
+ * chat shows it, and the assistant and Claude's connection read it there. An older one is written out when Claude first reads it. The work goes through one queue: a reading waits a while for what it needs, and what is
  * not ready goes on in the background for the next reading. What it touches comes from outside, so it can be tested.
  */
 export type Voice = { id: string; organization_id: string; message_type: string; media_url?: string | null; media_meta?: any };
@@ -58,8 +58,8 @@ export function speechQueue(deps: SpeechDeps) {
     }
   }
 
-  /** Writes out the voice notes among these messages and puts the text on them, for at most `waitMs`. */
-  return async function writeOut(messages: Voice[], waitMs: number): Promise<SpeechState> {
+  /** Writes out the voice notes among these messages and puts the text on them, for at most `waitMs`. `first`: ahead of a long reading of old chats. */
+  return async function writeOut(messages: Voice[], waitMs: number, first = false): Promise<SpeechState> {
     const wanted = messages.filter(needsWriting);
     const orgs = [...new Set(wanted.map((v) => v.organization_id))];
     const keys = new Map(await Promise.all(orgs.map(async (o) => [o, await deps.key(o)] as const)));
@@ -69,11 +69,15 @@ export function speechQueue(deps: SpeechDeps) {
       if (!key || rest(voice.organization_id)) continue;
       let job = jobs.get(voice.id);
       if (!job) {
-        if (line.length >= MAX_WAITING) break;
+        if (line.length >= MAX_WAITING && !first) break;
         let finish = () => {};
         const done = new Promise<void>((r) => (finish = r));
         jobs.set(voice.id, (job = { voice, key, done, finish }));
-        line.push(voice.id);
+        if (first) line.unshift(voice.id);
+        else line.push(voice.id);
+      } else if (first && line.includes(voice.id)) {
+        line.splice(line.indexOf(voice.id), 1);
+        line.unshift(voice.id);
       }
       mine.push({ voice, job });
     }
@@ -86,5 +90,21 @@ export function speechQueue(deps: SpeechDeps) {
       noKey: orgs.filter((o) => !keys.get(o)),
       problem: orgs.map((o) => rest(o)?.why).find(Boolean) ?? null,
     };
+  };
+}
+
+const PAUSES = [1, 5, 15, 60].map((minutes) => minutes * 60_000);
+/** Which voice notes the minute loop may try now: one that keeps failing is asked for less and less often, as every try may cost. */
+export function retryGate(now: () => number) {
+  const tries = new Map<string, { count: number; next: number }>();
+  return function due<T extends { id: string }>(voices: T[]): T[] {
+    const waiting = new Set(voices.map((v) => v.id));
+    for (const id of tries.keys()) if (!waiting.has(id)) tries.delete(id);
+    return voices.filter((v) => {
+      const t = tries.get(v.id) ?? { count: 0, next: 0 };
+      if (t.next > now()) return false;
+      tries.set(v.id, { count: t.count + 1, next: now() + PAUSES[Math.min(t.count, PAUSES.length - 1)]! });
+      return true;
+    });
   };
 }

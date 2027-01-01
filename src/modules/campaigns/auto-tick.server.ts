@@ -70,6 +70,13 @@ export function startCampaignTicker() {
       console.error("[ai-reply] run failed", error instanceof Error ? error.message : error);
     }
     try {
+      const { tickVoices } = await import("@/modules/mcp/media.server");
+      const { started } = await tickVoices();
+      if (started) console.log(`[voice-text] writing out ${started}`);
+    } catch (error) {
+      console.error("[voice-text] run failed", error instanceof Error ? error.message : error);
+    }
+    try {
       const { runWorkflowTick } = await import("@/modules/workflow/auto-tick.server");
       const result = await runWorkflowTick();
       if (result && (result.processed || result.failed || result.skipped)) console.log(`[workflow] processed ${result.processed}, failed ${result.failed}, skipped ${result.skipped}`);

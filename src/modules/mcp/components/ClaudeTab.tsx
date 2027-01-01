@@ -37,20 +37,20 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Claude reads text and pictures but cannot hear, so voice notes need the organization's own Gemini key. */
+/** Voice notes become text with the organization's own Gemini key: under the voice note in the chat, for Claude, and for the assistant. */
 function VoiceKey({ hasKey, assistantOn, onSaved }: { hasKey: boolean; assistantOn: boolean; onSaved: () => void }) {
   const save = useServerFn(saveVoiceKey);
   const [value, setValue] = useState("");
   const [removing, setRemoving] = useState(false);
   const change = useMutation({
     mutationFn: (key: string | null) => save({ data: { key } }),
-    onSuccess: (_r, key) => { setValue(""); setRemoving(false); toast.success(key ? "تم الحفظ؛ الصوتيات ستظهر لكلود كنص" : "تم حذف المفتاح"); onSaved(); },
+    onSuccess: (_r, key) => { setValue(""); setRemoving(false); toast.success(key ? "تم الحفظ؛ كل صوتية جديدة ستُكتب نصاً في المحادثة" : "تم حذف المفتاح"); onSaved(); },
     onError: (e: Error) => toast.error(e.message),
   });
   return (
     <div className="mt-4 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-2 font-medium">قراءة الرسائل الصوتية <Badge variant="secondary">{hasKey ? "تعمل" : "متوقفة"}</Badge></div>
-      <p className="mt-1 text-sm text-muted-foreground">كلود لا يسمع الصوت، فيحوّله Gemini إلى نص مرة واحدة ويُحفظ مع الرسالة. يعني هذا أن صوتيات الزبائن التي يقرؤها كلود تُرسل إلى Google. استعمل مفتاحاً مفعّلاً عليه الدفع: في الخطة المجانية تستعمل Google المحتوى لتحسين منتجاتها وقد يراجعه أشخاص. الصور لا تحتاج مفتاحاً.</p>
+      <p className="mt-1 text-sm text-muted-foreground">كل صوتية جديدة، من الزبون أو من الموظف، يكتبها Gemini نصاً فور وصولها، مرة واحدة. يظهر النص تحت الصوتية في المحادثة ويقرؤه كلود والرد الذكي. الصوتيات الأقدم من يوم تُكتب عندما يقرؤها كلود. يعني هذا أن الصوتيات تُرسل إلى Google وتُحسب على رصيد المفتاح. استعمل مفتاحاً مفعّلاً عليه الدفع: في الخطة المجانية تستعمل Google المحتوى لتحسين منتجاتها وقد يراجعه أشخاص. الصور لا تحتاج مفتاحاً.</p>
       {hasKey ? (
         removing ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">

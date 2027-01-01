@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { answer } from "../src/modules/mcp/protocol.ts";
-import { needsWriting, speechQueue, UNREADABLE, type SpeechDeps, type Voice } from "../src/modules/mcp/speech.ts";
+import { needsWriting, retryGate, speechQueue, UNREADABLE, type SpeechDeps, type Voice } from "../src/modules/mcp/speech.ts";
 import { messageText } from "../src/modules/mcp/text.ts";
 import { requestBody } from "../src/modules/ai-reply/gemini.ts";
 
@@ -92,6 +92,64 @@ test("a busy service gets a second try; a blocked or lost recording is not asked
     assert.equal(q.saved.get("a"), UNREADABLE);
     assert.equal(needsWriting(w), false);
   }
+});
+
+test("a voice note that just arrived goes ahead of a long reading of old chats", async () => {
+  const q = queue();
+  const old = Array.from({ length: 12 }, (_, i) => voice(`old${i}`));
+  const reading = q.run(old, 1000);
+  await new Promise((r) => setTimeout(r, 0));
+  await q.run([voice("new")], 0, true);
+  await q.run([voice("old11")], 0, true);
+  await reading;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(new Set(q.written).size, q.written.length, "each once");
+  assert.equal(q.written.length, 13);
+  assert.ok(q.written.indexOf("new") < 8 && q.written.indexOf("old11") < 8, q.written.join());
+});
+
+test("a voice note that keeps failing is tried less and less often", () => {
+  let now = 0;
+  const due = retryGate(() => now);
+  const tried: number[] = [];
+  for (let minute = 0; minute < 24 * 60; minute++) { now = minute * 60_000; if (due([{ id: "a" }]).length) tried.push(minute); }
+  assert.deepEqual(tried.slice(0, 5), [0, 1, 6, 21, 81]);
+  assert.ok(tried.length <= 30, String(tried.length));
+  due([]);
+  assert.equal(due([{ id: "a" }]).length, 1, "forgotten once it is no longer missing");
+});
+
+test("every minute: only the last day, only organizations with a key, each once, kept with the message", async () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const row = (name: string, more = {}) => ({ id: name, organization_id: "a", message_type: "audio", media_url: `crm-files/${name}.ogg`, media_meta: { mime_type: "audio/ogg; codecs=opus", size: 5 }, created_at: ago(5), ...more });
+  const db: any = fakeDb({
+    ai_reply_settings: [{ organization_id: "a", api_key_sealed: "k", model: "m" }, { organization_id: "b", api_key_sealed: null }],
+    msg_messages: [row("in"), row("out", { direction: "outbound" }), row("yesterday", { created_at: ago(1500) }), row("sending", { created_at: ago(0) }), row("nokey", { organization_id: "b" }), row("lost", { media_url: null }), row("pic", { message_type: "image" })],
+  });
+  db.storage = { from: () => ({ download: async (path: string) => ({ data: new Blob([path]), error: null }) }) };
+  const asked: any[] = [];
+  const given: Record<string, any> = {
+    "@/modules/ai-reply/gemini": { askGemini: async (q: any) => { asked.push(q); return { text: " بدي حبتين " }; } },
+    "@/modules/ai-reply/rules": { DEFAULT_MODEL: "gemini-3.5-flash-lite" },
+    "@/modules/integrations/secret-box.server": { openSecret: async (v: string) => v },
+    "./data.server": { db, rows: async (q: any) => (await q).data },
+    "./speech": await import("../src/modules/mcp/speech.ts"),
+    "node:util": { promisify: () => async () => ({}) },
+  };
+  const media: any = {};
+  const code = ts.transpileModule(readFileSync(new URL("modules/mcp/media.server.ts", src), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  vm.runInNewContext(code, { exports: media, Date, Map, Buffer, console, setTimeout, require: (n: string) => given[n] ?? {} });
+  assert.equal((await media.tickVoices()).started, 2);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0].media[0].mime_type, "audio/ogg");
+  const text = (name: string) => db.tables.msg_messages.find((m: any) => m.id === name).media_meta;
+  assert.deepEqual({ ...text("in") }, { mime_type: "audio/ogg; codecs=opus", size: 5, transcript: "بدي حبتين" });
+  assert.equal(text("out").transcript, "بدي حبتين");
+  for (const name of ["yesterday", "sending", "nokey"]) assert.equal(text(name).transcript, undefined, name);
+  await media.tickVoices();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(asked.length, 2, "not asked again");
 });
 
 test("the chat shows the words of a voice note and the id of what can be opened", () => {
