@@ -165,13 +165,27 @@ export function handoverText(saved: string, rows: Row[], translated?: string): s
   return translated?.trim() && !ARABIC.test(translated) ? translated.trim() : HANDOVER_ABROAD;
 }
 
+/** Rows for «جرّب البوت»: our lines there are the assistant's own and have read all that stands above them, as in a real chat. */
+export function tryRows(messages: { mine: boolean; text: string }[]): Row[] {
+  return messages.map((m, i) => ({
+    id: String(i), direction: m.mine ? "outbound" : "inbound", content: m.text, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+    ...(m.mine ? { media_meta: { ai: true, answers: messages.slice(0, i).flatMap((x, j) => (x.mine ? [] : [String(j)])) } } : {}),
+  }));
+}
+
+/** What the chat shows for a message whose content never reached us (see `readMessageText`): there is nothing in it to answer. */
+const NOT_SHOWN = /^(رسالة غير مدعومة في العرض|رسالة لم تصل كاملة) \(افتحها من واتساب\)$/;
+export const isNotShown = (r: Row) => NOT_SHOWN.test(words(r));
+
 const PICTURE = [
   /([إا]?بع[تث]|[أا]?رسل|ورج|فرج|شوف|بدي|عندك|في)\S*\s+(\S+\s+)?(ال)?(صور|فيديو)/,
   /\b(send|show|have|see)\b.*\b(photo|picture|pic|image|video)s?\b/i,
   /(foto|resim|resmi|video).*(gönder|göster|yolla|var m|atar|atın)/i,
 ];
-/** «Send me a photo of it»: the assistant can only write, so a person does it. «I sent you a photo» is not that. */
-export const asksForPicture = (rows: Row[]): boolean => rows.some((r) => !r.media_url && !/(بعت|رسلت|ارسلت|أرسلت)(ت|ل)?(ك|كم|كن|لك|لكم|لكن)\s/.test(said(r)) && PICTURE.some((p) => p.test(said(r))));
+/** A photo that is already there: «I sent you a photo», «the one in the photo». */
+const HAS_PICTURE = /(بعتت\S*|(بعت|[أا]?رسلت)(ت|ل)?(ك|كم|كن|لك|لكم|لكن))\s|[أا]?رسلت\s+(ل|إل|ال)\S+\s+(ال)?(صور|فيديو)|(^|\s)(في|ضمن)\s+ال(صور|فيديو)/g;
+/** «Send me a photo of it»: the assistant can only write, so a person does it. */
+export const asksForPicture = (rows: Row[]): boolean => rows.some((r) => !r.media_url && PICTURE.some((p) => p.test(said(r).replace(HAS_PICTURE, " . . . "))));
 
 /** The part of the chat the model reads. What still waits stands last, also when our previous answer crossed it on the way. */
 export function recent(rows: Row[]): Row[] {
@@ -279,7 +293,7 @@ export const ANSWER_SCHEMA = {
  * A person gets the chat instead when the answer spoke of a total that could not be confirmed (`sum`), or the model itself says the
  * customer asked for something it was not told (`unknown`). Seen with the real model: «we have no shop», which nobody had written.
  */
-export type Answer = { action: "reply"; message: string } | { action: "handover"; why?: "sum" | "price" | "city" | "unknown"; /** The hand-over sentence in the customer's own language. */ message?: string };
+export type Answer = { action: "reply"; message: string } | { action: "handover"; why?: "sum" | "price" | "city" | "delivery" | "unknown"; /** The hand-over sentence in the customer's own language. */ message?: string };
 
 /** Cuts at the end of a sentence (or a word) when the model wrote more than it was allowed to. */
 export function clipReply(text: string, max: number): string {
@@ -293,10 +307,11 @@ export function clipReply(text: string, max: number): string {
 }
 
 /** Said to the model once when its answer could not be used, before a person is troubled with it. */
-export const CORRECTIONS: Record<"sum" | "price" | "city" | "form", string> = {
+export const CORRECTIONS: Record<"sum" | "price" | "city" | "delivery" | "form", string> = {
   sum: "ردك السابق لم يُرسل: المجموع فيه غير واضح. اذكر مجموعاً واحداً فقط وبعملة واحدة (أسعار بعملتين: اذكرها بدون مجموع)، وضع كل ما يدخل فيه في lines (كل سعر تذكره بجانب المجموع يجب أن يكون سطراً فيه)، واكتب [[TOTAL]] مرة واحدة مكان رقمه.",
   price: "ردك السابق لم يُرسل: فيه سعر أو رقم غير موجود في تعليمات الشركة. استعمل أسعار التعليمات كما هي ولا تحسب رقماً بنفسك ولا تكرر سعراً خاطئاً ذكره الزبون. إذا كان الجواب غير موجود فحوّل.",
   city: "ردك السابق لم يُرسل: حسبت فيه التوصيل والزبون لم يذكر مدينته. احذف سطر التوصيل من lines، واذكر مجموع القطع وحدها وقل إنه بدون التوصيل واسأله لأي مدينة. فقط إذا كتب الزبون مدينته فعلاً فأبقِ التوصيل وانسخ اسمها حرفياً من كلامه في city.",
+  delivery: "ردك السابق لم يُرسل: كلامه عن التوصيل لا يطابق lines. إذا قلت «مع التوصيل» فضع في lines سطراً اسمه «توصيل» بسعره المكتوب في التعليمات لمدينة الزبون (0 إذا كان مجانياً أو مشمولاً). وإذا قلت «بدون التوصيل» فاحذف سطر التوصيل من lines.",
   form: "ردك السابق لم يكن بالشكل المطلوب. اكتبه من جديد.",
 };
 
@@ -307,13 +322,13 @@ const TOTAL_WORD = /مجموع|[إا]جمالي|toplam|total/i;
 
 /** The numbers written in a text, whatever the digits: «١٬٩٥٠», «1,950» and «1.950» are all 1950. */
 export function numbersIn(text: string): number[] {
-  const latin = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٫/g, ".");
-  return (latin.match(/\d+(?:[.,٬]\d+)*/g) ?? []).map((n) => Number(n.replace(/[.,٬](?=\d{3}(?!\d))/g, "").replace(",", ".")));
+  return (latinDigits(text).match(/\d+(?:[.,٬]\d+)*/g) ?? []).map((n) => Number(n.replace(/[.,٬](?=\d{3}(?!\d))/g, "").replace(",", ".")));
 }
 
 const THOUSANDS: [RegExp, number][] = [[/^\s*([أا]لف|آلاف|الاف|bin|k)(?!\p{L})/iu, 1e3], [/^\s*(مليون|ملايين|milyon|million)(?!\p{L})/iu, 1e6]];
 const NUMBER = /\d+(?:[.,٬]\d+)*/g;
-const latinDigits = (text: string) => text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٫/g, ".");
+/** Arabic and Persian digits as Latin ones, one sign for one sign. */
+const latinDigits = (text: string) => text.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 0xf)).replace(/٫/g, ".");
 const MONEY_AFTER = /^\s*([$₺€]|(ليرة|ليره|ليرات|ل\.?\s?[تس]|tl|try|lira|liras|دولار|دولارات|usd|dollars?|يورو|eur|euros?|ريال|درهم|دينار|جنيه|sar|aed|egp)(?!\p{L}))/iu;
 
 const CURRENCIES: [string, RegExp][] = [["TRY", /لير|ل\.?\s?ت|\btl\b|\btry\b|lira|₺/i], ["USD", /دولار|\$|usd|dol/i], ["EUR", /يورو|€|eur/i]];
@@ -344,7 +359,6 @@ export type Facts = { company: string | null; customer: string };
 function strangePrice(message: string, lines: any[], total: number | null, facts: Facts): boolean {
   if (facts.company === null) return false;
   const company = new Set(amounts(facts.company).flatMap((a) => [a.value]).concat(numbersIn(facts.company)));
-  if (!company.size) return false;
   if (lines.some((l) => l.unit_price !== 0 && !company.has(l.unit_price))) return true;
   const known = new Set([...company, ...lines.flatMap((l) => [l.unit_price, costOf(l)]), ...(total === null ? [] : [total])]);
   const said = new Set(numbersIn(facts.customer));
@@ -374,6 +388,32 @@ function guessedCity(lines: any[], city: unknown, customer: string): boolean {
 
 /** «900 without delivery (50 in Istanbul)»: the delivery price is named, and rightly not in the total. */
 const WITHOUT_DELIVERY = /(بدون|غير|قبل|من دون|دون|عدا)\s+(شامل\s+)?(سعر\s+|أجرة\s+|رسوم\s+)?(ال)?(توصيل|شحن)|(ي|ت)ضاف|kargo (hariç|dahil değil)|hariç|(without|excluding|plus|not including)\s+(the\s+)?(delivery|shipping)/i;
+
+const WITH_DELIVERY = /(مع|شامل[ةه]?|شاملاً|يشمل|تشمل)\s+(سعر\s+|أجرة\s+|رسوم\s+|تكلفة\s+)?(ال)?(توصيل|شحن)|(kargo|teslimat) dahil(?! değil)|(with|including)\s+(the\s+)?(delivery|shipping)/i;
+const NO_DELIVERY = /(بدون|من دون|دون|عدا|لا\s+(ي|ت)شمل|غير\s+شامل[ةه]?)\s+(سعر\s+|أجرة\s+|رسوم\s+|تكلفة\s+)?(ال)?(توصيل|شحن)|(kargo|teslimat) (hariç|dahil değil)|(without|excluding|not including)\s+(the\s+)?(delivery|shipping)/i;
+
+/** Does the message say this right beside the amount («900 ليرة مع التوصيل»، «المجموع مع التوصيل لاسطنبول 900»)? */
+function saidBeside(text: string, value: number, phrase: RegExp): boolean {
+  const latin = latinDigits(text);
+  return [...latin.matchAll(NUMBER)].some((m) => {
+    if (numbersIn(m[0])[0] !== value) return false;
+    const before = latin.slice(0, m.index).split(/[.؟?!\n\d]/).at(-1)!.slice(-50);
+    const after = latin.slice(m.index + m[0].length).split(/[.؟?!\n\d،,]/)[0]!.slice(0, 40);
+    return phrase.test(before) || phrase.test(after);
+  });
+}
+
+/** «900 with delivery» where the 900 is the goods alone, or «950 without delivery» where it is counted: a wrong price either way. */
+function wrongAboutDelivery(text: string, lines: any[], total: number | null): boolean {
+  if (!lines.length) return false;
+  const values = total === null ? lines.map(costOf) : [total];
+  const counted = lines.filter((l) => isDelivery(l.name));
+  return values.some((v) => {
+    const without = saidBeside(text, v, NO_DELIVERY);
+    const including = !without && saidBeside(text, v, WITH_DELIVERY);
+    return (including && !counted.length) || (without && total !== null && counted.some((l) => l.unit_price > 0));
+  });
+}
 
 /**
  * Puts the right total into the message, or gives null when it cannot vouch for it. Seen with the real model: 900 + 100 = 950,
@@ -420,6 +460,7 @@ export function parseAnswer(raw: string, maxChars: number, facts: Facts | null =
   if (!done || /\[\[|\]\]|\{\{|\}\}/.test(done.text)) return { action: "handover", why: "sum" };
   const lines = Array.isArray(value.lines) ? value.lines.filter((l: any) => Number.isFinite(l?.unit_price) && Number.isFinite(l?.quantity)) : [];
   if (facts && done.total !== null && guessedCity(lines, value.city, facts.customer)) return { action: "handover", why: "city" };
+  if (wrongAboutDelivery(done.text, lines, done.total)) return { action: "handover", why: "delivery" };
   if (facts && strangePrice(done.text, lines, done.total, facts)) return { action: "handover", why: "price" };
   // WhatsApp writes bold with one star. A little over the wished length is sent whole: half an answer can say the opposite.
   const text = done.text.replace(/\*\*(.+?)\*\*/g, "*$1*");
