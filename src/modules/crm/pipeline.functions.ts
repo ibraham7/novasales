@@ -113,7 +113,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
     const { getWorkspaceAccess, requireAnyPermission } = await import("@/platform/rbac/rbac.server");
     const { getOpportunityVisibility } = await import("@/platform/rbac/data-scope.server");
     const db = supabaseAdmin as any;
-    const { organizationId } = await getWorkspace();
+    const { organizationId, userId } = await getWorkspace();
     await requireAnyPermission(["crm.opportunities.view", "opportunities.view", "opportunities.view_department", "opportunities.view_own"]);
     const access = await getWorkspaceAccess();
     const visibility = getOpportunityVisibility(access);
@@ -135,6 +135,15 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
       if (departmentIds) q = q.in("department_id", departmentIds);
       return q;
     };
+    // The chats this person marked as unread. Theirs alone; without the table (or on an error) the board simply shows no marks.
+    const marks = (async () => {
+      try {
+        const rows = await checkedRows(db.from("chat_user_state").select("session_id").eq("organization_id", organizationId).eq("user_id", userId).eq("marked_unread", true).limit(1000));
+        return new Set<string>(rows.map((s: any) => s.session_id));
+      } catch {
+        return new Set<string>();
+      }
+    })();
     const build = (sort: string | undefined = data.sort) => {
       let q = inView("*");
       // Tickets without a value always go last, whichever way the values are sorted.
@@ -184,7 +193,8 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
         if (data.withUnread) {
           const have = new Set(out.map((o) => o.id));
           const sessions = await checkedRows(db.from("msg_sessions").select("id").eq("organization_id", organizationId).gte("unread_count", 1).limit(2000)).catch(() => [] as any[]);
-          const links = sessions.length ? await readByIds(db, "crm_opportunity_sessions", "opportunity_id,session_ref", sessions.map((x: any) => x.id), organizationId, "session_ref").catch(() => [] as any[]) : [];
+          const unread = [...new Set<string>([...sessions.map((x: any) => x.id as string), ...(await marks)])];
+          const links = unread.length ? await readByIds(db, "crm_opportunity_sessions", "opportunity_id,session_ref", unread, organizationId, "session_ref").catch(() => [] as any[]) : [];
           const wanted = [...new Set(links.map((l: any) => l.opportunity_id as string))].filter((id) => !have.has(id));
           for (let i = 0; i < wanted.length; i += 100) out.push(...(await checkedRows(build(sort).in("id", wanted.slice(i, i + 100)))));
         }
@@ -277,6 +287,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
         /* notes not installed yet */
       }
     }
+    const markedSessions = await marks;
     return rows.map(o => {
       const contact = contactsById.get(o.contact_id);
       const owner = ownersById.get(o.owner_agent_id);
@@ -292,6 +303,7 @@ export const listOpportunitiesBoard = createServerFn({ method: "GET" })
         account_label: account?.display_name || account?.identifier,
         sessions_count: linked.length,
         unread_count: linked.reduce((total, session) => total + (session.unread_count ?? 0), 0),
+        marked_unread: linked.some((session) => markedSessions.has(session.id)),
         last_message: latest?.last_message_preview, last_message_at: latest?.last_message_at,
       };
     });

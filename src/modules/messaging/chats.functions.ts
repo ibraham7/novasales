@@ -753,7 +753,7 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
     const sessions: any[] = Array.from(sessionMap.values());
 
     if (sessions.length === 0) {
-      return { primary_session_id: null, sessions: [], messages: [] };
+      return { primary_session_id: null, mark_session_id: null, sessions: [], messages: [] };
     }
 
     const sessionIds = sessions.map((s) => s.id);
@@ -821,13 +821,17 @@ export const getMergedChatForOpportunity = createServerFn({ method: "GET" })
       if (s?.path && s?.signedUrl) signedMap.set(`crm-files/${s.path}`, s.signedUrl);
     });
 
-    const primary = [...sessions].sort(
+    const newestFirst = [...sessions].sort(
       (a, b) =>
         new Date(b.last_message_at ?? 0).getTime() - new Date(a.last_message_at ?? 0).getTime(),
-    )[0];
+    );
+    const primary = newestFirst[0];
+    // «Mark as unread» goes on a chat of this very ticket: the stages board only knows those.
+    const toMark = newestFirst.find((s) => linkedIds.includes(s.id)) ?? primary;
 
     return {
       primary_session_id: primary?.id ?? null,
+      mark_session_id: toMark?.id ?? null,
       sessions: sessions.map((s) => {
         const acc: any = accMap.get(s.channel_account_id);
         return {

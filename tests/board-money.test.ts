@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatMoney, formatTotals, floatUnreadFirst, isBoardSort, parseAmount, placeInColumn, sumByCurrency } from "../src/modules/crm/board-money.ts";
+import { formatMoney, formatTotals, floatUnreadFirst, isBoardSort, isUnreadTicket, parseAmount, placeInColumn, sumByCurrency } from "../src/modules/crm/board-money.ts";
 
 test("totals are kept per currency; empty, zero and invalid values count for nothing", () => {
   const totals = sumByCurrency([{ value: 100, currency: "USD" }, { value: "250.5", currency: "USD" }, { value: 4000, currency: "TRY" }, { value: 0, currency: "USD" }, { value: null }, { value: -5, currency: "USD" }, { value: "abc" }]);
@@ -97,4 +97,10 @@ test("millions are written short, smaller amounts as before", async () => {
   assert.equal(formatMoney(2_000_000, "TRY"), "2 مليون TRY");
   assert.equal(formatMoney(12_400, "USD"), "12,400 USD");
   assert.equal(formatMoney(890.5, "USD"), "890.50 USD");
+});
+
+test("a ticket I marked as unread counts as unread: it goes up with the ones that have a new message", () => {
+  const items = [{ id: "a" }, { id: "b", marked_unread: true, last_message_at: "2026-11-21T08:00:00Z" }, { id: "c", unread_count: 1, last_message_at: "2026-11-21T09:00:00Z" }];
+  assert.deepEqual(items.map(isUnreadTicket), [false, true, true]);
+  assert.deepEqual(floatUnreadFirst(items).map((o) => o.id), ["c", "b", "a"]);
 });

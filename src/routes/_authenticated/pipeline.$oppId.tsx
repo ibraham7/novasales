@@ -83,6 +83,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMarkRead } from "@/hooks/use-mark-read";
+import { MarkUnreadButton } from "@/components/chat/mark-unread-button";
 import { lateLabel } from "@/modules/messaging/late-message";
 import { friendlySendError } from "@/modules/messaging/send-error";
 import { AlertTriangle, Archive, Merge, Trash2, Download, FileText, FileImage, FileVideo, FileAudio, File as FileIcon } from "lucide-react";
@@ -824,6 +825,7 @@ function MergedChatPane({
             <span className="text-[11px] font-medium max-w-[80px] truncate">{owner.name}</span>
           </div>
         )}
+        <MarkUnreadButton sessionId={data?.mark_session_id ?? null} sessionIds={sessionIds} />
         <Button data-tour="tk-search" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSearchOpen((v) => !v)}>
           <Search className="h-4 w-4" />
         </Button>
