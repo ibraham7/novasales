@@ -7,7 +7,12 @@
 const WHATSAPP_LISTS = new Set(["1", "2", "3"]);
 export const isOwnLabel = (id: string) => /^\d{1,10}$/.test(id) && !WHATSAPP_LISTS.has(id);
 
-export const MAX_ATTEMPTS = 5;
+/** Waits of 2, 4, 8 … minutes, never over an hour: about 20 hours in all, so an engine that is down for long loses nothing. */
+export const MAX_ATTEMPTS = 24;
+const MAX_WAIT_MINUTES = 60;
+
+/** Only this chat has a problem, not the number. */
+class UnknownChatId extends Error {}
 /** Chats changed per number in one minute, and the pause between two changes: the phone's account is never flooded. */
 export const CHATS_PER_MINUTE = 5;
 export const PAUSE_MS = 1_500;
@@ -61,7 +66,7 @@ export type ChatResult = {
  * Puts the stage's label on the chat, then takes off the labels we had put for earlier stages. A label we did not put is
  * never touched. A failure is kept with the chat and tried again later; after a few times we leave this move alone.
  */
-export async function syncChat(chat: DueChat, engine: LabelEngine, now = () => new Date()): Promise<{ row: ChatResult; failed: boolean }> {
+export async function syncChat(chat: DueChat, engine: LabelEngine, now = () => new Date()): Promise<{ row: ChatResult; failed: boolean; numberProblem?: boolean }> {
   let placed = [...chat.placed];
   let jid = chat.chat_jid ?? (/@lid$/i.test(chat.peer) ? chat.peer : null);
   const row = (rest: Partial<ChatResult>): ChatResult => ({
@@ -70,7 +75,7 @@ export async function syncChat(chat: DueChat, engine: LabelEngine, now = () => n
   });
   try {
     jid ??= await engine.hiddenId(chat.peer);
-    if (!jid) throw new Error("لم يُعرف معرّف المحادثة على الهاتف بعد");
+    if (!jid) throw new UnknownChatId("لم يُعرف معرّف المحادثة على الهاتف بعد");
     let changed = false;
     const change = async (labelId: string, on: boolean) => {
       if (changed) await engine.pause();
@@ -83,20 +88,22 @@ export async function syncChat(chat: DueChat, engine: LabelEngine, now = () => n
     return { failed: false, row: row({ handled_entry: chat.entry }) };
   } catch (error) {
     const attempts = chat.attempts + 1;
+    const numberProblem = !(error instanceof UnknownChatId);
     const last_error = (error instanceof Error ? error.message : String(error)).slice(0, 300);
-    if (attempts >= MAX_ATTEMPTS) return { failed: true, row: row({ attempts, last_error, handled_entry: chat.entry }) };
-    return { failed: true, row: row({ attempts, last_error, next_try_at: new Date(now().getTime() + 2 ** attempts * 60_000).toISOString() }) };
+    if (attempts >= MAX_ATTEMPTS) return { failed: true, numberProblem, row: row({ attempts, last_error, handled_entry: chat.entry }) };
+    return { failed: true, numberProblem, row: row({ attempts, last_error, next_try_at: new Date(now().getTime() + Math.min(2 ** attempts, MAX_WAIT_MINUTES) * 60_000).toISOString() }) };
   }
 }
 
-/** One number's chats, one after the other. Two failures in a row mean the number itself has a problem: the rest waits. */
+/** One number's chats, one after the other. Two engine failures in a row mean the number itself has a problem: the rest waits. */
 export async function syncNumber(chats: DueChat[], engine: LabelEngine, save: (row: ChatResult) => Promise<void>): Promise<{ done: number; failed: number }> {
   let done = 0, failed = 0, inARow = 0;
   for (const chat of chats) {
     if (done + failed) await engine.pause();
     const result = await syncChat(chat, engine);
     await save(result.row);
-    if (result.failed) { failed++; inARow++; } else { done++; inARow = 0; }
+    if (result.failed) failed++; else done++;
+    inARow = result.numberProblem ? inARow + 1 : 0;
     if (inARow >= 2) break;
   }
   return { done, failed };

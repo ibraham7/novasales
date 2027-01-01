@@ -97,8 +97,8 @@ export const saveStageLabels = createServerFn({ method: "POST" })
 
     if (data.names.length) await must(db.from("wa_labels").upsert(data.names.map((n) => ({ ...own, label_id: n.labelId, name: n.name, updated_at: now })), { onConflict: "channel_account_id,label_id" }));
     const changes = linkChanges(await linksOf(db, data.accountId), data.links);
-    if (changes.remove.length) await must(db.from("wa_stage_label_map").delete().eq("channel_account_id", data.accountId).in("stage_id", changes.remove));
     if (changes.set.length) await must(db.from("wa_stage_label_map").upsert(changes.set.map((l) => ({ ...own, stage_id: l.stageId, label_id: l.labelId, mapped_at: now })), { onConflict: "channel_account_id,stage_id" }));
+    if (changes.remove.length) await must(db.from("wa_stage_label_map").delete().eq("channel_account_id", data.accountId).in("stage_id", changes.remove));
     // Switching on starts from this moment: tickets already in their stage are left alone.
     const before = await db.from("wa_stage_label_settings").select("enabled").eq("channel_account_id", data.accountId).maybeSingle();
     if (before.error) throw fail(before.error);

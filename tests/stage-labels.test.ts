@@ -71,6 +71,17 @@ describe("one number", () => {
     expect(saved).toEqual(["s1", "s2"]);
     expect(r).toEqual({ done: 2, failed: 0 });
   });
+  test("customers whose id is not known yet do not hold the others back", async () => {
+    const saved: string[] = [];
+    const chats = [chat(), chat({ session_id: "s2" }), chat({ session_id: "s3", chat_jid: "3@lid" })];
+    expect(await syncNumber(chats, engine({ lid: null }).e, async (row) => void saved.push(row.session_id))).toEqual({ done: 1, failed: 2 });
+    expect(saved).toEqual(["s1", "s2", "s3"]);
+  });
+  test("the wait between tries grows to an hour, not more", async () => {
+    const now = new Date("2027-01-02T10:00:00Z");
+    const wait = async (attempts: number) => Date.parse((await syncChat(chat({ attempts }), engine({ failOn: () => true }).e, () => now)).row.next_try_at!) - now.getTime();
+    expect([await wait(0), await wait(4), await wait(5), await wait(20)].map((ms) => ms / 60_000)).toEqual([2, 32, 60, 60]);
+  });
   test("two failures in a row stop the number until the next round", async () => {
     const saved: string[] = [];
     const chats = ["s1", "s2", "s3"].map((session_id) => chat({ session_id, chat_jid: "1@lid" }));

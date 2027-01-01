@@ -113,6 +113,24 @@ assert.equal(await dueOf(fresh), undefined);
 await db.query("update msg_channel_accounts set status = 'connected' where id = $1", [ON]);
 assert.ok(await dueOf(fresh));
 
+// New moves go before retries.
+const late = await ticket(ON, B);
+await done(fresh, await dueOf(fresh), { failed: true, placed: [], attempts: 3 });
+assert.deepEqual((await due([org])).map((r) => r.session_id), [late.session, fresh.session]);
+await done(late, await dueOf(late));
+
+// The customer's two chats are joined (wa_join_chats): the label put for the one that goes is still taken off later.
+await db.exec(await readFile(new URL("../migrations/20270101120000_same_number_relink.sql", import.meta.url), "utf8"));
+const keep = await ticket(ON, A), drop = await ticket(ON, B);
+await done(keep, await dueOf(keep)); await done(drop, await dueOf(drop));
+await db.query("select wa_join_chats($1, $2, $3)", [org, keep.session, drop.session]);
+assert.deepEqual([(await dueOf(keep)).target, (await dueOf(keep)).placed.sort()], ["4", ["4", "7"]]);
+// The chat that stays had none of ours: it takes them over.
+const keep2 = await ticket(ON, C), drop2 = await ticket(ON, B);
+await done(drop2, await dueOf(drop2));
+await db.query("select wa_join_chats($1, $2, $3)", [org, keep2.session, drop2.session]);
+assert.deepEqual((await dueOf(keep2)).placed, ["7"]);
+
 // The browser can read none of it, and deleting a chat or a number takes its rows along.
 for (const t of ["wa_stage_label_settings", "wa_stage_label_map", "wa_labels", "wa_stage_label_chats"])
   for (const role of ["anon", "authenticated"]) assert.equal((await one("select has_table_privilege($1, $2, 'select') ok", [role, t])).ok, false);

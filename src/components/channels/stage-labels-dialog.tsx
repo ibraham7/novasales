@@ -20,7 +20,9 @@ export function StageLabelsDialog({ accountId, title, onClose }: { accountId: st
   const { data, error, isPending } = useQuery({
     queryKey: ["stage-labels", accountId],
     queryFn: () => load({ data: { accountId } }),
+    // Read once: a later read would wipe what the manager is typing.
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -76,7 +78,7 @@ export function StageLabelsDialog({ accountId, title, onClose }: { accountId: st
               <div className="space-y-1">
                 <Label htmlFor="stage-labels-on">تغيير الليبل على الجوال مع المرحلة</Label>
                 <p className="text-xs text-muted-foreground">
-                  عند نقل التذكرة يوضع ليبل مرحلتها على المحادثة خلال دقيقة تقريباً، ويُزال ليبل المرحلة السابقة الذي وضعه النظام. الليبلز التي وضعها الموظف بيده لا تُمس. التذاكر الموجودة في مراحلها الآن لا تتغيّر.
+                  عند نقل التذكرة يوضع ليبل مرحلتها على المحادثة خلال دقيقة تقريباً، ويُزال ليبل المرحلة السابقة الذي وضعه النظام. الليبلز الأخرى التي وضعها الموظف بيده لا تُمس. التذاكر الموجودة في مراحلها الآن لا تتغيّر.
                 </p>
               </div>
               <Switch id="stage-labels-on" checked={enabled} onCheckedChange={setEnabled} />

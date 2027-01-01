@@ -53,7 +53,7 @@ create table if not exists public.wa_stage_label_chats (
 );
 create index if not exists wa_stage_label_chats_org on public.wa_stage_label_chats (organization_id, updated_at desc);
 
--- Chats whose ticket entered a stage since the switch went on and whose label is not right yet, oldest move first.
+-- Chats whose ticket entered a stage since the switch went on and whose label is not right yet: new moves before retries, then oldest first.
 -- stage_entered_at is kept by a trigger on the tickets table, so every way of moving a ticket is covered.
 create or replace function public.wa_stage_labels_due(p_orgs uuid[], p_per_number integer)
 returns table (
@@ -61,12 +61,13 @@ returns table (
   entry timestamptz, target text, placed text[], attempts integer
 )
 language sql stable set search_path = '' as $$
-  select d.session_id, d.organization_id, d.channel_account_id, d.peer, d.chat_jid, d.entry, d.target, d.placed, d.attempts
+  select r.session_id, r.organization_id, r.channel_account_id, r.peer, r.chat_jid, r.entry, r.target, r.placed, r.attempts
+  from (
+  select d.*, row_number() over (partition by d.channel_account_id order by d.attempts, d.entry, d.session_id) as n
   from (
     select s.id as session_id, a.organization_id, a.id as channel_account_id, s.peer_identifier as peer, c.chat_jid,
       o.stage_entered_at as entry, m.label_id as target, coalesce(c.placed, '{}') as placed,
-      case when c.tried_entry = o.stage_entered_at then c.attempts else 0 end as attempts,
-      row_number() over (partition by a.id order by o.stage_entered_at, s.id) as n
+      case when c.tried_entry = o.stage_entered_at then c.attempts else 0 end as attempts
     from public.wa_stage_label_settings st
     join public.msg_channel_accounts a on a.id = st.channel_account_id and a.organization_id = st.organization_id
     join public.msg_sessions s on s.channel_account_id = a.id
@@ -85,11 +86,30 @@ language sql stable set search_path = '' as $$
       and coalesce(c.placed, '{}') <> case when m.label_id is null then '{}'::text[] else array[m.label_id] end
       and (c.next_try_at is null or c.next_try_at <= now() or c.tried_entry is distinct from o.stage_entered_at)
   ) d
-  where d.n <= greatest(p_per_number, 0)
-  order by d.entry, d.session_id
+  ) r
+  where r.n <= greatest(p_per_number, 0)
+  order by r.attempts, r.entry, r.session_id
 $$;
 revoke all on function public.wa_stage_labels_due(uuid[], integer) from public, anon, authenticated;
 grant execute on function public.wa_stage_labels_due(uuid[], integer) to service_role;
+
+-- Two chats of one customer joined into one: what we put on the phone for either stays known to the one that remains.
+create or replace function public.wa_stage_label_chats_join() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.session_id is distinct from old.session_id then
+    update public.wa_stage_label_chats k
+       set placed = (select coalesce(array_agg(distinct x), '{}') from unnest(k.placed || old.placed) x),
+           chat_jid = coalesce(k.chat_jid, old.chat_jid), handled_entry = null, updated_at = now()
+     where k.session_id = new.session_id;
+    if found then return null; end if; -- the other row goes with its chat
+  end if;
+  return new;
+end $$;
+revoke all on function public.wa_stage_label_chats_join() from public, anon, authenticated;
+drop trigger if exists wa_stage_label_chats_join on public.wa_stage_label_chats;
+create trigger wa_stage_label_chats_join before update of session_id on public.wa_stage_label_chats
+  for each row execute function public.wa_stage_label_chats_join();
 
 do $$ declare t text; begin
   foreach t in array array['wa_stage_label_settings', 'wa_stage_label_map', 'wa_labels', 'wa_stage_label_chats'] loop
