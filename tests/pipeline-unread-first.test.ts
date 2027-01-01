@@ -12,7 +12,7 @@ const source = readFileSync(new URL("../src/modules/crm/pipeline.functions.ts", 
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const STAGE = "00000000-0000-0000-0000-0000000000a1";
 
-function setup() {
+function setup(marks: any[] = []) {
   const access = { organizationId: "org-a", userId: "ali", departmentIds: [], permissions: [] };
   const opp = (id: string, extra: any = {}) => ({ id, organization_id: "org-a", stage_id: STAGE, owner_agent_id: "ali", department_id: null, contact_id: "c", deleted_at: null, ...extra });
   const db: any = fakeDb({
@@ -24,6 +24,7 @@ function setup() {
       { id: "s2", organization_id: "org-a", unread_count: 0, last_message_at: "2026-11-21T09:00:00Z", peer_identifier: "y" },
       { id: "s4", organization_id: "org-b", unread_count: 5, last_message_at: "2026-11-21T10:00:00Z", peer_identifier: "z" },
     ],
+    chat_user_state: marks,
     crm_opportunity_sessions: [
       { organization_id: "org-a", opportunity_id: "t3", session_ref: "s3", channel: "whatsapp" },
       { organization_id: "org-a", opportunity_id: "t2", session_ref: "s2", channel: "whatsapp" },
@@ -75,4 +76,13 @@ test("by last contact, a stage brings the right tickets even when they are not a
     assert.equal(ids(all), "t1,t2,t3", "never another organization's ticket");
     assert.equal(all.at(-1).id, "t1");
   }
+});
+
+test("a ticket I marked as unread comes along and carries the mark; a colleague's mark does not", async () => {
+  const mark = (user_id: string, session_id: string, organization_id = "org-a") => ({ user_id, session_id, organization_id, marked_unread: true });
+  const mine = await setup([mark("ali", "s2"), mark("ali", "s4", "org-b")])({ data: { perStage: 1, withUnread: true } });
+  assert.equal(ids(mine.filter((r: any) => r.marked_unread)), "t2");
+  assert.equal(ids(mine), "t1,t2,t3");
+  const theirs = await setup([mark("sara", "s2")])({ data: { perStage: 2, withUnread: true } });
+  assert.ok(theirs.every((r: any) => !r.marked_unread));
 });

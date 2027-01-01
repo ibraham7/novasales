@@ -119,7 +119,7 @@ const describeOrganization: ToolDef = {
       stagesOf(scope),
       ticketsOf(scope),
       rows(db.from("rbac_user_roles").select("user_id,rbac_roles!inner(name)").eq("organization_id", org.id)),
-      rows(db.from("msg_channel_accounts").select("id,display_name,identifier,status,last_inbound_at").eq("organization_id", org.id).order("display_name")),
+      rows(db.from("msg_channel_accounts").select("id,display_name,identifier,status,last_inbound_at").eq("organization_id", org.id).neq("status", "removed").order("display_name")),
     ]);
     const roleOf = new Map<string, string[]>();
     for (const r of roles) roleOf.set(r.user_id, [...(roleOf.get(r.user_id) ?? []), oneLine(r.rbac_roles?.name, 40)]);

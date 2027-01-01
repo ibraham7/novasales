@@ -239,7 +239,7 @@ const draftCampaign: ToolDef = {
     const org = scope.orgs[0]!;
     const [templates, accounts] = await Promise.all([
       rows(db.from("cmp_templates").select("id,name").eq("organization_id", org.id).order("updated_at", { ascending: false }).limit(1000)),
-      rows(db.from("msg_channel_accounts").select("id,display_name").eq("organization_id", org.id)),
+      rows(db.from("msg_channel_accounts").select("id,display_name").eq("organization_id", org.id).neq("status", "removed")),
     ]);
     const template = one(templates as { id: string; name: string }[], args.template, "قالب");
     const account = one(accounts.map((a) => ({ id: a.id as string, name: oneLine(a.display_name, 60) })), args.number, "رقم");

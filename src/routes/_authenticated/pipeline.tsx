@@ -41,7 +41,7 @@ import { TicketValueField } from "@/components/crm/ticket-value-field";
 import { ConflictsDialog, useAgentConflicts, useConflictOpportunityIds } from "@/components/pipeline-admin/conflicts-dialog";
 import { PipelineAdminDialog } from "@/components/pipeline-admin/pipeline-admin-dialog";
 import { ImportTicketsDialog } from "@/components/crm/import-tickets-dialog";
-import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, floatsUnreadFirst, isBoardSort, isContactSort, parseAmount, placeInColumn, sortByContact, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
+import { BOARD_SORT_LABELS, BOARD_SORTS, formatMoney, formatTotals, floatUnreadFirst, floatsUnreadFirst, isBoardSort, isUnreadTicket, isContactSort, parseAmount, placeInColumn, sortByContact, sortByStageEntered, sumByCurrency, type BoardSort } from "@/modules/crm/board-money";
 import { sharePercent } from "@/lib/share-percent";
 import { StageDragHandle } from "@/components/crm/stage-drag-handle";
 import { stageOrderEffect, stageOrderProblem } from "@/modules/crm/stage-order";
@@ -629,7 +629,7 @@ function PipelinePage() {
       if (!o?.id || seen.has(o.id)) return false;
       seen.add(o.id);
       if (channelFilter !== "all" && (o.channel ?? "").toLowerCase() !== channelFilter) return false;
-      if (unreadOnly && (o.unread_count ?? 0) === 0) return false;
+      if (unreadOnly && !isUnreadTicket(o)) return false;
       if (!inDateRange(o.opened_at, dateRange, dateFrom, dateTo)) return false;
       if (search.trim()) {
         const ok = matchesSearch(search, [
@@ -1342,6 +1342,9 @@ const KanbanCard = memo(function KanbanCard({
                   <Badge variant="destructive" className="text-[9px] h-4 px-1.5">
                     {opp.unread_count}
                   </Badge>
+                )}
+                {!(opp.unread_count > 0) && opp.marked_unread && (
+                  <Badge variant="destructive" className="text-[9px] h-4 px-1.5">غير مقروءة</Badge>
                 )}
                 {opp.last_message_at ? (
                   <span className="text-[10px] text-muted-foreground">

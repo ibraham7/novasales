@@ -43,7 +43,7 @@ export const getNumbersActivity = createServerFn({ method: "GET" }).handler(asyn
 
   const { readAllRows } = await import("./query.server");
   const [accounts, plugins, orgs, rules] = await Promise.all([
-    readAllRows(() => db.from("msg_channel_accounts").select("*").order("created_at", { ascending: false }).order("id")),
+    readAllRows(() => db.from("msg_channel_accounts").select("*").neq("status", "removed").order("created_at", { ascending: false }).order("id")),
     readAllRows(() => db.from("plugin_whatsapp_evolution_instances").select("id, channel_account_id, phone_number, instance_name, raw_state").order("id")),
     readAllRows(() => db.from("organizations").select("id, name").order("id")),
     loadRiskRules(),
