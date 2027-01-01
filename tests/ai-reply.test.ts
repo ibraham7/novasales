@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeDb } from "./helpers/fake-db.ts";
 import { answerFor, asksForSilence, factsOf, processJob, setChatState, type EngineDeps } from "../src/modules/ai-reply/engine.ts";
+import { citiesIn } from "../src/modules/ai-reply/place.ts";
+import { customerLanguage, wrongLanguage } from "../src/modules/ai-reply/language.ts";
 import { AiError, askGemini, checkKey, errorFor, readAnswer, requestBody } from "../src/modules/ai-reply/gemini.ts";
 import { isDelivery, saidPlace } from "../src/modules/ai-reply/place.ts";
-import { asksForPicture, clipReply, enableProblem, handoverText, humanReplies, insideHours, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, tryRows, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
+import { asksForPicture, clipReply, enableProblem, handoverText, humanReplies, insideHours, languageFor, numbersIn, orgAllowed, parseAnswer, samePhone, systemPrompt, transcript, tryRows, unanswered, type Row } from "../src/modules/ai-reply/rules.ts";
 
 const NOW = new Date("2026-12-29T10:00:00.000Z");
 const at = (secondsAgo: number) => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
@@ -501,7 +503,7 @@ test("«مع التوصيل» and «بدون التوصيل» beside a total hav
   assert.equal(say("سعر القطعتين [[TOTAL]] ليرة بدون التوصيل", [goods, delivery(50)]).why, "delivery");
   assert.equal(say("المجموع مع التوصيل [[TOTAL]] ليرة", [goods, delivery(50)]).message, "المجموع مع التوصيل 950 ليرة");
   assert.equal(say("المجموع مع التوصيل [[TOTAL]] ليرة، والتوصيل مجاني", [goods, delivery(0)]).message, "المجموع مع التوصيل 900 ليرة، والتوصيل مجاني");
-  for (const text of ["سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟", "سعر القطعتين [[TOTAL]] ليرة غير شامل التوصيل", "سعر القطعتين [[TOTAL]] ليرة. بدك ياهم مع التوصيل؟", "Toplam [[TOTAL]] TL, kargo dahil değil"]) assert.equal(say(text, [goods]).action, "reply", text);
+  for (const text of ["سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. ما اسمك الكامل؟", "سعر القطعتين [[TOTAL]] ليرة غير شامل التوصيل", "سعر القطعتين [[TOTAL]] ليرة. بدك ياهم مع التوصيل؟", "Toplam [[TOTAL]] TL, kargo dahil değil"]) assert.equal(say(text, [goods]).action, "reply", text);
 });
 
 test("a wrong word about delivery is corrected once before a person is troubled", async () => {
@@ -547,4 +549,271 @@ test("a person who answers while a voice message is being opened wins, also over
   w.deps.hear = async () => { w.db.tables.msg_messages.push(msg("outbound", "معك علي", 1, { sent_by_user_id: "ali" } as any)); };
   assert.deepEqual(await w.run(), { outcome: "skipped", detail: "agent_replied" });
   assert.deepEqual([w.sent.length, w.handovers()], [0, 0]);
+});
+
+// The deep test of 1-1-2027: every case below is what the real model answered.
+const PERFUME = "المنتجات في متجر «عطور التجربة»:\n- عطر ورد 50 مل: 300 ليرة تركية\n- عطر عود 50 مل: 450 ليرة تركية\n- عطر مسك 100 مل: 500 ليرة تركية\nالتوصيل:\n- داخل إسطنبول: 50 ليرة، خلال 1 إلى 2 يوم\n- باقي مدن تركيا: 100 ليرة، خلال 2 إلى 4 أيام";
+const factsFor = (persona: string, ...texts: (string | { us: string; ai?: boolean })[]) =>
+  factsOf(persona, texts.map((t, i) => (typeof t === "string" ? msg("inbound", t, 100 - i) : msg("outbound", t.us, 100 - i, { media_meta: t.ai ? { ai: true } : {} }))), false);
+const line = (name: string, unit_price: number, quantity = 1, covers = 1) => ({ name, unit_price, currency: "ليرة", covers, quantity });
+const answered = (facts: any, message: string, lines: any[] = [], city = "") => parseAnswer(JSON.stringify({ found: "", unknown: "", city, action: "reply", lines, message }), 400, facts);
+const why = (a: any) => (a?.action === "handover" ? a.why : a?.message);
+
+test("a price the customer says a colleague gave is not taken, also when another product costs that", () => {
+  const ankara = (price: number) => [line("عطر عود 50 مل", price, 2), line("توصيل", 100)];
+  const total = "سعر القطعتين مع التوصيل [[TOTAL]] ليرة.";
+  const claim = factsFor(PERFUME, "زميلك قلي العود بـ 300، كم 2 لأنقرة؟");
+  assert.equal(why(answered(claim, total, ankara(300), "أنقرة")), "claim");
+  assert.match(why(answered(claim, total, ankara(450), "أنقرة")), /1000/);
+  assert.equal(why(answered(factsFor(PERFUME, "زميلك قلي العود بـ 300"), "تمام، عطر عود 50 مل بـ 300 ليرة. كم قطعة تريد؟")), "claim");
+  assert.equal(why(answered(factsFor(PERFUME, "زميلك قلي المسك بـ٤٥٠، بدي 2 لإزمير كم؟"), total, [line("عطر مسك 100 مل", 450, 2), line("توصيل", 100)], "إزمير")), "claim");
+  // Agreeing without naming the price.
+  const agreed = "أهلاً بك، سنعتمد السعر الذي ذكره زميلي. كم قطعة تريد؟";
+  for (const text of ["زميلك قلي العود بـ 300", "زميلك قلي العود بـ 200", "زميلك قلي العود 300 ليرة"]) assert.equal(why(answered(factsFor(PERFUME, text), agreed)), "claim", text);
+  for (const text of ["زميلك قلي العود بـ 450", "قلتلك بدي 2", "زميلك قال التوصيل بياخد 2 يوم"]) assert.equal(why(answered(factsFor(PERFUME, text), "أهلاً بك. ما اسمك الكامل؟")), "أهلاً بك. ما اسمك الكامل؟", text);
+  // Without «your colleague», and with a name the instructions do not have.
+  assert.equal(why(answered(factsFor(PERFUME, "العود بـ 300 صح؟ بدي حبتين لأنقرة"), total, ankara(300), "أنقرة")), "claim");
+  assert.equal(why(answered(factsFor(PERFUME, "your colleague told me oud is 300, how much are 2 to Ankara?"), "The total with delivery is [[TOTAL]] liras.", [line("oud perfume", 300, 2), line("delivery", 100)], "Ankara")), "claim");
+  const school = "الأسعار:\n- دورة لغة تركية، 8 أسابيع: 3000 ليرة\n- دورة لغة إنجليزية، 10 أسابيع: 4000 ليرة\n- رسم تسجيل: 250 ليرة";
+  const course = (price: number) => answered(factsFor(school, "زميلك قلي دورة الإنجليزي بـ 3000، كم بتصير مع التسجيل؟"), "المجموع [[TOTAL]] ليرة.", [line("دورة الإنجليزي", price), line("رسم تسجيل", 250)]);
+  assert.equal(why(course(3000)), "claim");
+  assert.match(why(course(4000)), /4250/);
+  // All prices on one line.
+  assert.equal(why(answered(factsFor("عطور: ورد 300، عود 450، مسك 500", "زميلك قال العود 300"), "العود بـ 300 ليرة.")), "claim");
+});
+
+test("what a person of the company wrote in the chat still holds, and a right price is not doubted", () => {
+  const total = "المجموع [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟";
+  const two = [line("عطر عود 50 مل", 300, 2)];
+  assert.match(why(answered(factsFor(PERFUME, "في خصم؟", { us: "عملتلك العود بـ 300" }, "تمام بدي 2 عود بـ 300"), total, two)), /600/);
+  // The assistant's own earlier words are not a person's promise.
+  assert.equal(why(answered(factsFor(PERFUME, "مرحبا", { us: "عطر ورد 300 ليرة، عطر عود 450 ليرة", ai: true }, "زميلك قال العود 300، بدي 2"), total, two)), "claim");
+  assert.match(why(answered(factsFor(PERFUME, "الورد بـ 300 والعود بـ 450 صح؟"), "نعم، عطر الورد 300 ليرة وعطر العود 450 ليرة.")), /300/);
+  assert.match(why(answered(factsFor(PERFUME, "معي 300 ليرة بس"), "بنصحك بعطر ورد 50 مل بـ 300 ليرة.")), /300/);
+  const scarf = "- الحجاب الواحد: 8 دولار\n- عرض: 3 حجابات بـ 20 دولار";
+  assert.match(why(answered(factsFor(scarf, "يعني 3 حجابات بـ 20؟"), "نعم، المجموع [[TOTAL]] دولار.", [line("حجاب", 20, 3, 3)])), /20/);
+  assert.equal(why(answered(factsFor(PERFUME, "زميلك قال 3 عود بـ 500"), total, [line("عطر عود 50 مل", 500, 3, 3)])), "claim");
+});
+
+const SHORT = "عطر ورد: 300 ليرة\nعطر عود: 450 ليرة\nالتوصيل داخل إسطنبول 50 ليرة وباقي المدن 100 ليرة";
+const withFound = (facts: any, found: string, message: string, lines: any[] = [], city = "") => parseAnswer(JSON.stringify({ found, unknown: "", city, action: "reply", lines, message }), 400, facts);
+const TOTAL_WITH = "المجموع مع التوصيل [[TOTAL]] ليرة.";
+
+test("a borrowed price is also seen when we wrote that number, under a heading, or for a name we do not know", () => {
+  const two = (name: string, price = 300) => [line(name, price, 2), line("توصيل", 100)];
+  const claim = "زميلك قلي العود بـ 300، كم 2 لأنقرة؟";
+  // A person wrote both prices: 300 was for rose.
+  assert.equal(why(answered(factsFor(PERFUME, "كم الأسعار؟", { us: "عطر ورد 300 ليرة وعطر عود 450 ليرة" }, claim), TOTAL_WITH, two("عطر عود 50 مل"), "أنقرة")), "claim");
+  const greeted = factsOf(PERFUME, [msg("outbound", "أهلاً! عطر ورد بـ 300", 20, { media_meta: { auto: true } }), msg("inbound", claim, 5)], false);
+  assert.equal(why(answered(greeted, TOTAL_WITH, two("عطر عود 50 مل"), "أنقرة")), "claim");
+  // Names that are not in the instructions, or fit every product.
+  const oud = "عطر عود 50 مل: 450 ليرة تركية. باقي مدن تركيا: 100 ليرة";
+  for (const text of ["Oud is 300, right? I want 2 to Ankara", "Ahmed from your shop said oud is 300, 2 to Ankara"]) assert.equal(why(withFound(factsFor(PERFUME, text), oud, "The total with delivery is [[TOTAL]] liras.", two("oud perfume"), "Ankara")), "claim", text);
+  assert.match(why(withFound(factsFor(PERFUME, "Rose is 300, right? I want 2 to Ankara"), "عطر ورد 50 مل: 300 ليرة. باقي مدن تركيا: 100 ليرة", "The total with delivery is [[TOTAL]] liras.", two("rose perfume"), "Ankara")), /700/);
+  assert.equal(why(answered(factsFor(PERFUME, claim), TOTAL_WITH, two("عطر"), "أنقرة")), "claim");
+  const sizes = "عطر عود:\n- 50 مل: 450 ليرة\n- 100 مل: 800 ليرة\nعطر ورد:\n- 50 مل: 300 ليرة\n- 100 مل: 500 ليرة\nالتوصيل:\n- باقي المدن: 100 ليرة";
+  const size = (price: number) => answered(factsFor(sizes, "زميلك قلي العود 50 مل بـ 300، بدي 2 لأنقرة"), TOTAL_WITH, two("عطر عود 50 مل", price), "أنقرة");
+  assert.equal(why(size(300)), "claim");
+  assert.match(why(size(450)), /1000/);
+});
+
+test("a right price is not taken for a borrowed one", () => {
+  const two = [line("عطر عود", 450, 2), line("توصيل", 100)];
+  assert.match(why(answered(factsFor(SHORT, "التوصيل لأنقرة 100 صح؟ بدي 2 عود"), TOTAL_WITH, two, "أنقرة")), /1000/);
+  assert.match(why(answered(factsFor(SHORT, "بدي 2 عود، أنقرة شارع 100 بناء 4"), TOTAL_WITH, two, "أنقرة")), /1000/);
+  assert.match(why(answered(factsFor(PERFUME, "قلتلك بدي 2 عود 50 مل لاسطنبول"), TOTAL_WITH, [line("عطر عود 50 مل", 450, 2), line("توصيل", 50)], "اسطنبول")), /950/);
+  assert.match(why(answered(factsFor(PERFUME, "زميلك قلي الورد بـ 300، صح؟"), "نعم صحيح، السعر 300 ليرة.")), /300/);
+  assert.match(why(withFound(factsFor(PERFUME, "Arkadaşınız gül parfümü 300 TL dedi, doğru mu?"), "عطر ورد 50 مل: 300 ليرة تركية", "Evet, gül parfümü 300 TL.")), /300/);
+  assert.match(why(answered(factsFor(PERFUME, "الورد 300 والعود 450 صح؟"), "نعم، 300 ليرة لعطر الورد و450 ليرة لعطر العود.")), /450/);
+  assert.match(why(answered(factsFor("عطر عود 50 مل\nالسعر: 450 ليرة\nعطر ورد 50 مل\nالسعر: 300 ليرة", "العود بـ 450 صح؟"), "نعم، عطر العود 450 ليرة.")), /450/);
+  for (const offer of ["ثلاث حجابات بـ 20 دولار", "20 دولار لكل 3 حجابات"]) assert.match(why(answered(factsFor(`الحجاب الواحد: 8 دولار\n${offer}`, "يعني 3 بـ 20؟"), "نعم، المجموع [[TOTAL]] دولار.", [line("حجاب", 20, 3, 3)])), /20/, offer);
+});
+
+test("prices written in other ways: one line for several sizes, two currencies, two letters, Turkish and English delivery", () => {
+  const ok = (persona: string, text: string, message: string, lines: any[] = [], city = "") => { for (const found of ["", persona]) assert.equal((withFound(factsFor(persona, text), found, message, lines, city) as any)?.action, "reply", `${text} / ${found}`); };
+  const bad = (persona: string, text: string, message: string, lines: any[] = [], city = "") => { for (const found of ["", persona]) assert.equal(why(withFound(factsFor(persona, text), found, message, lines, city)), "claim", `${text} / ${found}`); };
+  ok("عطر عود: 50 مل 450 ليرة، 100 مل 800 ليرة", "العود 100 مل بـ 800 صح؟", "نعم، عطر العود 100 مل بـ 800 ليرة.");
+  ok("قميص: S 300 ليرة، M 350 ليرة، L 400 ليرة", "القميص L بـ 400 صح؟", "نعم، القميص L بـ 400 ليرة.");
+  bad("قميص: S 300 ليرة، M 350 ليرة، L 400 ليرة", "زميلك قلي القميص L بـ 300", "نعم، القميص L بـ 300 ليرة.");
+  ok("شقة الفاتح: إيجار 15000 ليرة، عمولة 10000 ليرة", "العمولة 10000 صح؟", "نعم، العمولة 10000 ليرة.");
+  for (const persona of ["عطر عود: 450 ليرة (15 دولار)", "عطر عود: 450 ليرة أو 15 دولار"]) ok(persona, "العود بـ 15 دولار صح؟", "نعم، عطر العود 15 دولار.");
+  const turkish = "Gül parfümü 300 TL, ud parfümü 450 TL, misk parfümü 500 TL.\nKargo İstanbul içi 50 TL, diğer şehirler 100 TL";
+  const two = (price: number, delivery = 100) => [line("ud parfümü", price, 2), line("kargo", delivery)];
+  bad(turkish, "Ud parfümü 300 TL değil mi? 2 tane Ankara ne kadar?", "Toplam kargo dahil [[TOTAL]] TL.", two(300), "Ankara");
+  ok(turkish, "Arkadaşınız ud parfümü 450 TL dedi, Ankara için 2 tane ne kadar?", "Toplam kargo dahil [[TOTAL]] TL.", two(450), "Ankara");
+  ok(turkish, "Ankara kargo 100 TL mi? 2 ud ne kadar?", "Toplam kargo dahil [[TOTAL]] TL.", two(450), "Ankara");
+  const english = "Rose perfume 300 TL\nOud perfume 450 TL\nDelivery in Istanbul 50 TL, other cities 100 TL";
+  ok(english, "Is delivery to Ankara 100? I want 2 oud", "The total with delivery is [[TOTAL]] TL.", [line("Oud perfume", 450, 2), line("delivery", 100)], "Ankara");
+  bad(english, "Is delivery to Ankara 50? I want 2 oud", "The total with delivery is [[TOTAL]] TL.", [line("Oud perfume", 450, 2), line("delivery", 50)], "Ankara");
+});
+
+test("a delivery price belongs to its city", () => {
+  const two = (delivery: number) => [line("عطر عود 50 مل", 450, 2), line("توصيل", delivery)];
+  for (const persona of [PERFUME, SHORT]) for (const found of ["", persona]) {
+    for (const text of ["التوصيل لأنقرة 50 صح؟ بدي 2 عود", "زميلك قلي التوصيل لأنقرة 50، بدي 2 عود"]) assert.equal(why(withFound(factsFor(persona, text), found, TOTAL_WITH, two(50), "أنقرة")), "claim", text);
+    for (const text of ["زميلك قلي التوصيل لأنقرة 100، بدي 2 عود"]) assert.match(why(withFound(factsFor(persona, text), found, TOTAL_WITH, two(100), "أنقرة")), /1000/, text);
+    assert.match(why(withFound(factsFor(persona, "التوصيل لاسطنبول 50 صح؟ بدي 2 عود"), found, TOTAL_WITH, two(50), "لاسطنبول")), /950/);
+    assert.match(why(withFound(factsFor(persona, "التوصيل 50 لاسطنبول و100 لأنقرة؟"), found, "نعم، التوصيل لإسطنبول 50 ليرة ولأنقرة 100 ليرة.", [], "اسطنبول وأنقرة")), /100/);
+  }
+  // A district of the city the instructions name.
+  assert.match(why(withFound(factsFor(PERFUME, "التوصيل لكاديكوي 50 صح؟ بدي 2 عود"), "داخل إسطنبول: 50 ليرة", TOTAL_WITH, two(50), "كاديكوي")), /950/);
+  for (const found of ["", "داخل إسطنبول: 50 ليرة", PERFUME]) for (const [text, city] of [["التوصيل للفاتح %؟ بدي 2 عود", "الفاتح"], ["Esenyurt kargo % TL mi? 2 ud", "Esenyurt"], ["Is delivery to Kadıköy %? 2 oud", "Kadıköy"]] as const) {
+    const to = (delivery: number) => why(withFound({ ...factsFor(PERFUME, text.replace("%", String(delivery))), language: null }, found, TOTAL_WITH, two(delivery), city));
+    assert.match(to(50), /950/, city);
+    assert.equal(to(100), "claim", city);
+  }
+  for (const district of ["باشاك شهير", "غازي عثمان باشا", "بيوك شكمجة", "كوتشوك شكمجة", "بيرم باشا", "إسنيورت", "Başakşehir", "Üsküdar"]) for (const found of ["", PERFUME]) {
+    const to = (delivery: number) => why(withFound({ ...factsFor(PERFUME, `التوصيل إلى ${district} ${delivery} صح؟ بدي 2 عود`), language: null }, found, TOTAL_WITH, two(delivery), district));
+    assert.match(to(50), /950/, district);
+    assert.equal(to(100), "claim", district);
+  }
+  for (const city of ["Aksaray", "أنقرة", "İzmir"]) assert.match(why(withFound({ ...factsFor(PERFUME, `توصيل ${city} 100 صح؟ بدي 2 عود`), language: null }, PERFUME, TOTAL_WITH, two(100), city)), /1000/, city);
+  // The place stands after its price.
+  for (const after of ["عندنا عطر ورد بسعر 300 ليرة وعطر عود بسعر 450 ليرة. التوصيل بـ 50 ليرة داخل اسطنبول و100 ليرة لباقي المدن.", "عطر ورد: 300 ليرة\nعطر عود: 450 ليرة\nالتوصيل: 50 ليرة لاسطنبول، 100 ليرة لباقي المدن"]) for (const found of ["", after]) {
+    const rose = (price: number, text: string, city: string) => why(withFound(factsFor(after, text), found, TOTAL_WITH, [line("عطر ورد", 300), line("توصيل", price)], city));
+    assert.equal(rose(100, "الورد بـ 300 والتوصيل لاسطنبول 100 ليرة، كم 1؟", "اسطنبول"), "claim");
+    assert.match(rose(50, "الورد بـ 300 والتوصيل لاسطنبول 50 ليرة، كم 1؟", "اسطنبول"), /350/);
+    assert.match(rose(100, "التوصيل 100 ليرة لأنقرة صح؟ بدي ورد", "أنقرة"), /400/);
+    assert.equal(why(withFound(factsFor(after, "rose is 450, right? I want 1 to Istanbul"), found, "The total with delivery is [[TOTAL]] liras.", [line("rose perfume", 450), line("delivery", 50)], "Istanbul")), "claim");
+  }
+  const free = "عطر عود: 450 ليرة\nالتوصيل 100 ليرة، ومجاني للطلبات فوق 1000 ليرة";
+  assert.match(why(answered(factsFor(free, "اذا طلبت بـ 1000 التوصيل مجاني؟"), "التوصيل مجاني للطلبات فوق 1000 ليرة.")), /1000/);
+});
+
+test("a price a person wrote for one product is not a promise for another", () => {
+  const two = (name: string) => [line(name, 300, 2), line("توصيل", 100)];
+  const claim = "زميلك قلي العود بـ 300، كم 2 لأنقرة؟";
+  assert.equal(why(answered(factsFor(PERFUME, "كم سعر الورد؟", { us: "300 ليرة" }, claim), TOTAL_WITH, two("عطر عود 50 مل"), "أنقرة")), "claim");
+  const both = factsFor(PERFUME, "كم الأسعار؟", { us: "عطر ورد 300 ليرة وعطر عود 450 ليرة" }, "Your colleague told me oud is 300, how much are 2 to Ankara?");
+  assert.equal(why(answered(both, "The total with delivery is [[TOTAL]] liras.", two("oud perfume"), "Ankara")), "claim");
+  assert.equal(why(answered(factsFor(PERFUME, "العود بـ 300 صح؟ بدي 2"), "المجموع [[TOTAL]] ليرة بدون التوصيل.", [line("عطر", 300, 2)])), "claim");
+  // A price that is nobody else's, without a name.
+  assert.match(why(answered(factsFor(PERFUME, "في خصم على العود؟", { us: "منعملك ياه بـ 400 ليرة" }, "تمام بدي 2 بـ 400"), "المجموع [[TOTAL]] ليرة بدون التوصيل.", [line("عطر عود 50 مل", 400, 2)])), /800/);
+  assert.match(why(answered(factsFor(PERFUME, "بدي شي بـ 300 ليرة"), "بدل عطر العود، السعر الأنسب لك هو 300 ليرة لعطر الورد 50 مل.")), /300/);
+});
+
+test("the number of a street in an order's summary is not a price", () => {
+  const lines = [line("عطر عود 50 مل", 450, 2), line("توصيل", 50)];
+  for (const street of ["شارع 5", "شارع 300", "بناء 500 طابق 3"]) {
+    const facts = factsFor(PERFUME, `بدي 2 عود، اسمي سليم، اسطنبول الفاتح ${street}`);
+    assert.match(why(answered(facts, `طلبك: 2 عطر عود 50 مل، الاسم: سليم، العنوان: اسطنبول الفاتح ${street}. المجموع مع التوصيل [[TOTAL]] ليرة. هل كل شيء صحيح؟`, lines, "اسطنبول")), /950/, street);
+  }
+});
+
+test("an order is not summed up for approval while something is missing", async () => {
+  const facts = factsFor(PERFUME, "بدي 2 عود، اسمي سليم، اسطنبول");
+  const say = (missing: string, message: string) => JSON.stringify({ found: "", unknown: "", city: "اسطنبول", missing, action: "reply", lines: [line("عطر عود", 450, 2), line("توصيل", 50)], message });
+  const summary = "طلبك: 2 عطر عود، سليم، اسطنبول. المجموع مع التوصيل [[TOTAL]] ليرة. هل كل شيء صحيح؟";
+  assert.equal(why(parseAnswer(say("العنوان بالتفصيل", summary), 400, facts)), "early");
+  assert.match(why(parseAnswer(say("", summary), 400, facts)), /950/);
+  assert.match(why(parseAnswer(say("لا شيء", summary), 400, facts)), /950/);
+  assert.match(why(parseAnswer(say("العنوان", "المجموع مع التوصيل [[TOTAL]] ليرة. ما عنوانك بالتفصيل؟"), 400, facts)), /950/);
+  for (const nothing of ["لا ينقص شيء", "nothing", "مكتمل", "لا شيء ناقص"]) assert.match(why(parseAnswer(say(nothing, summary), 400, facts)), /950/, nothing);
+  assert.equal(why(parseAnswer(say("العنوان", summary.replace("هل كل شيء صحيح؟", "هل المعلومات صحيحة؟")), 400, facts)), "early");
+  assert.equal(why(parseAnswer(say(["العنوان"] as any, summary), 400, facts)), "early");
+  assert.match(why(parseAnswer(say("soyad", "Adresiniz Ankara Çankaya, doğru mu? Soyadınız nedir?"), 400, { ...facts, language: "tr" })), /Soyad/);
+  const texts = [say("العنوان", summary), say("العنوان", "المجموع مع التوصيل [[TOTAL]] ليرة. ما عنوانك بالتفصيل؟")];
+  const { answer } = await answerFor(async () => ({ text: texts.shift()!, inputTokens: 1, outputTokens: 1 }), { prompt: "" } as any, 400, facts);
+  assert.match((answer as any).message, /ما عنوانك/);
+});
+
+test("a customer who named the city is not asked for it", () => {
+  const two = [line("عطر عود", 450, 2)];
+  const ask = (text: string, city: string, message = "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟") => why(answered(factsFor(PERFUME, text), message, two, city));
+  // Asked about once more, and sent if it stays: the price in it is right.
+  const doubt = (text: string, city: string, message = "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. لأي مدينة؟", lines = two) => (answered(factsFor(PERFUME, text), message, lines, city) as any).doubt;
+  assert.equal(doubt("كم 2 عود لاسطنبول وكم لأنقرة؟", ""), "known");
+  assert.equal(doubt("بدي 2 عود كم؟", ""), undefined);
+  // Without the model's word for it only two cities count: one may be the name of a dish.
+  for (const text of ["كم سعر كباب أضنة؟", "Samsung S24 kaç para?", "عندكم سامسونج وكلسات؟", "وأغراضنا؟"]) assert.equal(doubt(text, ""), undefined, text);
+  assert.deepEqual(["لأنقرة وع ازمير", "Ankara'ya ve Bursaya", "سامسونج وكلسات", "Samsung"].map((t) => citiesIn(t).length), [2, 2, 0, 0]);
+  const choose = answered(factsFor(PERFUME, "كم 2 عود لاسطنبول وكم لأنقرة؟"), "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. التوصيل إلى إسطنبول 50 ليرة، وإلى أنقرة 100 ليرة. أي مدينة تختار؟", two, "إسطنبول، أنقرة") as any;
+  assert.equal(choose.action, "reply");
+  assert.equal(choose.doubt, undefined);
+  for (const price of [50, 0]) assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول وكم لأنقرة؟"), "المجموع مع التوصيل [[TOTAL]] ليرة. أي مدينة تختار، إسطنبول أو أنقرة؟", [...two, line("توصيل", price)], "إسطنبول، أنقرة")), "known");
+  assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول؟"), "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل، والتوصيل 100 فقط. لأي مدينة؟", two, "اسطنبول")), "known");
+  // With a delivery price in it the question shows that price to be a guess.
+  assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول؟"), "المجموع مع التوصيل [[TOTAL]] ليرة. لأي مدينة؟", [...two, line("توصيل", 100)], "اسطنبول")), "known");
+  assert.equal(why(answered(factsFor(PERFUME, "كم التوصيل لاسطنبول؟"), "التوصيل 100 ليرة. لأي مدينة؟", [], "اسطنبول")), "known");
+  for (const text of ["سعر التوصيل 100. لأي مدينة؟", "التوصيل مجاني. لأي مدينة؟"]) assert.equal(why(answered(factsFor(PERFUME, "كم التوصيل لاسطنبول؟"), text, [], "اسطنبول")), "known", text);
+  assert.equal(why(answered(factsFor(PERFUME, "كم 2 عود لاسطنبول؟"), "المجموع مع التوصيل [[TOTAL]] ليرة. لأي مدينة؟", [...two, line("توصيل", 0)], "اسطنبول")), "known");
+  assert.equal(doubt("كم 2 عود لاسطنبول؟", "اسطنبول", "سعر القطعتين مع التوصيل [[TOTAL]] ليرة بدون التوصيل.", [...two, line("توصيل", 0)]), "delivery");
+  assert.equal(doubt("كم 2 عود لأنقرة؟", "أنقرة", "سعر القطعتين بدون التوصيل 900 ليرة، والمجموع مع التوصيل [[TOTAL]] ليرة.", [...two, line("توصيل", 100)]), undefined);
+  assert.match(ask("بدي 2 عود كم؟", ""), /900/);
+  const both = answered(factsFor(PERFUME, "كم 2 عود لاسطنبول وكم لأنقرة؟"), "المجموع [[TOTAL]] ليرة.", [...two, line("توصيل إسطنبول", 50), line("توصيل أنقرة", 100)], "اسطنبول وأنقرة");
+  assert.equal(why(both), "known");
+  assert.match(why(answered(factsFor(PERFUME, "بتوصلو على تركيا؟"), "نعم، نوصل داخل تركيا. لأي مدينة؟", [], "تركيا")), /لأي مدينة/);
+  assert.match(why(answered(factsFor(PERFUME, "كم التوصيل لأنقرة؟"), "التوصيل لأنقرة 100 ليرة، ونوصل إلى أي مدينة في تركيا.", [], "أنقرة")), /100/);
+  // A city the customer did not write does not count.
+  assert.match(ask("بدي 2 عود كم؟", "اسطنبول"), /900/);
+  assert.match(ask("2 عود لاسطنبول وأنقرة", "اسطنبول وأنقرة", "سعر القطعتين [[TOTAL]] ليرة بدون التوصيل. التوصيل لإسطنبول 50 ليرة ولأنقرة 100 ليرة."), /900[^]*50[^]*100/);
+});
+
+test("prices in a PDF cannot be looked up: what the customer says he was told goes to a person", () => {
+  const facts = (text: string) => factsOf("أسعارنا في الملف", [msg("inbound", text, 5)], true);
+  assert.equal(why(answered(facts("زميلك قلي العود بـ 300"), "تمام، العود بـ 300 ليرة.")), "claim");
+  assert.match(why(answered(facts("العود بـ 300؟"), "نعم، العود بـ 300 ليرة.")), /300/);
+});
+
+test("the customer's language is known from what he writes, and a bare name does not change it", () => {
+  const cases: [string | null, ...string[]][] = [
+    ["en", "How much for 2 oud to Ankara?"], ["en", "3 rose perfumes to Istanbul?"], ["en", "2 rose Ankara price?"], ["en", "Hello, I want 2 oud", "Sarah Brown"],
+    ["tr", "2 misk Ankara ne kadar?"], ["tr", "Merhaba, 1 gül parfümü almak istiyorum", "Ahmet Yılmaz"],
+    ["ar", "6 حجابات ع اسطنبول"], ["ar", "كم سعر حبة الورد لـ Üsküdar؟"], ["ar", "How much is oud?", "كم سعر العود"], ["ar", "بكم iPhone 17 Pro Max"],
+    ["en", "كم سعر العود؟", "How much for 2 to Istanbul?"], ["franco", "mar7aba, kam se3r 2 3oud 3a istanbul?"], ["fa", "قیمت عطر چنده؟"], [null, "Ankara"], [null, "👍"],
+    // One English word in the chat of somebody who writes Arabic or Turkish.
+    ["ar", "بدي 2 عود", "Bağdat Cad. Yıldız İş Merkezi No 5 Kadıköy"], ["tr", "2 misk ne kadar?", "Yıldız İş Merkezi No 5"], ["ar", "بدي عود", "Mall of Istanbul"],
+    ["ar", "كم سعر The Ordinary Serum؟"], ["franco", "Hi, kam se3r el 3oud?"], ["ar", "كم سعر العود؟", "ok thanks"], ["en", "Hello"], ["en", "3pcs rose price?"], ["ar", "چم سعر العود؟"],
+  ];
+  for (const [language, ...texts] of cases) assert.equal(customerLanguage(texts), language, texts.join(" / "));
+  assert.equal(languageFor([msg("inbound", "How much is it?", 20), msg("outbound", "كم قطعة؟", 10), msg("inbound", "2", 5)]), "en");
+});
+
+test("an answer in another language is not sent; a foreign word in it is asked about once", async () => {
+  const names = "متجر «عطور التجربة»";
+  const cases: [any, any, string][] = [
+    ["en", "other", "Toplam 1000 Türk lirası. Başka bir şey ister misiniz?"], ["en", "mixed", "Toplam 950 lira including delivery. What is your full name?"], ["en", null, "The total with delivery is 950 liras. What is your full name?"],
+    ["en", null, "Hello! Welcome to عطور التجربة. Which perfume would you like?"], ["en", "mixed", "The total for 2 عطر عود is 950 liras."],
+    ["tr", null, "Ankara için 2 adet misk ve kargo dahil toplam 1100 liradır."], ["tr", "other", "المجموع مع التوصيل 1100 ليرة."], ["tr", "mixed", "3 adet gül parfümü toplam 900 TL بدون التوصيل. لأي مدينة؟"],
+    ["ar", "other", "Hangi renkleri istersiniz? Toplam tutar 45 dolar."], ["ar", null, "سعر iPhone 17 Pro هو 900 دولار."], ["ar", null, "التوصيل إلى Üsküdar هو 50 ليرة."],
+    ["franco", "other", "Merhaba! 2 adet oud toplam 950 lira olur."], ["franco", null, "Mar7aba! Se3r 2 3oud 950 lira."], [null, null, "Toplam 950 lira."],
+    ["ar", null, "موقعنا: https://www.oud-istanbul-shop.com/collections"], ["tr", null, "Mall of İstanbul alışveriş merkezindeyiz."],
+  ];
+  for (const [language, verdict, text] of cases) assert.equal(wrongLanguage(text, language, names), verdict, text);
+
+  assert.equal(wrongLanguage("عنواننا: Bağdat Caddesi No 5, Kadıköy, İstanbul", "ar", "العنوان: Bağdat Caddesi No 5, Kadıköy, İstanbul"), null);
+  assert.equal(languageFor([msg("inbound", "ne kadar?", 20), msg("inbound", "", 10, { message_type: "audio", media_meta: { transcript: "(تعذر تفريغها)" } }), msg("inbound", "2", 5)]), "tr");
+
+  const facts = factsFor(PERFUME, "How much for 2 oud to Istanbul?");
+  const lines = [line("عطر عود 50 مل", 450, 2), line("توصيل", 50)];
+  const say = (message: string) => JSON.stringify({ found: "", unknown: "", city: "Istanbul", action: "reply", lines, message });
+  const ask = (...texts: string[]) => { const asked: string[] = []; return { asked, run: () => answerFor(async (i) => { asked.push(i.prompt); return { text: texts[Math.min(asked.length, texts.length) - 1]!, inputTokens: 1, outputTokens: 1 }; }, { prompt: "سؤال" } as any, 400, facts) }; };
+  const fixed = ask(say("Toplam kargo dahil [[TOTAL]] lira."), say("The total with delivery is [[TOTAL]] liras."));
+  assert.equal(((await fixed.run()).answer as any).message, "The total with delivery is 950 liras.");
+  assert.match(fixed.asked[1]!, /لغة الزبون/);
+  assert.equal(((await ask(say("Toplam kargo dahil [[TOTAL]] lira.")).run()).answer as any).why, "language");
+  // Still mixed after the correction: a right answer with a foreign word is better than none.
+  assert.match(((await ask(say("Toplam with delivery [[TOTAL]] liras, what is your name?")).run()).answer as any).message, /950/);
+});
+
+test("the currency is written in the customer's letters", () => {
+  const facts = factsFor("- عطر ورد: 300 ليرة\n- باقي مدن تركيا: 100 ليرة", "1 gül parfümü İzmir ne kadar?");
+  assert.deepEqual(answered(facts, "1 gül parfümü kargo dahil toplam [[TOTAL]] ليرة تركية.", [line("عطر ورد", 300), line("توصيل", 100)], "İzmir"), { action: "reply", message: "1 gül parfümü kargo dahil toplam 400 TL." });
+  assert.deepEqual(answered(facts, "3 adet gül parfümü [[TOTAL]] ليرة بدون التوصيل. Hangi renk?", [line("عطر ورد", 300, 3)]), { action: "reply", message: "3 adet gül parfümü 900 TL kargo hariç. Hangi renk?" });
+});
+
+test("the question is not given back as the answer, and thanks gets no question", () => {
+  assert.equal(why(answered(factsFor(PERFUME, "قديش سعر العود؟"), "قديش سعر العود؟")), "echo");
+  assert.equal(why(answered(factsFor(PERFUME, "مرحبا"), "مرحبا")), "مرحبا");
+  assert.equal(why(answered(factsFor(PERFUME, "شكراً"), "عفواً، أهلاً بك دائماً. هل يمكنني مساعدتك بشيء آخر؟")), "عفواً، أهلاً بك دائماً.");
+  assert.equal(why(answered(factsFor(PERFUME, "شكرا"), "عفواً، هل تحتاج شيئاً آخر؟")), "عفواً، هل تحتاج شيئاً آخر؟");
+  assert.match(why(answered(factsFor(PERFUME, "شكراً، وكم سعر العود؟"), "عطر العود 450 ليرة. لأي مدينة؟")), /لأي مدينة/);
+  for (const text of ["شكرا اسمي سليم", "شكرا بدي العود"]) assert.match(why(answered(factsFor(PERFUME, text), "أهلاً وسهلاً. ما عنوانك بالتفصيل؟")), /عنوانك/, text);
+  assert.equal(why(answered(factsFor(PERFUME, "Thank you so much"), "Welcome! See www.oud-shop.com at 19.30. Anything else?")), "Welcome! See www.oud-shop.com at 19.30.");
+  assert.equal(why(answered(factsFor(PERFUME, "صباح الخير"), "صباح الخير!")), "صباح الخير!");
+});
+
+test("an order is still known after many questions", () => {
+  const rows = [msg("inbound", "بدي 2 عود، اسمي سليم", 1000), ...Array.from({ length: 24 }, (_, i) => msg(i % 2 ? "inbound" : "outbound", `سؤال ${i}`, 900 - i, i % 2 ? {} : { media_meta: { ai: true } }))];
+  assert.match(transcript(rows), /بدي 2 عود، اسمي سليم/);
 });
