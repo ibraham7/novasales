@@ -5,6 +5,7 @@
  * remainder equally). Optionally the agent's welcome message is queued, to go out slowly from the agent's own number.
  * The database and the effects are passed in, so this is tested without Supabase.
  */
+import { skipTriggerEvents } from "../workflow/skip-events.ts";
 import { enqueueSends, DEFAULT_REDISTRIBUTE_TEMPLATE } from "./redistribute-send-core.ts";
 
 export type AutoAssignSettings = {
@@ -110,6 +111,15 @@ export type AssignSummary = { assigned: number; queuedMessages: number; noAgents
 
 const iso = (d: Date) => d.toISOString();
 
+async function openedLate(db: any, organizationId: string, ticketId: string): Promise<boolean> {
+  const { data: links, error: linksError } = await db.from("crm_opportunity_sessions").select("session_ref").eq("organization_id", organizationId).eq("opportunity_id", ticketId);
+  if (linksError) return true; // Not known: better no message than a wrong one.
+  const sessions = ((links ?? []) as { session_ref: string }[]).map((l) => l.session_ref);
+  if (!sessions.length) return false;
+  const { data, error } = await db.from("msg_messages").select("id").eq("organization_id", organizationId).in("session_id", sessions).eq("media_meta->>caught_up", "true").limit(1);
+  return Boolean(error || data?.length);
+}
+
 export async function assignNewTickets(db: any, organizationId: string, settings: AutoAssignSettings, deps: AssignDeps): Promise<AssignSummary> {
   const out: AssignSummary = { assigned: 0, queuedMessages: 0, noAgents: false };
   if (!settings.enabled || !settings.enabledAt) return out;
@@ -152,9 +162,13 @@ export async function assignNewTickets(db: any, organizationId: string, settings
     counts[to] = (counts[to] ?? 0) + 1;
     out.assigned++;
     await db.from("crm_auto_assign_log").insert({ organization_id: organizationId, opportunity_id: t.id, to_user_id: to, mode: settings.mode, created_at: iso(now) });
-    await db.from("domain_events").insert({ organization_id: organizationId, event_type: "crm.opportunity.assigned", aggregate_type: "opportunity", aggregate_id: t.id, payload: { opportunity_id: t.id, to_user_id: to, source: "auto_assign", mode: settings.mode } });
+    // A ticket opened from an old message (the number was unlinked when it was written): the agent is told, but nothing is sent to the customer.
+    const old = await openedLate(db, organizationId, t.id);
+    // The database records the new owner as an event by itself (wf_opportunity_events).
+    if (old) await skipTriggerEvents(db, { organizationId, opportunityIds: [t.id], types: ["crm.opportunity.assigned"], since: iso(new Date(Date.now() - 60_000)) });
+    else await db.from("domain_events").insert({ organization_id: organizationId, event_type: "crm.opportunity.assigned", aggregate_type: "opportunity", aggregate_id: t.id, payload: { opportunity_id: t.id, to_user_id: to, source: "auto_assign", mode: settings.mode } });
     if (deps.notify) await deps.notify({ organizationId, toUserId: to, opportunityId: t.id, contactId: t.contact_id ?? null }).catch(() => {});
-    if (settings.sendMessage && t.contact_id && (await deps.welcomeAllowed(organizationId, t.contact_id))) moves.push({ ticketId: t.id, contactId: t.contact_id, to });
+    if (!old && settings.sendMessage && t.contact_id && (await deps.welcomeAllowed(organizationId, t.contact_id))) moves.push({ ticketId: t.id, contactId: t.contact_id, to });
   }
   if (moves.length) {
     const plan = { body: settings.message, schedule: { dailyLimit: settings.dailyLimit, windowStart: settings.windowStart, windowEnd: settings.windowEnd, timezone: "Europe/Istanbul", ramp: null, gapMinutes: settings.gapMinutes } };

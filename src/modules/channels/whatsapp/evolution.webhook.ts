@@ -148,6 +148,7 @@ export function normalizeEvolutionWebhook(payload: unknown): NormalizedWebhook {
       state: STATE_MAP[rawState] ?? "unknown",
       rawState,
       statusReason: data.statusReason,
+      phone: typeof data.wuid === "string" ? data.wuid : undefined,
       raw: data,
     });
     return { accountRef, events };

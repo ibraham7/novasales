@@ -169,6 +169,8 @@ export type NormalizedEvent =
       state: ProviderStatus["state"];
       rawState?: string;
       statusReason?: unknown;
+      /** The number that has just connected, when the engine says it. */
+      phone?: string;
       raw?: Record<string, unknown>;
     }
   | { kind: "qr.updated"; base64: string }
@@ -276,6 +278,8 @@ export interface IWhatsAppProvider {
 
   // ── القراءة ──────────────────────────────────────────────────
   fetchHistory?(externalRef: string, peer: string, limit?: number): Promise<unknown[]>;
+  /** Everything the engine holds from this stretch of time, in the shape `normalizeWebhook` reads. Throws when it cannot be read. */
+  fetchMessagesBetween?(externalRef: string, fromIso: string, toIso: string): Promise<unknown[]>;
   downloadMedia?(
     externalRef: string,
     key: MessageKeyRef,

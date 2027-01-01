@@ -228,7 +228,7 @@ function KeyCard({ hasKey, model, onModel, onRemoved }: { hasKey: boolean; model
             <Button type="submit" disabled={mut.isPending || !key.trim()}>{mut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "تحقق واحفظ"}</Button>
           </form>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">تحصل على المفتاح من <a className="underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. رسائل الزبائن تمر على Google ليكتب الرد. في الحساب المجاني يحق لـ Google استخدام هذه الرسائل لتطوير خدماتها، وفي الحساب المدفوع لا؛ فالأفضل تفعيل الدفع قبل الرد على زبائن حقيقيين.</p>
+        <p className="mt-2 text-xs text-muted-foreground">تحصل على المفتاح من <a className="underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. رسائل الزبائن تمر على Google ليكتب الرد، وكل صوتية جديدة في محادثات المؤسسة تُرسل إليه لتُكتب نصاً. في الحساب المجاني يحق لـ Google استخدام هذه الرسائل لتطوير خدماتها، وفي الحساب المدفوع لا؛ فالأفضل تفعيل الدفع قبل الرد على زبائن حقيقيين.</p>
       </div>
     </Card>
   );

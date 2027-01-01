@@ -23,7 +23,7 @@ const maxThrottle = () => Number(process.env.OUTBOUND_MAX_THROTTLE) || DEFAULT_M
 /** The organization's WhatsApp numbers, with whether each is an official (Meta) link or a QR link. */
 async function loadAccounts(db: any, organizationId: string) {
   const [{ data: accounts, error }, { data: channels }] = await Promise.all([
-    db.from("msg_channel_accounts").select("id,display_name,identifier,status,channel_id,send_paused_at,observation_started_at,observation_hours").eq("organization_id", organizationId).limit(200),
+    db.from("msg_channel_accounts").select("id,display_name,identifier,status,channel_id,send_paused_at,observation_started_at,observation_hours").eq("organization_id", organizationId).neq("status", "removed").limit(200),
     db.from("msg_channels").select("id,provider").eq("organization_id", organizationId).limit(200),
   ]);
   if (error) throw new Error(error.message);

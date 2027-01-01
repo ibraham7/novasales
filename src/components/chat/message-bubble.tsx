@@ -4,6 +4,7 @@ import { AdCard } from "@/components/chat/ad-card";
 import { MissingMedia } from "@/components/chat/missing-media";
 import { RichMessage } from "@/components/chat/rich-message";
 import { VoicePlayer } from "@/components/chat/voice-player";
+import { VoiceText } from "@/components/chat/voice-text";
 import { cn } from "@/lib/utils";
 import { asAd } from "@/modules/messaging/ad-source";
 import { replyPreview, splitLinks, type ChatMessageRow } from "@/modules/messaging/chat-view-model";
@@ -173,6 +174,7 @@ export const MessageBubble = memo(function MessageBubble({ message, photos, cont
         ) : type === "audio" && url ? (
           <div onClick={(e) => e.stopPropagation()}>
             <VoicePlayer src={url} fromMe={false} />
+            <VoiceText text={(message.media_meta as any)?.transcript} />
           </div>
         ) : type === "document" && url ? (
           <a href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 rounded-lg bg-muted/60 px-2 py-1.5 mb-1 text-xs">

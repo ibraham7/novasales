@@ -2,6 +2,7 @@
  * منطق النظام لأحداث القنوات — مشترك بين كل المحرّكات.
  * يستقبل أحداثاً موحّدة (NormalizedEvent) فقط: لا يعرف Evolution ولا WAHA.
  */
+import { REMOVED } from "./same-number";
 import type { NormalizedEvent, NormalizedMessage } from "./provider";
 import { shouldClearOnPhoneRead } from "./read-rules";
 import { isFreshMessage } from "./agent-start";
@@ -27,7 +28,7 @@ export async function handleProviderWebhook(providerId: string, payload: unknown
   const db = supabaseAdmin as Db;
   const { data: acc } = await db
     .from("msg_channel_accounts")
-    .select("id, organization_id, owner_user_id, external_ref")
+    .select("id, organization_id, owner_user_id, external_ref, status")
     .eq("external_ref", accountRef)
     .maybeSingle();
   if (!acc) {
@@ -52,13 +53,40 @@ export async function handleProviderWebhook(providerId: string, payload: unknown
     );
 
   for (const event of events) {
+    // A deleted number takes in nothing; only a real new link brings it back.
+    if (acc.status === REMOVED && event.kind !== "connection.state") continue;
     try {
       await handleOne(db, ctx, event);
     } catch (e) {
+      if (e instanceof RecordMoved) {
+        // The number's record (or the chat) was joined into an older one while this message was being saved: save it there.
+        await retryOnCurrentRecord(db, ctx, event).catch((again) => console.error("[WA_WEBHOOK] message lost after a join", event.kind, again));
+        continue;
+      }
       console.error("[WA_WEBHOOK] handler error", event.kind, e);
     }
   }
   await stamped;
+}
+
+/** The record or chat a message was being saved to no longer exists. */
+class RecordMoved extends Error {}
+const isGone = (error: { code?: string } | null | undefined) => error?.code === "23503";
+
+async function retryOnCurrentRecord(db: Db, ctx: AccountCtx, event: NormalizedEvent) {
+  const { data: acc } = await db.from("msg_channel_accounts").select("id, owner_user_id").eq("external_ref", ctx.externalRef).maybeSingle();
+  if (!acc) throw new Error("no record holds this session");
+  ctx.accountId = acc.id;
+  ctx.ownerUserId = acc.owner_user_id ?? null;
+  await handleOne(db, ctx, event);
+}
+
+/**
+ * A message written while the number was unlinked (catch-up.ts). It only enters the chat, under its own time: no notification,
+ * no automation, no assistant, and it does not count against the number's sending limits.
+ */
+export async function saveMissedMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage, waiting: boolean) {
+  await onMessage(db, ctx, msg, { waiting });
 }
 
 async function handleOne(db: Db, ctx: AccountCtx, event: NormalizedEvent) {
@@ -92,14 +120,23 @@ async function onConnectionState(
     .select("status")
     .eq("id", ctx.accountId)
     .maybeSingle();
+  // The engine's goodbye after someone deleted the number: it stays deleted (only linking it again brings it back).
+  if (prevAcc?.status === REMOVED && status !== "connected") return;
   const patch: Record<string, unknown> = { status };
   if (status === "connected") patch.last_connected_at = new Date().toISOString();
-  await db.from("msg_channel_accounts").update(patch).eq("id", ctx.accountId);
+  const save = db.from("msg_channel_accounts").update(patch).eq("id", ctx.accountId);
+  await (status === "connected" ? save : save.neq("status", REMOVED));
   if (status === "connected") {
     await db
       .from("plugin_whatsapp_evolution_instances")
       .update({ qr_code: null })
       .eq("channel_account_id", ctx.accountId);
+  }
+
+  if (status === "connected") {
+    // The same number linked again through a new session goes back to its old record, with all its chats.
+    const { onNumberConnected } = await import("./same-number.server");
+    ctx.accountId = (await onNumberConnected(ctx.orgId, ctx.accountId, event.phone)).accountId;
   }
 
   const risk = await import("@/modules/risk/risk.server");
@@ -145,7 +182,7 @@ async function onQr(db: Db, ctx: AccountCtx, base64: string) {
     .from("plugin_whatsapp_evolution_instances")
     .update({ qr_code: base64 })
     .eq("channel_account_id", ctx.accountId);
-  await db.from("msg_channel_accounts").update({ status: "connecting" }).eq("id", ctx.accountId);
+  await db.from("msg_channel_accounts").update({ status: "connecting" }).eq("id", ctx.accountId).neq("status", REMOVED);
 }
 
 async function onReaction(
@@ -177,7 +214,7 @@ async function onReaction(
   await db.from("msg_messages").update({ reactions: next }).eq("id", target.id);
 }
 
-async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
+async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage, missed?: { waiting: boolean }) {
   const { orgId, accountId } = ctx;
   const { fromMe, externalId, peer, identifier: phone, pushName, profilePicUrl: payloadPic } = msg;
   const identity = await import("./conversation-identity");
@@ -279,10 +316,26 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
         last_message_preview: previewText.slice(0, 500),
         last_message_at: new Date().toISOString(),
       };
+      if (missed) {
+        // An old message moves the chat up only if nothing newer is there.
+        const { data: cur } = await db.from("msg_sessions").select("last_message_at").eq("id", sessionId).maybeSingle();
+        if (cur?.last_message_at && Date.parse(cur.last_message_at) >= Date.parse(msg.occurredAt)) {
+          delete patch.last_message_preview;
+          delete patch.last_message_at;
+        } else patch.last_message_at = msg.occurredAt;
+      }
       if (!fromMe && pushName) patch.push_name = pushName;
       if (!fromMe && payloadPic) patch.profile_pic_url = payloadPic;
-      await db.from("msg_sessions").update(patch).eq("id", sessionId);
-      if (!fromMe) {
+      if (Object.keys(patch).length) await db.from("msg_sessions").update(patch).eq("id", sessionId);
+      let unread = !fromMe;
+      if (missed && unread) {
+        // Already answered, in that stretch or since the number came back: not unread.
+        const { data: answer } = missed.waiting
+          ? await db.from("msg_messages").select("id").eq("session_id", sessionId).eq("direction", "outbound").gte("created_at", msg.occurredAt).limit(1)
+          : { data: [{}] };
+        unread = !answer?.length;
+      }
+      if (unread) {
         // One atomic +1 (two close messages no longer lose a count). Falls back to the old way until the SQL file is run.
         const { error: bumpError } = await db.rpc("msg_session_bump_unread", { p_session: sessionId });
         if (bumpError) await db.from("msg_sessions").update({ unread_count: (existingSess.unread_count ?? 0) + 1 }).eq("id", sessionId);
@@ -298,11 +351,12 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
           push_name: !fromMe && pushName ? pushName : null,
           profile_pic_url: !fromMe ? (payloadPic ?? null) : null,
           last_message_preview: previewText.slice(0, 500),
-          last_message_at: new Date().toISOString(),
-          unread_count: fromMe ? 0 : 1,
+          last_message_at: missed ? msg.occurredAt : new Date().toISOString(),
+          unread_count: fromMe || missed?.waiting === false ? 0 : 1,
         })
         .select()
         .single();
+      if (isGone(sErr)) throw new RecordMoved();
       if (sErr) console.error("[WA_WEBHOOK] session insert err", sErr);
       if (!s) return null;
       sessionId = s.id;
@@ -383,8 +437,16 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     else if (msg.quoted.text) reply = { reply_to_snapshot: { from_me: !fromMe, content: msg.quoted.text, message_type: "text" } };
   }
 
+  if (missed) {
+    // Time-based automations must not act on it (time-triggers.ts, auto-assign-core.ts).
+    mediaMeta.caught_up = true;
+    // The live copy may have been saved while the file was downloading.
+    const { data: twin } = await db.from("msg_messages").select("id").eq("external_id", externalId).limit(1);
+    if (twin?.length) return;
+  }
+
   // 4) الرسالة (التكرار — صدى رسائلنا الصادرة — تم فحصه أعلاه)
-  const { error: msgErr } = await db.from("msg_messages").insert({
+  const { data: stored, error: msgErr } = await db.from("msg_messages").insert({
     organization_id: orgId,
     session_id: sessionId,
     external_id: externalId,
@@ -395,12 +457,20 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     media_meta: mediaMeta,
     status: fromMe ? "sent" : "received",
     ...reply,
-    ...(late.created_at ? { created_at: late.created_at } : {}),
-  });
+    ...(missed ? { created_at: msg.occurredAt } : late.created_at ? { created_at: late.created_at } : {}),
+  }).select("id").maybeSingle();
+  if (isGone(msgErr)) throw new RecordMoved();
   if (msgErr) console.error("[WA_WEBHOOK] message insert err", msgErr);
 
+  // A voice note (of the last day, not replayed history) is written out at once, from either side, where the organization has a Gemini key. Never delays the intake.
+  if (stored && msg.mediaKind === "audio" && mediaStoredUrl && Date.now() - new Date(msg.occurredAt).getTime() < 86_400_000) {
+    void import("@/modules/mcp/media.server")
+      .then((m) => m.writeOutVoices([{ id: stored.id, organization_id: orgId, message_type: "audio", media_url: mediaStoredUrl, media_meta: mediaMeta }], 0, true))
+      .catch((e) => console.warn("[voice-text] not written out", e instanceof Error ? e.message : e));
+  }
+
   // 5) طبقة المخاطر: الرسائل الصادرة من جوال المندوب تُحسب على سقوف الرقم أيضاً
-  {
+  if (!missed) {
     const risk = await import("@/modules/risk/risk.server");
     if (fromMe)
       await risk.recordOutbound({ orgId, accountId, isNewConversation: false, origin: "phone" });
@@ -408,7 +478,7 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
   }
 
   // 6) حدث النطاق
-  await db.from("domain_events").insert({
+  if (!missed) await db.from("domain_events").insert({
     organization_id: orgId,
     event_type: fromMe ? "messaging.message.sent" : "messaging.message.received",
     aggregate_type: "msg_session",
@@ -423,26 +493,26 @@ async function onMessage(db: Db, ctx: AccountCtx, msg: NormalizedMessage) {
     },
   });
 
-  await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt, contactId: contactId ?? undefined });
+  await ensureOpportunity(db, ctx, { phone, sessionId, fromMe, occurredAt: msg.occurredAt, contactId: contactId ?? undefined, quiet: Boolean(missed) });
   if (msg.ad) await import("@/modules/crm/ticket-ads.server").then((m) => m.addChatAd(db, orgId, sessionId, msg.ad!)).catch((e) => console.warn("[ads] ticket ad not saved", e instanceof Error ? e.message : e));
 
   // The agent wrote from their phone: that is the first contact too, so the ticket leaves the first
   // stage, as when they write from the system. Old messages replayed after a reconnect do not count.
-  if (fromMe && ctx.ownerUserId && isFreshMessage(msg.occurredAt)) {
+  if (!missed && fromMe && ctx.ownerUserId && isFreshMessage(msg.occurredAt)) {
     const { advanceAfterFirstContactSafe } = await import("@/modules/crm/first-contact.server");
     await advanceAfterFirstContactSafe(db, orgId, sessionId, ctx.ownerUserId);
   }
 
   // The person who owns the ticket hears about the customer's message on their phone/computer (Web Push).
   // Only live messages (not history replayed after a reconnect).
-  if (!fromMe && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
+  if (!missed && !fromMe && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
     void import("@/modules/notifications/events.server")
       .then((m) => m.notifyIncomingMessage({ organizationId: orgId, sessionId, externalId, accountOwnerUserId: ctx.ownerUserId ?? null, pushName: pushName ?? null, peer, text: msg.text, mediaKind: msg.mediaKind ?? null }))
       .catch((e) => console.warn("[push] incoming message notice failed", e instanceof Error ? e.message : e));
   }
 
   // The AI assistant answers a live message, where a manager switched it on (off everywhere by default). Never delays or breaks the intake.
-  if (!fromMe && !msgErr && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
+  if (!missed && !fromMe && !msgErr && Date.now() - new Date(msg.occurredAt).getTime() < 10 * 60_000) {
     void import("@/modules/ai-reply/worker.server")
       .then((m) => m.queueAiReply({ organizationId: orgId, sessionId, accountId }))
       .catch((e) => console.warn("[ai-reply] not queued", e instanceof Error ? e.message : e));
@@ -485,6 +555,8 @@ export async function ensureOpportunity(
     sourceLabel?: string;
     /** The customer, when the caller already knows them (found by any of their WhatsApp ids). */
     contactId?: string;
+    /** A message from while the number was unlinked: the ticket opens without running automations or notices. */
+    quiet?: boolean;
   },
 ) {
   const channelType = args.channelType ?? "whatsapp";
@@ -582,7 +654,7 @@ export async function ensureOpportunity(
         if (oppErr) console.error("[WA_WEBHOOK] opp insert err", oppErr);
         oppId = newOpp?.id;
         createdByAgent = agentStart && Boolean(oppId);
-        if (oppId) {
+        if (oppId && !args.quiet) {
           await db.from("domain_events").insert({
             organization_id: orgId,
             event_type: "crm.opportunity.created",
@@ -614,7 +686,8 @@ export async function ensureOpportunity(
       }
       if (!openOpp.owner_agent_id && ownerUserId) patch.owner_agent_id = ownerUserId;
       if (!openOpp.department_id && accountDepartmentId) patch.department_id = accountDepartmentId;
-      if (Object.keys(patch).length > 0) {
+      // A new stage or owner starts automations (they may write to the customer), so an old message changes neither.
+      if (!args.quiet && Object.keys(patch).length > 0) {
         await db
           .from("opp_opportunities")
           .update(patch)
@@ -634,11 +707,13 @@ export async function ensureOpportunity(
     oppId = linked.opportunity_id as string;
     // The team moved this chat to the trash, then the customer wrote again: the ticket comes back, so the message is not lost.
     if (!args.fromMe) {
-      await db.from("opp_opportunities").update({ deleted_at: null, deleted_by: null }).eq("id", oppId).eq("organization_id", orgId).not("deleted_at", "is", null);
+      const restore = db.from("opp_opportunities").update({ deleted_at: null, deleted_by: null }).eq("id", oppId).eq("organization_id", orgId).not("deleted_at", "is", null);
+      // An old message brings it back only if it was written after the ticket was moved there.
+      await (args.quiet ? restore.lt("deleted_at", args.occurredAt) : restore);
     }
   }
 
-  if (oppId && ownerIsSales && secondStage && !createdByAgent) {
+  if (oppId && ownerIsSales && secondStage && !createdByAgent && !args.quiet) {
     const { data: currentOpp } = await db
       .from("opp_opportunities")
       .select("stage_id, owner_agent_id, department_id")

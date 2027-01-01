@@ -24,17 +24,17 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
     return qc.invalidateQueries({ queryKey: ["my-chat-meta"] });
   };
   const toggle = useMutation({
-    mutationFn: (v: { labelId: string; on: boolean }) => toggleFn({ data: { sessionId: sessionId!, ...v } }),
+    mutationFn: (v: { sessionId: string; labelId: string; on: boolean }) => toggleFn({ data: v }),
     onSuccess: (_r, v) => { refresh(); if (v.on) toast.success("تمت الإضافة إلى القائمة"); },
     onError: (e: Error) => toast.error(e.message),
   });
   const create = useMutation({
-    mutationFn: async () => {
-      const label = await createFn({ data: { name, color: color as any } });
-      if (sessionId) await toggleFn({ data: { sessionId, labelId: label.id, on: true } });
+    mutationFn: async (v: { sessionId: string | null; name: string; color: string }) => {
+      const label = await createFn({ data: { name: v.name, color: v.color as any } });
+      if (v.sessionId) await toggleFn({ data: { sessionId: v.sessionId, labelId: label.id, on: true } });
       return label;
     },
-    onSuccess: () => { setName(""); refresh(); toast.success(sessionId ? "أُنشئت القائمة وأُضيفت المحادثة إليها" : "أُنشئت القائمة"); },
+    onSuccess: (_r, v) => { setName(""); refresh(); toast.success(v.sessionId ? "أُنشئت القائمة وأُضيفت المحادثة إليها" : "أُنشئت القائمة"); },
     onError: (e: Error) => toast.error(e.message),
   });
   const remove = useMutation({
@@ -50,8 +50,8 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
         <div className="space-y-2 rounded-lg border p-3">
           <p className="text-xs font-medium">قائمة جديدة</p>
           <div className="flex gap-2">
-            <Input value={name} maxLength={40} placeholder="مثال: وجه إعلامي" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create.mutate(); }} />
-            <Button size="icon" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()} aria-label="إنشاء القائمة"><Plus className="h-4 w-4" /></Button>
+            <Input value={name} maxLength={40} placeholder="مثال: وجه إعلامي" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create.mutate({ sessionId, name, color }); }} />
+            <Button size="icon" disabled={!name.trim() || create.isPending} onClick={() => create.mutate({ sessionId, name, color })} aria-label="إنشاء القائمة"><Plus className="h-4 w-4" /></Button>
           </div>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="لون القائمة">
             {LIST_COLORS.map((c) => (
@@ -67,7 +67,7 @@ export function ChatListsDialog({ open, onOpenChange, sessionId, title, labels, 
             const on = selected.includes(l.id);
             return (
               <li key={l.id} className="flex items-center gap-3 p-2.5">
-                <button type="button" disabled={toggle.isPending || !sessionId} onClick={() => toggle.mutate({ labelId: l.id, on: !on })} className="flex flex-1 items-center gap-3 text-right text-sm disabled:cursor-default">
+                <button type="button" disabled={toggle.isPending || !sessionId} onClick={() => { if (sessionId) toggle.mutate({ sessionId, labelId: l.id, on: !on }); }} className="flex flex-1 items-center gap-3 text-right text-sm disabled:cursor-default">
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: l.color }} />
                   <span className="flex-1 truncate">{l.name}</span>
                   {sessionId && <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>{on && <Check className="h-3.5 w-3.5" />}</span>}

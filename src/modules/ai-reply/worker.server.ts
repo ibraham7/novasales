@@ -121,7 +121,7 @@ async function hear(organizationId: string, rows: Row[]) {
   if (!rows.length) return;
   const { writeOutVoices } = await import("@/modules/mcp/media.server");
   const voices = rows.map((r) => ({ id: r.id, organization_id: organizationId, message_type: "audio", media_url: r.media_url, media_meta: r.media_meta }));
-  await writeOutVoices(voices, 25_000);
+  await writeOutVoices(voices, 25_000, true);
   voices.forEach((v, i) => { rows[i]!.media_meta = v.media_meta; });
 }
 

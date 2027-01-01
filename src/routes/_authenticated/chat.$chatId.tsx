@@ -357,7 +357,7 @@ function ChatView() {
   const markedUnread = !!meta.data?.chats?.[chatId]?.markedUnread;
   useEffect(() => {
     if (!markedUnread) return;
-    void flagsFn({ data: { sessionId: chatId, markedUnread: false } }).then(() => { void qc.invalidateQueries({ queryKey: ["chats-enriched"] }); return qc.invalidateQueries({ queryKey: ["my-chat-meta"] }); }).catch(() => {});
+    void flagsFn({ data: { sessionId: chatId, markedUnread: false } }).then(() => { void qc.invalidateQueries({ queryKey: ["chats-enriched"] }); void qc.invalidateQueries({ queryKey: ["pipeline-board"] }); return qc.invalidateQueries({ queryKey: ["my-chat-meta"] }); }).catch(() => {});
   }, [markedUnread, chatId]);
 
   // The keyboard opens by itself only on a computer; on a phone entering a chat must not pop it up.

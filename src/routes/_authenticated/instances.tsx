@@ -171,7 +171,7 @@ function Instances() {
       qc.invalidateQueries({ queryKey: ["instances"] });
       const status = (st as any)?.status ?? (st as any)?.instance?.status;
       if (status === "connected") {
-        toast.success("تم ربط الرقم بنجاح");
+        toast.success((st as any)?.rejoined ? "رجع نفس الرقم، وكمّلنا على محادثاته القديمة" : "تم ربط الرقم بنجاح");
         setQrDialog(null);
         return;
       }
@@ -399,7 +399,7 @@ function Instances() {
                     <Button data-tour="inst-logout" size="sm" variant="ghost" onClick={() => { if (confirm("تسجيل خروج الرقم من واتساب؟")) logoutMut.mutate(inst.id); }}>
                       <LogOut className="h-3.5 w-3.5" />
                     </Button>
-                    <Button data-tour="inst-delete" size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف الجلسة؟")) deleteMut.mutate(inst.id); }}>
+                    <Button data-tour="inst-delete" size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف الجلسة؟ المحادثات والرسائل تبقى محفوظة، وإذا ربطت نفس الرقم من جديد يكمّل عليها.")) deleteMut.mutate(inst.id); }}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>

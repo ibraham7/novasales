@@ -47,7 +47,7 @@ export const getAiReplySettings = createServerFn({ method: "GET" }).handler(asyn
   const [s, files, accounts, channels, day] = await Promise.all([
     loadSettings(db, organizationId),
     db.from("ai_reply_files").select("id,name,size").eq("organization_id", organizationId).order("created_at", { ascending: true }),
-    db.from("msg_channel_accounts").select("id,display_name,status,channel_id").eq("organization_id", organizationId).order("created_at", { ascending: true }),
+    db.from("msg_channel_accounts").select("id,display_name,status,channel_id").eq("organization_id", organizationId).neq("status", "removed").order("created_at", { ascending: true }),
     db.from("msg_channels").select("id,provider"),
     db.from("ai_reply_log").select("outcome").eq("organization_id", organizationId).in("outcome", ["sent", "handover", "failed"]).gte("created_at", since).limit(1000),
   ]);
